@@ -2,7 +2,7 @@ import {resolve, sep} from 'node:path'
 import {SNAPSHOT_VERSION} from '../src/shared/api'
 import type {Snapshot} from '../src/shared/types'
 import {snapshot} from './database'
-import {heightAt, heightsForBounds, type TerrainDeps} from './geo/terrain'
+import {fetchTerrainImage, heightAt, heightsForBounds, type TerrainDeps} from './geo/terrain'
 import type {BeaconDetails} from './beacon/sync'
 
 export type SourceState = () => Snapshot['source']
@@ -43,14 +43,15 @@ function numParam(url: URL, name: string): number | null {
 }
 
 /** Terrain height and grid API. Failures are nulls/incomplete grids, never errors, so the scene falls back to flat. */
-export function terrainInfo(terrain: TerrainDeps | null): Response {
+export function terrainInfo(terrain: TerrainDeps | null, vectorEnabled = false): Response {
   if (!terrain)
-    return Response.json({enabled: false, attribution: null, maxZoom: 0}, {headers: CACHE_HEADERS})
+    return Response.json({enabled: false, attribution: null, maxZoom: 0, vectorEnabled: false}, {headers: CACHE_HEADERS})
   return Response.json(
     {
       enabled: true,
       attribution: terrain.provider.attribution,
       maxZoom: terrain.provider.maxZoom,
+      vectorEnabled,
     },
     {headers: CACHE_HEADERS},
   )
@@ -95,6 +96,37 @@ export async function terrainGrid(terrain: TerrainDeps | null, url: URL): Promis
   return Response.json(grid, {headers: grid.complete ? CACHE_HEADERS : NO_STORE})
 }
 
+/** Same-origin elevation tiles reuse validated provider PNGs and disk cache. */
+export async function terrainTile(
+  terrain: TerrainDeps | null,
+  z: number,
+  x: number,
+  y: number,
+): Promise<Response> {
+  if (!terrain) return new Response('Terrain disabled', {status: 404, headers: NO_STORE})
+  if (
+    ![z, x, y].every(Number.isInteger) ||
+    z < 0 ||
+    z > terrain.provider.maxZoom ||
+    x < 0 ||
+    y < 0 ||
+    x >= 2 ** z ||
+    y >= 2 ** z
+  ) {
+    return new Response('Invalid terrain tile', {status: 400, headers: NO_STORE})
+  }
+  const result = await fetchTerrainImage(terrain, z, x, y)
+  if (!result.data) {
+    return new Response('Terrain unavailable', {
+      status: result.missing ? 404 : 503,
+      headers: NO_STORE,
+    })
+  }
+  return new Response(new Uint8Array(result.data), {
+    headers: {...CACHE_HEADERS, 'Content-Type': 'image/png'},
+  })
+}
+
 export async function staticResponse(
   req: Request,
   url: URL,
@@ -132,6 +164,7 @@ export type HttpDeps = {
   sourceState: SourceState
   detailsState: DetailsState
   terrain: TerrainDeps | null
+  vectorEnabled?: boolean
 }
 
 /**
@@ -149,11 +182,15 @@ export function createHttpHandler(deps: HttpDeps) {
     if (url.pathname === '/api/snapshot' && req.method === 'GET')
       return snapshotResponse(deps.sourceState)
     if (url.pathname === '/api/terrain/info' && req.method === 'GET')
-      return terrainInfo(deps.terrain)
+      return terrainInfo(deps.terrain, deps.vectorEnabled)
     if (url.pathname === '/api/terrain/height' && req.method === 'GET')
       return terrainHeight(deps.terrain, url)
     if (url.pathname === '/api/terrain/grid' && req.method === 'GET')
       return terrainGrid(deps.terrain, url)
+    const tile = url.pathname.match(/^\/api\/terrain\/tiles\/(\d+)\/(\d+)\/(\d+)\.png$/)
+    if (tile && req.method === 'GET') {
+      return terrainTile(deps.terrain, Number(tile[1]), Number(tile[2]), Number(tile[3]))
+    }
     if (url.pathname === '/live') {
       const origin = req.headers.get('origin')
       if (origin && !deps.apiOnly) {

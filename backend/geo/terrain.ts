@@ -78,18 +78,20 @@ function tileUrl(provider: TerrainProvider, z: number, x: number, y: number): st
 }
 
 /** Fetch one tile: memory of upstream 404s, decoded heights, or null. */
+type LoadedTile = Heights & {png: Buffer}
+
 async function fetchTile(
   deps: TerrainDeps,
   z: number,
   x: number,
   y: number,
-): Promise<Heights | null> {
+): Promise<LoadedTile | null> {
   const key = cacheKey(deps.provider, z, x, y)
   const cached = deps.cache.get(key)
   if (cached && !cached.negative && cached.data.length > 0) {
     try {
       const decoded = decodeTerrarium(cached.data)
-      return {z, x, y, size: decoded.size, heights: decoded.heights}
+      return {z, x, y, size: decoded.size, heights: decoded.heights, png: cached.data}
     } catch {
       // Corrupt cache entry: fall through to refetch.
     }
@@ -104,7 +106,7 @@ async function fetchTile(
     if (response.status === 304 && cached && cached.data.length > 0) {
       try {
         const decoded = decodeTerrarium(cached.data)
-        return {z, x, y, size: decoded.size, heights: decoded.heights}
+        return {z, x, y, size: decoded.size, heights: decoded.heights, png: cached.data}
       } catch {
         return null
       }
@@ -131,20 +133,20 @@ async function fetchTile(
     const data = Buffer.concat(chunks)
     const decoded = decodeTerrarium(data)
     deps.cache.put(key, data, response.headers.get('etag'))
-    return {z, x, y, size: decoded.size, heights: decoded.heights}
+    return {z, x, y, size: decoded.size, heights: decoded.heights, png: data}
   } catch {
     return null
   }
 }
 
-const inflight = new WeakMap<TerrainDeps, Map<string, Promise<Heights | null>>>()
+const inflight = new WeakMap<TerrainDeps, Map<string, Promise<LoadedTile | null>>>()
 
-export async function fetchTerrainTile(
+async function fetchTileResult(
   deps: TerrainDeps,
   z: number,
   x: number,
   y: number,
-): Promise<Heights | null> {
+): Promise<LoadedTile | null> {
   let pending = inflight.get(deps)
   if (!pending) {
     pending = new Map()
@@ -153,6 +155,7 @@ export async function fetchTerrainTile(
   const key = cacheKey(deps.provider, z, x, y)
   const existing = pending.get(key)
   if (existing) return existing
+  if (pending.size >= 24) return null
   const task = fetchTile(deps, z, x, y)
   pending.set(key, task)
   try {
@@ -160,6 +163,24 @@ export async function fetchTerrainTile(
   } finally {
     pending.delete(key)
   }
+}
+
+/** Original, validated PNG shared by the library and legacy height API. */
+export async function fetchTerrainImage(deps: TerrainDeps, z: number, x: number, y: number) {
+  const tile = await fetchTileResult(deps, z, x, y)
+  if (tile) return {data: tile.png, missing: false}
+  return {data: null, missing: deps.cache.get(cacheKey(deps.provider, z, x, y))?.negative === true}
+}
+
+export async function fetchTerrainTile(
+  deps: TerrainDeps,
+  z: number,
+  x: number,
+  y: number,
+): Promise<Heights | null> {
+  const tile = await fetchTileResult(deps, z, x, y)
+  if (!tile) return null
+  return {z, x, y, size: tile.size, heights: tile.heights}
 }
 
 /** Bilinear sample of a decoded tile in Web Mercator pixel coordinates. */

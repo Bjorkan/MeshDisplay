@@ -10,6 +10,7 @@ import {
   DEFAULT_TERRAIN_PROVIDER,
   decodeTerrarium,
   fetchTerrainTile,
+  fetchTerrainImage,
   heightAt,
   heightsForBounds,
   sampleTile,
@@ -197,6 +198,9 @@ test('fetch path uses the cache and records upstream 404s', async () => {
   const second = await fetchTerrainTile(counting, 9, 100, 200)
   expect(first?.heights[0]).toBeCloseTo(50, 6)
   expect(second?.heights[0]).toBeCloseTo(50, 6)
+  expect(calls).toBe(1)
+  const original = await fetchTerrainImage(counting, 9, 100, 200)
+  expect(original.data).toEqual(tile)
   expect(calls).toBe(1)
 
   const missing = stubDeps(null, dir)

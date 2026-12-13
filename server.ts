@@ -54,6 +54,7 @@ const http = createHttpHandler({
   sourceState: () => beacon.state(),
   detailsState: () => beacon.details(),
   terrain,
+  vectorEnabled: config.VECTOR_ENABLED,
 })
 prune()
 const server = Bun.serve({

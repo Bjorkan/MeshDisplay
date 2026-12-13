@@ -11,6 +11,10 @@ const schema = z.object({
   BEACON_API_KEY: z.string().default(''),
   BEACON_TIMEOUT_MS: num(15000, 1000, 60000).pipe(z.number().int()),
   BEACON_POLL_INTERVAL_MS: num(60000, 15000, 600000).pipe(z.number().int()),
+  VECTOR_ENABLED: z
+    .string()
+    .default('true')
+    .transform((v) => !['', '0', 'false', 'no'].includes(v.toLowerCase())),
   TERRAIN_ATTRIBUTION: z.string().default(''),
   TERRAIN_ENABLED: z
     .string()

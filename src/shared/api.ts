@@ -94,7 +94,8 @@ export function parseSnapshot(payload: unknown): SnapshotWire {
 const terrainInfoSchema = z.object({
   enabled: z.boolean(),
   attribution: z.string().nullable(),
-  maxZoom: z.number(),
+  maxZoom: z.number().int().min(0).max(22),
+  vectorEnabled: z.boolean().optional(),
 })
 const terrainGridSchema = z.object({
   rows: z.number().int().min(0).max(64),
