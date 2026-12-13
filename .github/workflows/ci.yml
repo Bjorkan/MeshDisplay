@@ -1,0 +1,27 @@
+name: CI
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install
+      - run: bun test
+      - run: bun run build
+      - run: bun run typecheck
+      - run: docker build -t meshdisplay:test .
+      - name: Smoke test single container
+        run: |
+          docker run -d --name meshdisplay -p 3000:3000 meshdisplay:test
+          trap 'docker logs meshdisplay; docker rm -f meshdisplay' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://localhost:3000/healthz
+          curl -fsS http://localhost:3000/api/snapshot
+          curl -fsS http://localhost:3000/ | grep -q MeshDisplay

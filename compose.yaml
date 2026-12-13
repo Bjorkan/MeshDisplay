@@ -1,0 +1,14 @@
+services:
+  meshdisplay:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: 3000
+    volumes:
+      - meshdisplay-data:/data
+volumes:
+  meshdisplay-data:
