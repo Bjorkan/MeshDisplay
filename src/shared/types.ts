@@ -36,6 +36,7 @@ export type Link = {
   confidence: 'inferred' | 'direct-advert' | 'neighbor-report'
 }
 export type Snapshot = {
+  version: number
   site: Site
   broker: 'unconfigured' | 'connecting' | 'connected' | 'offline'
   nodes: Node[]

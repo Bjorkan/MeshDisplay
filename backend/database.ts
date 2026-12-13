@@ -2,6 +2,8 @@ import {Database} from 'bun:sqlite'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import type {Link, Node, Observer, Reception, Snapshot} from '../src/shared/types'
+import {SNAPSHOT_VERSION} from '../src/shared/api'
+import {withinRadius} from '../src/shared/geo'
 import {config, observerPositions, site} from './config'
 import type {parseMessage} from './protocol'
 
@@ -84,12 +86,6 @@ export function prune() {
   db.query('DELETE FROM nodes WHERE lastSeen<?').run(now - 30 * 86400000)
   db.query('DELETE FROM observers WHERE lastSeen<?').run(now - 30 * 86400000)
 }
-function local(n: Node) {
-  if (n.lat === null || n.lon === null) return false
-  const dx =
-    (((n.lon - site.lon + 540) % 360) - 180) * 111.32 * Math.cos((site.lat * Math.PI) / 180)
-  return Math.hypot(dx, (n.lat - site.lat) * 111.32) <= site.radiusKm
-}
 export function snapshot(broker: Snapshot['broker']): Snapshot {
   const now = Date.now(),
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
@@ -114,7 +110,7 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
     }
   }
   const nodes = [...byId.values()]
-      .filter(local)
+      .filter((n) => withinRadius(n, site))
       .sort((a, b) => b.lastSeen - a.lastSeen)
       .slice(0, 500),
     ids = new Set(nodes.map((n) => n.id))
@@ -168,6 +164,7 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
     db.query<{time: number}, []>('SELECT time FROM receptions ORDER BY time DESC LIMIT 1').get()
       ?.time ?? null
   return {
+    version: SNAPSHOT_VERSION,
     site,
     broker,
     nodes,

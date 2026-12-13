@@ -1,6 +1,7 @@
-import {resolve, sep} from 'node:path'
+import {resolve} from 'node:path'
 import {config} from './backend/config'
-import {closeDatabase, prune, snapshot} from './backend/database'
+import {closeDatabase, prune} from './backend/database'
+import {createHttpHandler} from './backend/http'
 import {startMqtt} from './backend/mqtt'
 
 const apiOnly = process.argv.includes('--api-only')
@@ -19,49 +20,18 @@ let dirty = true
 const mqtt = startMqtt(() => {
   dirty = true
 })
+const http = createHttpHandler({
+  apiOnly,
+  root,
+  tanstackFetch: (req) => handler!.fetch(req),
+  brokerState: () => mqtt.state(),
+})
 prune()
 const server = Bun.serve({
   hostname: '0.0.0.0',
   port: config.PORT,
-  async fetch(req, server) {
-    const url = new URL(req.url)
-    if (url.pathname === '/healthz') return Response.json({ok: true, mqtt: mqtt.state()})
-    if (url.pathname === '/api/snapshot' && req.method === 'GET')
-      return Response.json(snapshot(mqtt.state()), {headers: {'Cache-Control': 'no-store'}})
-    if (url.pathname === '/live') {
-      const origin = req.headers.get('origin')
-      if (origin && !apiOnly) {
-        try {
-          if (new URL(origin).host !== url.host) return new Response('Forbidden', {status: 403})
-        } catch {
-          return new Response('Forbidden', {status: 403})
-        }
-      }
-      if (server.upgrade(req)) return
-      return new Response('WebSocket required', {status: 426})
-    }
-    if (apiOnly) return new Response('Not found', {status: 404})
-    if (req.method === 'GET' || req.method === 'HEAD') {
-      let path: string
-      try {
-        path = resolve(root, '.' + decodeURIComponent(url.pathname))
-      } catch {
-        return new Response('Bad path', {status: 400})
-      }
-      if (path.startsWith(root + sep)) {
-        const file = Bun.file(path)
-        if (await file.exists())
-          return new Response(req.method === 'HEAD' ? null : file, {
-            headers: {
-              'Content-Type': file.type,
-              'Cache-Control': url.pathname.startsWith('/assets/')
-                ? 'public,max-age=31536000,immutable'
-                : 'no-cache',
-            },
-          })
-      }
-    }
-    return handler!.fetch(req)
+  fetch(req, server) {
+    return http(req, (r) => server.upgrade(r))
   },
   websocket: {
     open(ws) {

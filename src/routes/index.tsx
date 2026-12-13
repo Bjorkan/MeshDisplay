@@ -2,6 +2,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ClientOnly, createFileRoute} from '@tanstack/react-router'
 import {lazy, Suspense, useEffect, useState} from 'react'
 import {z} from 'zod'
+import {parseSnapshot} from '../shared/api'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
@@ -30,7 +31,7 @@ function Display() {
     queryFn: async ({signal}) => {
       const r = await fetch('/api/snapshot', {signal})
       if (!r.ok) throw new Error('Snapshot unavailable')
-      return r.json() as Promise<Snapshot>
+      return parseSnapshot(await r.json()) as Snapshot
     },
     refetchInterval: 5000,
     staleTime: 500,
