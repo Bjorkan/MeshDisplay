@@ -88,15 +88,15 @@ P0 = foundation or release blocker. P1 = essential visual/product polish. P2 = e
 
 ## 5. M0 — Establish a reliable development baseline
 
-- [ ] Commit a Bun lockfile and use frozen installs in CI and Docker.
-- [ ] Pin a tested Bun version and compatible framework/tooling versions; document upgrade procedure.
-- [ ] Use current supported GitHub Actions runtimes and verify every workflow after changes.
-- [ ] Add formatting, linting and consistent TypeScript conventions; keep generated route files out of manual edits.
-- [ ] Split growing server and scene files into focused modules; separate shared wire/API schemas from browser and server-only modules.
-- [ ] Add architecture decision records for the single-container design, geography, persistence, event model and privacy policy.
-- [ ] Add a deterministic offline fixture set that represents multiple real protocol cases without using personal data.
-- [ ] Keep live MQTT and deterministic tests separate so an external outage is clearly distinguishable from a code regression.
-- [ ] Set up a lightweight issue/PR template requiring acceptance criteria, screenshots for visual changes and relevant test evidence.
+- [x] Commit a Bun lockfile and use frozen installs in CI and Docker.
+- [x] Pin a tested Bun version and compatible framework/tooling versions; document upgrade procedure.
+- [x] Use current supported GitHub Actions runtimes and verify every workflow after changes.
+- [x] Add formatting, linting and consistent TypeScript conventions; keep generated route files out of manual edits.
+- [x] Split growing server and scene files into focused modules; separate shared wire/API schemas from browser and server-only modules.
+- [x] Add architecture decision records for the single-container design, geography, persistence, event model and privacy policy.
+- [x] Add a deterministic offline fixture set that represents multiple real protocol cases without using personal data.
+- [x] Keep live MQTT and deterministic tests separate so an external outage is clearly distinguishable from a code regression.
+- [x] Set up a lightweight issue/PR template requiring acceptance criteria, screenshots for visual changes and relevant test evidence.
 
 Acceptance: a fresh checkout builds and tests with locked dependencies, the production container boots from a clean volume, and both CI workflows produce useful results without manual fixes.
 
