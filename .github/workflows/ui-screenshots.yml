@@ -1,0 +1,112 @@
+name: UI screenshots
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ui-screenshots-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+    env:
+      MQTT_URL: ""
+      PORT: "3000"
+      SITE_NAME: MeshDisplay
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Prepare output
+        run: mkdir -p ui-artifacts
+      - run: bun install
+      - run: bunx playwright install --with-deps chromium
+      - name: Build production app
+        run: |
+          set -o pipefail
+          bun run build 2>&1 | tee ui-artifacts/build.log
+      - name: Capture browser screenshots
+        run: |
+          export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-ui.XXXXXX")"
+          bun server.ts > ui-artifacts/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          curl --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3000/healthz
+          set -o pipefail
+          bun run ui:screenshots 2>&1 | tee ui-artifacts/browser.log
+      - name: Upload screenshots and logs
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meshdisplay-ui
+          path: ui-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Run summary
+        if: always()
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          printf '## MeshDisplay UI screenshots\n\n' >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$ARTIFACT_URL" ]; then
+            printf '[Download screenshots and logs](%s)\n\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          find ui-artifacts -maxdepth 1 -name '*.png' -printf '%f\n' | sort | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+  comment:
+    needs: capture
+    if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          CAPTURE_RESULT: ${{ needs.capture.result }}
+          ARTIFACT_URL: ${{ needs.capture.outputs.artifact-url }}
+        with:
+          script: |
+            const marker = '<!-- meshdisplay-ui-preview -->';
+            const { owner, repo } = context.repo;
+            const issue_number = Number(process.env.PR_NUMBER);
+            const run = context.runId;
+            const attempt = Number(process.env.RUN_ATTEMPT);
+            const number = Number(process.env.RUN_NUMBER);
+            const result = process.env.CAPTURE_RESULT;
+            const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + run;
+            const artifact = process.env.ARTIFACT_URL;
+            const body = [
+              marker,
+              '<!-- meshdisplay-run:' + number + ':' + attempt + ' -->',
+              '### MeshDisplay UI screenshots',
+              '',
+              'Status: **' + result + '** · [Workflow run #' + number + ' (attempt ' + attempt + ')](' + runUrl + ')',
+              '',
+              artifact ? '[Download PNG screenshots and diagnostics](' + artifact + ')' : 'No screenshot artifact was produced. See the workflow logs.',
+              '',
+              'Views: desktop, kiosk, header, radio activity, controls, hidden layers, mobile, empty and offline.',
+              'Screenshots use labelled synthetic data, not public radio traffic. Artifacts expire after 14 days.'
+            ].join('\n');
+            const comments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number, per_page: 100});
+            const previous = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
+            if (previous) {
+              const match = previous.body.match(/<!-- meshdisplay-run:(\d+):(\d+) -->/);
+              if (match && (+match[1] > number || (+match[1] === number && +match[2] > attempt))) return;
+              await github.rest.issues.updateComment({owner, repo, comment_id: previous.id, body});
+            } else {
+              await github.rest.issues.createComment({owner, repo, issue_number, body});
+            }

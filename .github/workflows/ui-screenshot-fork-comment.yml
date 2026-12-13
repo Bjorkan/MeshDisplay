@@ -1,0 +1,50 @@
+name: UI screenshots PR comment (forks)
+on:
+  workflow_run:
+    workflows: ["UI screenshots"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  issues: write
+concurrency:
+  group: ui-fork-comment-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            // No checkout, no downloaded code/artifacts, and no PR-controlled text in the comment.
+            const w = context.payload.workflow_run;
+            const {owner, repo} = context.repo;
+            if (!w || w.event !== 'pull_request' || w.conclusion === 'cancelled') return;
+            const source = w.head_repository;
+            if (!source || !w.head_branch) return;
+            const candidates = await github.paginate(github.rest.pulls.list, {owner, repo, state:'open', head:source.owner.login + ':' + w.head_branch, per_page:100});
+            const pr = candidates.find(p => p.head.repo?.id === source.id && p.head.sha === w.head_sha && p.base.repo.id === context.payload.repository.id);
+            if (!pr) return;
+            // Same-repository PRs are handled in the original workflow, except Dependabot.
+            if (source.id === context.payload.repository.id && pr.user?.login !== 'dependabot[bot]') return;
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {owner, repo, run_id:w.id, per_page:100});
+            const artifact = artifacts.find(a => a.name === 'meshdisplay-ui' && !a.expired);
+            const artifactUrl = artifact ? 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + w.id + '/artifacts/' + artifact.id : '';
+            const marker = '<!-- meshdisplay-ui-preview -->';
+            const number = w.run_number, attempt = w.run_attempt;
+            const issue_number = pr.number;
+            const body = [marker,'<!-- meshdisplay-run:' + number + ':' + attempt + ' -->',
+              '### MeshDisplay UI screenshots','',
+              'Status: **' + w.conclusion + '** · [Workflow run #' + number + ' (attempt ' + attempt + ')](https://github.com/' + owner + '/' + repo + '/actions/runs/' + w.id + ')','',
+              artifactUrl ? '[Download PNG screenshots and diagnostics](' + artifactUrl + ')' : 'No screenshot artifact was produced. See the workflow logs.','',
+              'Screenshots use labelled synthetic data. Artifacts expire after 14 days.'].join('\n');
+            const comments = await github.paginate(github.rest.issues.listComments,{owner,repo,issue_number,per_page:100});
+            const previous = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
+            if(previous) {
+              const m = previous.body.match(/<!-- meshdisplay-run:(\d+):(\d+) -->/);
+              if(m && (+m[1]>number || (+m[1]===number && +m[2]>attempt))) return;
+              await github.rest.issues.updateComment({owner,repo,comment_id:previous.id,body});
+            } else await github.rest.issues.createComment({owner,repo,issue_number,body});
