@@ -3,7 +3,7 @@ const num = (fallback: number, min: number, max: number) => z.coerce.number().fi
 const schema = z.object({
   MQTT_URL:z.string().default('').refine(v=>!v||/^(mqtts?|wss?):\/\//.test(v),'Invalid MQTT URL'),
   MQTT_USERNAME:z.string().default(''), MQTT_PASSWORD:z.string().default(''),
-  MQTT_TOPIC:z.string().min(1).default('meshcore/+/+/+'),
+  MQTT_TOPIC:z.string().min(1).default('meshcore/#'),
   MQTT_QOS:z.coerce.number().int().min(0).max(1).default(1),
   PORT:num(3000,1,65535).pipe(z.number().int()),
   DATA_DIR:z.string().default('./data'), SITE_NAME:z.string().default('MeshDisplay'),

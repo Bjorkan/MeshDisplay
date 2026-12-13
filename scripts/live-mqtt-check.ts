@@ -14,8 +14,10 @@ async function get<T>(path:string):Promise<T>{
 async function until<T>(label:string,timeout:number,check:()=>Promise<T|false>):Promise<T>{
   const end=Date.now()+timeout
   let last='condition not met'
+  let nextLog=Date.now()+15000
   while(Date.now()<end){
     try{const value=await check();if(value!==false){console.log('PASS:',label);return value}}catch(e){last=e instanceof Error?e.message:'request failed'}
+    if(Date.now()>=nextLog){console.log('Waiting:',label);nextLog=Date.now()+15000}
     await sleep(1000)
   }
   throw new Error(label+' timed out: '+last)
@@ -32,12 +34,14 @@ try{
     const h=await get<{mqtt:string}>('/healthz')
     return h.mqtt==='connected'||false
   })
-  const baselineUpdates=updates
-  const result=await until('Live RX packet decoded and exposed via API',120000,async()=>{
+  // Require a reception after the WebSocket is ready, not a second packet
+  // after the first successful API check. End immediately when all checks pass.
+  const readyAt=Date.now(),baselineUpdates=updates
+  const result=await until('Fresh live RX packet decoded, exposed via API and change notified',300000,async()=>{
     const s=await get<Snapshot>('/api/snapshot')
     if(s.broker!=='connected'||s.recent.length===0||s.receptionsPerMinute<1||s.lastPacket===null)return false
-    const p=s.recent.find(p=>Number.isInteger(p.id)&&Number.isInteger(p.kind)&&p.kind>=0&&p.kind<=15&&Number.isInteger(p.hops)&&p.hops>=0&&p.hops<=63&&['F','D'].includes(p.route)&&s.observers.some(o=>o.id===p.observerId))
-    return p?{snapshot:s,packet:p}:false
+    const p=s.recent.find(p=>p.time>=readyAt&&Number.isInteger(p.id)&&Number.isInteger(p.kind)&&p.kind>=0&&p.kind<=15&&Number.isInteger(p.hops)&&p.hops>=0&&p.hops<=63&&['F','D'].includes(p.route)&&s.observers.some(o=>o.id===p.observerId))
+    return p&&updates>baselineUpdates?{packet:p}:false
   })
   const db=new Database(join(process.env.DATA_DIR??'./data','meshdisplay.db'),{readonly:true})
   try{
@@ -45,7 +49,7 @@ try{
     if(!row||row.kind!==result.packet.kind||row.observerId!==result.packet.observerId)throw new Error('API reception not persisted in SQLite')
     console.log('PASS: Reception persisted in SQLite')
   }finally{db.close()}
-  await until('WebSocket subsequent change notification',15000,async()=>updates>baselineUpdates||false)
+  console.log('PASS: WebSocket change notification received during live traffic')
   console.log('Live MQTT integration passed; no raw traffic logged.')
 }catch(e){
   console.error(e instanceof Error?e.message:'Live MQTT integration failed')

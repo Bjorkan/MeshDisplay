@@ -24,18 +24,18 @@ jobs:
         run: |
           docker run -d --name meshdisplay -p 3000:3000 meshdisplay:test
           trap 'docker logs meshdisplay; docker rm -f meshdisplay' EXIT
-          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://localhost:3000/healthz
-          curl -fsS http://localhost:3000/api/snapshot
+          curl --retry 30 --retry-all-errors --retry-connrefused --retry-delay 1 --max-time 3 -fsS http://localhost:3000/healthz
+          curl -fsS http://localhost:3000/api/snapshot > /dev/null
           curl -fsS http://localhost:3000/ | grep -q MeshDisplay
   live-mqtt:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 10
     env:
       # Public, read-only subscriber credentials supplied by Meshat.se.
       MQTT_URL: mqtts://mqtt.meshat.se:8883
       MQTT_USERNAME: msh
       MQTT_PASSWORD: msh
-      MQTT_TOPIC: meshcore/+/+/+
+      MQTT_TOPIC: meshcore/#
       MQTT_QOS: "1"
       PORT: "3000"
     steps:
