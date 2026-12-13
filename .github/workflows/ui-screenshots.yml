@@ -21,10 +21,10 @@ jobs:
       PORT: "3000"
       SITE_NAME: MeshDisplay
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: latest
       - name: Prepare output
@@ -47,7 +47,7 @@ jobs:
       - name: Upload screenshots and logs
         id: upload
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: meshdisplay-ui
           path: ui-artifacts/
@@ -71,7 +71,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9.0.0
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_NUMBER: ${{ github.run_number }}
