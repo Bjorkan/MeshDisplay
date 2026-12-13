@@ -90,3 +90,37 @@ export type SnapshotWire = z.infer<typeof snapshotSchema>
 export function parseSnapshot(payload: unknown): SnapshotWire {
   return snapshotSchema.parse(payload)
 }
+
+const terrainInfoSchema = z.object({
+  enabled: z.boolean(),
+  attribution: z.string().nullable(),
+  maxZoom: z.number(),
+})
+const terrainGridSchema = z.object({
+  rows: z.number(),
+  cols: z.number(),
+  heights: z.array(z.number().nullable()),
+  zoom: z.number(),
+  complete: z.boolean(),
+})
+const terrainHeightSchema = z.object({
+  height: z.number().nullable(),
+  zoom: z.number().nullable(),
+})
+
+export type TerrainInfo = z.infer<typeof terrainInfoSchema>
+export type TerrainGrid = z.infer<typeof terrainGridSchema>
+
+export function parseTerrainInfo(payload: unknown): TerrainInfo {
+  return terrainInfoSchema.parse(payload)
+}
+
+export function parseTerrainGrid(payload: unknown): TerrainGrid {
+  const grid = terrainGridSchema.parse(payload)
+  if (grid.rows * grid.cols !== grid.heights.length) throw new Error('Terrain grid shape mismatch')
+  return grid
+}
+
+export function parseTerrainHeight(payload: unknown): {height: number | null; zoom: number | null} {
+  return terrainHeightSchema.parse(payload)
+}

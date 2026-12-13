@@ -2,9 +2,11 @@ import {OrbitControls} from '@react-three/drei'
 import {Canvas} from '@react-three/fiber'
 import {useMemo, useRef} from 'react'
 import * as THREE from 'three'
-import {position} from './geo/projection'
+import {position, sampleGridHeight, TERRAIN_EXAGGERATION} from './geo/projection'
 import {LabelProjection, NodeLabelLayer} from './labels/Labels'
 import {Station} from './nodes/Station'
+import {TerrainMesh} from './terrain/Terrain'
+import {useTerrainGrid} from './terrain/useTerrain'
 import {Arc} from './traffic/Arc'
 import type {Snapshot} from '../shared/types'
 
@@ -25,15 +27,28 @@ export function Scene({
   orbit: boolean
 }) {
   const r = data.site.radiusKm
+  const terrain = useTerrainGrid(data.site)
+  const groundY = useMemo(() => {
+    const heights = new Map<string, number>()
+    for (const n of data.nodes) {
+      if (!terrain.grid || n.lat === null || n.lon === null) {
+        heights.set(n.id, 0)
+        continue
+      }
+      const h = sampleGridHeight(terrain.grid, terrain.bounds, n.lon, n.lat)
+      heights.set(n.id, ((h ?? 0) / 1000) * TERRAIN_EXAGGERATION)
+    }
+    return heights
+  }, [data.nodes, terrain])
   const points = useMemo(
     () =>
       new Map(
-        data.nodes.map((n) => [
-          n.id,
-          new THREE.Vector3(...position(n, data.site)).add(new THREE.Vector3(0, 1.3, 0)),
-        ]),
+        data.nodes.map((n) => {
+          const [x, , z] = position(n, data.site)
+          return [n.id, new THREE.Vector3(x, (groundY.get(n.id) ?? 0) + 1.3, z)]
+        }),
       ),
-    [data.nodes, data.site],
+    [data.nodes, data.site, groundY],
   )
   const elements = useRef(new Map<string, HTMLSpanElement>())
   return (
@@ -47,13 +62,19 @@ export function Scene({
         <fog attach="fog" args={['#101e2b', r * 1.6, r * 4]} />
         <ambientLight intensity={1.1} />
         <directionalLight position={[30, 60, 15]} intensity={2} />
-        <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[r * 2.6, r * 2.6]} />
-          <meshStandardMaterial color="#233a36" />
-        </mesh>
-        <gridHelper args={[r * 2.6, 26, '#496761', '#344f4b']} position={[0, 0.015, 0]} />
+        {terrain.grid ? (
+          <TerrainMesh grid={terrain.grid} bounds={terrain.bounds} />
+        ) : (
+          <>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[r * 2.6, r * 2.6]} />
+              <meshStandardMaterial color="#233a36" />
+            </mesh>
+            <gridHelper args={[r * 2.6, 26, '#496761', '#344f4b']} position={[0, 0.015, 0]} />
+          </>
+        )}
         {data.nodes.map((n) => (
-          <Station key={n.id} node={n} site={data.site} />
+          <Station key={n.id} node={n} site={data.site} groundY={groundY.get(n.id) ?? 0} />
         ))}
         {traffic &&
           data.links.slice(0, 60).map((l) => {

@@ -5,13 +5,21 @@ import type {Node, Snapshot} from '../../shared/types'
 /**
  * Placeholder station marker. Distinct per role by colour only for now;
  * original low-poly tower/mast/observer/room models arrive with M3
- * (docs/ROADMAP.md section 8.1).
+ * (docs/ROADMAP.md section 8.1). Anchored to sampled terrain via groundY.
  */
-export function Station({node, site}: {node: Node; site: Snapshot['site']}) {
-  const p = position(node, site),
+export function Station({
+  node,
+  site,
+  groundY,
+}: {
+  node: Node
+  site: Snapshot['site']
+  groundY: number
+}) {
+  const [x, , z] = position(node, site),
     color = node.kind === 'observer' ? '#ffcd79' : '#62dcf8'
   return (
-    <group position={p}>
+    <group position={[x, groundY, z]}>
       <mesh position={[0, 0.65, 0]}>
         <cylinderGeometry args={[0.06, 0.18, 1.3, 6]} />
         <meshStandardMaterial color="#a6b8bf" />

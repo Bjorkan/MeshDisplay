@@ -3,6 +3,7 @@ import {ClientOnly, createFileRoute} from '@tanstack/react-router'
 import {lazy, Suspense, useEffect, useState} from 'react'
 import {z} from 'zod'
 import {parseSnapshot} from '../shared/api'
+import {useTerrainInfo} from '../engine/terrain/useTerrain'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
@@ -26,6 +27,7 @@ function Display() {
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
+  const terrainInfo = useTerrainInfo()
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
@@ -153,6 +155,11 @@ function Display() {
             * Site-local within {data.site.radiusKm} km. Broker-wide: {data.receptionsPerMinute}
             /min across {data.observers.length} observers. Animation is illustrative.
           </small>
+          {terrainInfo.data?.enabled && (
+            <small title={terrainInfo.data.attribution ?? undefined}>
+              Terrain: AWS Terrain Tiles (Mapzen Joerd); Europe: EU-DEM (Copernicus, EU).
+            </small>
+          )}
         </div>
         <div className="controls">
           {!prefs.kiosk &&
