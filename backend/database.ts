@@ -78,7 +78,9 @@ function ingestOne({m, now, retained}: IngestItem) {
     const a = m.advert
     upNode.run(a.id, a.name, a.kind, a.lat, a.lon, time, a.timestamp)
   }
-  if (duplicate.get(m.id, m.frame.fingerprint, now - 2000)) return
+  // Deduplicate against the same event time, so a broker redelivery of an
+  // event-timestamped report still collapses even when it arrives later.
+  if (duplicate.get(m.id, m.frame.fingerprint, time - 2000)) return
   reception.run(
     m.id,
     time,

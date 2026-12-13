@@ -14,6 +14,8 @@ export type DiagnosticsSnapshot = {
   rejected: Record<RejectionReason, number>
   queued: number
   droppedQueue: number
+  /** Batches lost after repeated SQLite failures (poison protection). */
+  droppedDb: number
   dbWriteMsLast: number
   dbWriteMsMax: number
   lastAcceptedAt: number | null
@@ -28,6 +30,7 @@ const state: DiagnosticsSnapshot = {
   >,
   queued: 0,
   droppedQueue: 0,
+  droppedDb: 0,
   dbWriteMsLast: 0,
   dbWriteMsMax: 0,
   lastAcceptedAt: null,
@@ -42,11 +45,18 @@ export function noteDroppedQueue(count = 1) {
   state.droppedQueue += count
 }
 
+export function noteDroppedDb(count: number) {
+  state.droppedDb += count
+}
+
 export function noteRejected(reason: RejectionReason) {
   state.rejected[reason] += 1
 }
 
 export function noteFlushed(items: number, ms: number, at: number) {
+  // Counts validated reports handed to SQLite in a committed transaction,
+  // including fingerprint duplicates that store no new row. It is a measure
+  // of pipeline throughput, not of rows inserted.
   state.accepted += items
   state.dbWriteMsLast = ms
   if (ms > state.dbWriteMsMax) state.dbWriteMsMax = ms

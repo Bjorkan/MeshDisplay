@@ -12,6 +12,17 @@ const schema = z.object({
   MQTT_TOPIC: z.string().min(1).default('meshcore/#'),
   MQTT_QOS: z.coerce.number().int().min(0).max(1).default(1),
   MQTT_TLS_CA_FILE: z.string().default(''),
+  TERRAIN_ATTRIBUTION: z.string().default(''),
+  TERRAIN_ENABLED: z
+    .string()
+    .default('true')
+    .transform((v) => !['', '0', 'false', 'no'].includes(v.toLowerCase()))
+    .pipe(z.boolean()),
+  TERRAIN_URL: z
+    .string()
+    .default('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'),
+  TERRAIN_CACHE_MB: num(500, 16, 4096).pipe(z.number().int()),
+  TERRAIN_TIMEOUT_MS: num(10000, 1000, 60000).pipe(z.number().int()),
   PORT: num(3000, 1, 65535).pipe(z.number().int()),
   DATA_DIR: z.string().default('./data'),
   SITE_NAME: z.string().default('MeshDisplay'),

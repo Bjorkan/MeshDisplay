@@ -81,7 +81,9 @@ try {
         return false
       const p = s.recent.find(
         (p) =>
-          p.time >= readyAt &&
+          // Event-time stamping with a skew-tolerant margin: observer clocks
+          // may lag the runner, so accept slightly older fresh receptions.
+          p.time >= readyAt - 60000 &&
           Number.isInteger(p.id) &&
           Number.isInteger(p.kind) &&
           p.kind >= 0 &&

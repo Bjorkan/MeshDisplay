@@ -1,6 +1,8 @@
-import {resolve} from 'node:path'
+import {join, resolve} from 'node:path'
 import {config} from './backend/config'
 import {closeDatabase, prune} from './backend/database'
+import {createTileCache} from './backend/geo/cache'
+import {DEFAULT_TERRAIN_PROVIDER, type TerrainDeps} from './backend/geo/terrain'
 import {createHttpHandler} from './backend/http'
 import {startMqtt} from './backend/mqtt'
 
@@ -20,12 +22,27 @@ let dirty = true
 const mqtt = startMqtt(() => {
   dirty = true
 })
+const terrain: TerrainDeps | null = config.TERRAIN_ENABLED
+  ? {
+      provider: {
+        urlTemplate: config.TERRAIN_URL,
+        maxZoom: DEFAULT_TERRAIN_PROVIDER.maxZoom,
+        attribution: config.TERRAIN_ATTRIBUTION || DEFAULT_TERRAIN_PROVIDER.attribution,
+      },
+      cache: createTileCache(
+        join(config.DATA_DIR, 'cache', 'terrain'),
+        config.TERRAIN_CACHE_MB * 1024 * 1024,
+      ),
+      timeoutMs: config.TERRAIN_TIMEOUT_MS,
+    }
+  : null
 const http = createHttpHandler({
   apiOnly,
   root,
   tanstackFetch: (req) => handler!.fetch(req),
   brokerState: () => mqtt.state(),
   detailsState: () => mqtt.details(),
+  terrain,
 })
 prune()
 const server = Bun.serve({

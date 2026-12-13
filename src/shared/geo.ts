@@ -53,3 +53,45 @@ export function withinRadius(node: LatLon, site: SiteLike): boolean {
   const {eastKm, northKm} = offsetKm(node, site)
   return Math.hypot(eastKm, northKm) <= site.radiusKm
 }
+
+/** Web-Mercator latitude clamp: the projection is singular at the poles. */
+export const MAX_MERCATOR_LAT = 85.05112877980659
+
+export type Tile = {z: number; x: number; y: number}
+
+/** Slippy-map tile containing a WGS84 position (OSM/XYZ scheme). */
+export function lonLatToTile(lon: number, lat: number, z: number): Tile {
+  const n = 2 ** z
+  const clampedLat = Math.max(-MAX_MERCATOR_LAT, Math.min(MAX_MERCATOR_LAT, lat))
+  const x = Math.min(n - 1, Math.max(0, Math.floor(((lon + 180) / 360) * n)))
+  const latRad = (clampedLat * Math.PI) / 180
+  const y = Math.min(
+    n - 1,
+    Math.max(
+      0,
+      Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n),
+    ),
+  )
+  return {z, x, y}
+}
+
+export type Bounds = {minLon: number; minLat: number; maxLon: number; maxLat: number}
+
+/** WGS84 bounds of a slippy-map tile. */
+export function tileToBounds(t: Tile): Bounds {
+  const n = 2 ** t.z
+  const minLon = (t.x / n) * 360 - 180
+  const maxLon = ((t.x + 1) / n) * 360 - 180
+  const latOf = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI
+  return {minLon, minLat: latOf(t.y + 1), maxLon, maxLat: latOf(t.y)}
+}
+
+/** Highest zoom at which a bounding box fits inside maxTiles per axis. */
+export function zoomForBounds(b: Bounds, maxZoom: number, maxTiles = 2): number {
+  for (let z = maxZoom; z >= 0; z--) {
+    const sw = lonLatToTile(b.minLon, b.minLat, z)
+    const ne = lonLatToTile(b.maxLon, b.maxLat, z)
+    if (ne.x - sw.x + 1 <= maxTiles && sw.y - ne.y + 1 <= maxTiles) return z
+  }
+  return 0
+}

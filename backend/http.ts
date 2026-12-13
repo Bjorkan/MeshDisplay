@@ -2,6 +2,7 @@ import {resolve, sep} from 'node:path'
 import {SNAPSHOT_VERSION} from '../src/shared/api'
 import type {Snapshot} from '../src/shared/types'
 import {snapshot} from './database'
+import {heightAt, heightsForBounds, type TerrainDeps} from './geo/terrain'
 import type {MqttDetails} from './mqtt'
 
 export type BrokerState = () => Snapshot['broker']
@@ -29,6 +30,57 @@ export function healthResponse(details: DetailsState): Response {
 
 export function snapshotResponse(brokerState: BrokerState): Response {
   return Response.json(snapshot(brokerState()), {headers: {'Cache-Control': 'no-store'}})
+}
+
+const CACHE_HEADERS = {'Cache-Control': 'public, max-age=86400'}
+
+function numParam(url: URL, name: string): number | null {
+  const raw = url.searchParams.get(name)
+  if (raw === null) return null
+  const value = Number(raw)
+  return Number.isFinite(value) ? value : null
+}
+
+/** Terrain height and grid API. Failures are nulls/incomplete grids, never errors, so the scene falls back to flat. */
+export function terrainInfo(terrain: TerrainDeps | null): Response {
+  if (!terrain)
+    return Response.json({enabled: false, attribution: null, maxZoom: 0}, {headers: CACHE_HEADERS})
+  return Response.json(
+    {
+      enabled: true,
+      attribution: terrain.provider.attribution,
+      maxZoom: terrain.provider.maxZoom,
+    },
+    {headers: CACHE_HEADERS},
+  )
+}
+
+export async function terrainHeight(terrain: TerrainDeps | null, url: URL): Promise<Response> {
+  const lat = numParam(url, 'lat')
+  const lon = numParam(url, 'lon')
+  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+    return new Response('Bad lat/lon', {status: 400})
+  if (!terrain) return Response.json({height: null, zoom: null}, {headers: CACHE_HEADERS})
+  const result = await heightAt(terrain, lon, lat)
+  return Response.json(result ?? {height: null, zoom: null}, {headers: CACHE_HEADERS})
+}
+
+export async function terrainGrid(terrain: TerrainDeps | null, url: URL): Promise<Response> {
+  const minLat = numParam(url, 'minLat')
+  const minLon = numParam(url, 'minLon')
+  const maxLat = numParam(url, 'maxLat')
+  const maxLon = numParam(url, 'maxLon')
+  const size = numParam(url, 'size')
+  if (minLat === null || minLon === null || maxLat === null || maxLon === null || size === null)
+    return new Response('Missing bounds or size', {status: 400})
+  if (!terrain)
+    return Response.json(
+      {rows: 0, cols: 0, heights: [], zoom: 0, complete: false},
+      {headers: CACHE_HEADERS},
+    )
+  const grid = await heightsForBounds(terrain, {minLat, minLon, maxLat, maxLon}, Math.floor(size))
+  if (!grid) return new Response('Invalid bounds or size', {status: 400})
+  return Response.json(grid, {headers: CACHE_HEADERS})
 }
 
 export async function staticResponse(
@@ -67,6 +119,7 @@ export type HttpDeps = {
   tanstackFetch: TanstackFetch
   brokerState: BrokerState
   detailsState: DetailsState
+  terrain: TerrainDeps | null
 }
 
 /**
@@ -83,6 +136,12 @@ export function createHttpHandler(deps: HttpDeps) {
     if (url.pathname === '/healthz') return healthResponse(deps.detailsState)
     if (url.pathname === '/api/snapshot' && req.method === 'GET')
       return snapshotResponse(deps.brokerState)
+    if (url.pathname === '/api/terrain/info' && req.method === 'GET')
+      return terrainInfo(deps.terrain)
+    if (url.pathname === '/api/terrain/height' && req.method === 'GET')
+      return terrainHeight(deps.terrain, url)
+    if (url.pathname === '/api/terrain/grid' && req.method === 'GET')
+      return terrainGrid(deps.terrain, url)
     if (url.pathname === '/live') {
       const origin = req.headers.get('origin')
       if (origin && !deps.apiOnly) {

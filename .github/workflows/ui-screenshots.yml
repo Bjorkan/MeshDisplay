@@ -18,6 +18,7 @@ jobs:
       artifact-url: ${{ steps.upload.outputs.artifact-url }}
     env:
       MQTT_URL: ''
+      TERRAIN_ENABLED: ''
       PORT: '3000'
       SITE_NAME: MeshDisplay
     steps:

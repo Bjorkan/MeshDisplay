@@ -392,19 +392,27 @@ test('presence separates live, recent, stale, offline and unknown', () => {
   const t = Date.now()
   const obsD = keypairFromSeed(14)
   const obsE = keypairFromSeed(15)
+  const obsF = keypairFromSeed(16)
   const recent = parseMessage(
     topicFor(obsD.id, 'status'),
     jsonBytes(
       statusEnvelope({originId: obsD.id, origin: 'Fixture', status: 'online', at: t - 600000}),
     ),
   )
+  const stale = parseMessage(
+    topicFor(obsF.id, 'status'),
+    jsonBytes(
+      statusEnvelope({originId: obsF.id, origin: 'Fixture', status: 'online', at: t - 1900000}),
+    ),
+  )
   const offline = parseMessage(
     topicFor(obsE.id, 'status'),
     jsonBytes(statusEnvelope({originId: obsE.id, origin: 'Fixture', status: 'offline', at: t})),
   )
-  if (recent?.type !== 'status' || offline?.type !== 'status')
+  if (recent?.type !== 'status' || stale?.type !== 'status' || offline?.type !== 'status')
     throw new Error('fixture status rejected')
   ingest(recent, t, false)
+  ingest(stale, t, false)
   ingest(offline, t, false)
   const byId = new Map(snapshot('connected').observers.map((o) => [o.id, o.presence]))
   expect(byId.get(obsA.id)).toBe('live')
@@ -412,6 +420,7 @@ test('presence separates live, recent, stale, offline and unknown', () => {
   expect(byId.get(obsC.id)).toBe('unknown')
   expect(byId.get(obsD.id)).toBe('recent')
   expect(byId.get(obsE.id)).toBe('offline')
+  expect(byId.get(obsF.id)).toBe('stale')
 })
 
 test('shared packet hashes correlate across observers within one window', () => {

@@ -5,6 +5,7 @@ import type {Snapshot} from '../src/shared/types'
 import {config} from './config'
 import {ingestBatch, type IngestItem} from './database'
 import {
+  noteDroppedDb,
   noteDroppedQueue,
   noteQueued,
   noteRejected,
@@ -79,6 +80,7 @@ export function startMqtt(onChange: () => void) {
     ...(ca ? {ca} : {}),
   })
   const queue: IngestItem[] = []
+  let consecutiveDbFailures = 0
 
   function flush() {
     if (!queue.length) return
@@ -86,8 +88,20 @@ export function startMqtt(onChange: () => void) {
     try {
       ingestBatch(items)
     } catch {
+      consecutiveDbFailures += 1
+      if (consecutiveDbFailures >= 3) {
+        // Poison protection: a batch that persistently fails SQLite is
+        // counted and dropped instead of blocking the queue forever.
+        consecutiveDbFailures = 0
+        noteDroppedDb(items.length)
+      } else {
+        queue.unshift(...items)
+      }
+      noteQueued(queue.length)
       console.error('Reception persistence failed')
+      return
     }
+    consecutiveDbFailures = 0
     noteQueued(queue.length)
     onChange()
   }
