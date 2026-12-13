@@ -9,6 +9,7 @@ import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
 import {useTerrainGrid} from './terrain/useTerrain'
 import {Arc} from './traffic/Arc'
+import {Pulse} from './traffic/Pulse'
 import type {Snapshot} from '../shared/types'
 
 /**
@@ -59,7 +60,7 @@ export function Scene({
   const director = useCameraDirector()
   const selectedPoint = selectedId ? points.get(selectedId) : undefined
   return (
-    <div className="world">
+    <div className="world" data-terrain={terrain.grid ? 'ready' : 'fallback'}>
       <Canvas
         camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.1, far: r * 12}}
         dpr={[1, 1.5]}
@@ -97,6 +98,7 @@ export function Scene({
               b = points.get(l.to)
             return a && b ? <Arc key={l.id} a={a} b={b} link={l} /> : null
           })}
+        {traffic && data.recent.filter((event) => !event.senderId && data.generatedAt - event.time < 5000 && points.has(event.observerId)).slice(0, 30).map((event) => <Pulse key={event.id} point={points.get(event.observerId)!} />)}
         <OrbitControls
           ref={(c) => {
             director.controls.current = c

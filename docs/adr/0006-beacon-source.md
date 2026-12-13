@@ -27,8 +27,7 @@ decodes raw radio frames.
   attribution from it is a guess.
 - Observations deduplicate exactly on (packetHash, observer, heardAt).
 - SQLite remains the authoritative local store and offline fallback;
-  Beacon is the only upstream. Polling plus WebSocket covers reconnects;
-  no separate gap protocol is needed because recovery is time-based.
+  Beacon is the only upstream. Polling plus WebSocket provides best-effort recovery. REST uses a persistent time watermark and paginated bounded windows; delayed data outside the overlap or upstream retention is not guaranteed. The current backfill response lacks a reliable observation cursor on each summary, so advancing an ID from unrelated packet details would risk skipping observations.
 - The local store schema is versioned with the snapshot contract, not with
   any Beacon server version. Beacon API shapes are validated with zod at
   the boundary; unknown fields are stripped.

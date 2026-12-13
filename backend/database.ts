@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,uuid TEXT,name TEXT NOT NUL
 CREATE UNIQUE INDEX IF NOT EXISTS nodes_uuid ON nodes(uuid);
 CREATE TABLE IF NOT EXISTS observers(uuid TEXT PRIMARY KEY,publicKey TEXT UNIQUE,name TEXT NOT NULL,region TEXT NOT NULL,lastSeen INTEGER NOT NULL,status TEXT NOT NULL,firmware TEXT);
 CREATE TABLE IF NOT EXISTS packets(hash TEXT PRIMARY KEY,payloadType INTEGER NOT NULL,routeType INTEGER NOT NULL,firstHeard INTEGER NOT NULL,lastHeard INTEGER NOT NULL,obsCount INTEGER NOT NULL,summary TEXT,observers TEXT NOT NULL DEFAULT '[]');
-CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,UNIQUE(packetHash,observerId,time));
+CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,live INTEGER NOT NULL DEFAULT 0,UNIQUE(packetHash,observerId,time));
 CREATE INDEX IF NOT EXISTS observations_time ON observations(time);
 CREATE INDEX IF NOT EXISTS observations_packet ON observations(packetHash);
 CREATE INDEX IF NOT EXISTS observations_observer ON observations(observerId,time);
@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS neighbors(observerId TEXT NOT NULL,peerId TEXT NOT NU
 CREATE INDEX IF NOT EXISTS neighbors_time ON neighbors(time);
 CREATE TABLE IF NOT EXISTS observer_nodes(observerUuid TEXT PRIMARY KEY,nodeId TEXT NOT NULL,time INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_state(key TEXT PRIMARY KEY,value INTEGER NOT NULL);`)
+
+if (!db.query<{name: string}, []>('PRAGMA table_info(observations)').all().some((c) => c.name === 'live')) {
+  db.exec('ALTER TABLE observations ADD COLUMN live INTEGER NOT NULL DEFAULT 0')
+}
 
 const upNode = db.query(
   `INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET uuid=coalesce(excluded.uuid,nodes.uuid),name=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.name ELSE nodes.name END,kind=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.kind ELSE nodes.kind END,lat=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lat ELSE nodes.lat END,lon=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lon ELSE nodes.lon END,lastSeen=max(nodes.lastSeen,excluded.lastSeen),advertTs=max(nodes.advertTs,excluded.advertTs)`,
@@ -48,14 +52,15 @@ const findObservation = db.query<{id: number}, [string, string, number]>(
   'SELECT id FROM observations WHERE packetHash=? AND observerId=? AND time=?',
 )
 const insertObservation = db.query(
-  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(packetHash,observerId,time) DO UPDATE SET
    serverId=coalesce(observations.serverId,excluded.serverId),
    rssi=coalesce(observations.rssi,excluded.rssi),snr=coalesce(observations.snr,excluded.snr),
-   senderId=CASE WHEN observations.senderId IS NULL THEN excluded.senderId WHEN excluded.senderId IS NULL OR observations.senderId=excluded.senderId THEN observations.senderId ELSE NULL END,
+   senderId=CASE WHEN observations.resolvedConfidence='conflict' THEN NULL WHEN observations.senderId IS NULL THEN excluded.senderId WHEN excluded.senderId IS NULL OR observations.senderId=excluded.senderId THEN observations.senderId ELSE NULL END,
    lastHop=coalesce(observations.lastHop,excluded.lastHop),
    resolvedSource=coalesce(excluded.resolvedSource,observations.resolvedSource),
-   resolvedConfidence=coalesce(excluded.resolvedConfidence,observations.resolvedConfidence)`,
+   resolvedConfidence=CASE WHEN observations.resolvedConfidence='conflict' OR (observations.senderId IS NOT NULL AND excluded.senderId IS NOT NULL AND observations.senderId<>excluded.senderId) THEN 'conflict' ELSE coalesce(excluded.resolvedConfidence,observations.resolvedConfidence) END,
+   live=max(observations.live,excluded.live)`,
 )
 const upNeighbor = db.query(
   'INSERT INTO neighbors VALUES(?,?,?,?) ON CONFLICT(observerId,peerId) DO UPDATE SET time=excluded.time,snr=excluded.snr WHERE excluded.time>=neighbors.time',
@@ -230,6 +235,7 @@ export type ObservationRow = {
   lastHop: string | null
   resolvedSource: string | null
   resolvedConfidence: string | null
+  live?: boolean
 }
 
 /** Route-type integers from the Beacon API to the display vocabulary. */
@@ -256,8 +262,10 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
       r.lastHop,
       r.resolvedSource,
       r.resolvedConfidence,
+      r.live ? 1 : 0,
     )
     if (!exists) inserted++
+    db.query('UPDATE observers SET lastSeen=max(lastSeen,?) WHERE publicKey=?').run(r.time, r.observerId)
   }
   noteFlushed(rows.length, performance.now() - start, Date.now())
   return inserted
@@ -319,6 +327,7 @@ export function knownNode(id: string): NodeRow | null {
 export function prune() {
   const now = Date.now()
   db.query('DELETE FROM observations WHERE time<?').run(now - config.RETENTION_DAYS * 86400000)
+  db.query('UPDATE packets SET summary=NULL WHERE summary IS NOT NULL').run()
   db.query('DELETE FROM packets WHERE lastHeard<?').run(now - config.RETENTION_DAYS * 86400000)
   db.query('DELETE FROM neighbors WHERE time<?').run(now - 86400000)
   db.query('DELETE FROM observer_nodes WHERE time<?').run(now - 86400000)

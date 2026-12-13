@@ -136,6 +136,22 @@ async function ready(page, path, title) {
 }
 const desktop = {width: 1920, height: 1080}
 try {
+  await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
+    let attempts = 0
+    await page.route('**/api/terrain/grid?*', (route) => {
+      attempts++
+      if (attempts <= 2) {
+        return route.fulfill({json: {rows: 2, cols: 2, heights: [null, null, null, null], zoom: 9, complete: false}})
+      }
+      return route.continue()
+    })
+    await ready(page, '/?orbit=false', fixture.site.name)
+    await page.locator('.world[data-terrain="fallback"]').waitFor()
+    await capture('12-terrain-fallback')
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 35000})
+    assert(attempts >= 3, 'Terrain should recover after the failed initial retry')
+    await capture('13-terrain-recovered')
+  })
   await scenario('desktop', desktop, fixture, async (page, capture) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
     await page.getByText('CONNECTED', {exact: true}).waitFor()
@@ -146,6 +162,7 @@ try {
     await page
       .getByText('North repeater', {exact: true})
       .waitFor({state: 'visible', timeout: 15000})
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     await capture('01-desktop-overview')
     await capture('02-header', page.locator('.header'))
     await capture('03-radio-activity', page.locator('.activity'))

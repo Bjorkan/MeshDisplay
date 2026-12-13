@@ -79,9 +79,9 @@ try {
         s.lastPacket === null
       )
         return false
-      const p = s.recent.find(
+      const candidates = s.recent.filter(
         (p) =>
-          p.time >= readyAt - 60000 &&
+          p.time >= readyAt - 1000 &&
           Number.isInteger(p.id) &&
           Number.isInteger(p.kind) &&
           p.kind >= 0 &&
@@ -91,7 +91,15 @@ try {
           ['F', 'D'].includes(p.route) &&
           s.observers.some((o) => o.id === p.observerId),
       )
-      return p && updates > baselineUpdates ? {packet: p} : false
+      if (!candidates.length || updates <= baselineUpdates) return false
+      const db = new Database(join(process.env.DATA_DIR ?? './data', 'meshdisplay.db'), {readonly: true})
+      try {
+        const query = db.query<{live: number}, [number]>('SELECT live FROM observations WHERE id=?')
+        const p = candidates.find((candidate) => query.get(candidate.id)?.live === 1)
+        return p ? {packet: p} : false
+      } finally {
+        db.close()
+      }
     },
   )
   const db = new Database(join(process.env.DATA_DIR ?? './data', 'meshdisplay.db'), {

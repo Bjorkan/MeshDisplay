@@ -179,6 +179,7 @@ const detailObservationSchema = z.object({
   pathLength: pathLengthSchema.default({raw: '', hashSize: 1, hopCount: 0}),
   resolvedSource: resolvedHopSchema.nullable().optional(),
   resolvedDestination: resolvedHopSchema.nullable().optional(),
+  resolvedPath: z.array(resolvedHopSchema).nullable().optional(),
   sourceBroker: z.string().nullable().optional(),
 })
 export type BeaconDetailObservation = z.infer<typeof detailObservationSchema>

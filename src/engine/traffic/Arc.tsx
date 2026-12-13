@@ -7,7 +7,7 @@ import type {Link} from '../../shared/types'
 /**
  * Illustrative arc between two stations. An arc shows that a relationship
  * was observed; it is NOT a measured RF trajectory (docs/ROADMAP.md 9.1).
- * Finite visual event lifecycles replace the current looping marker with M4.
+ * The marker travels once; neighbor evidence is static.
  */
 export function Arc({a, b, link}: {a: THREE.Vector3; b: THREE.Vector3; link: Link}) {
   const curve = useMemo(
@@ -25,8 +25,12 @@ export function Arc({a, b, link}: {a: THREE.Vector3; b: THREE.Vector3; link: Lin
   )
   const points = useMemo(() => curve.getPoints(32), [curve]),
     marker = useRef<THREE.Mesh>(null)
-  useFrame(({clock}) => {
-    if (marker.current) marker.current.position.copy(curve.getPoint((clock.elapsedTime * 0.28) % 1))
+  const elapsed = useRef(0)
+  useFrame((_, delta) => {
+    elapsed.current += delta
+    if (!marker.current) return
+    marker.current.visible = elapsed.current <= 3.5
+    marker.current.position.copy(curve.getPoint(Math.min(1, elapsed.current / 3.5)))
   })
   const neighbor = link.confidence === 'neighbor-report'
   return (

@@ -39,11 +39,14 @@ const FULL_KEY = /^[0-9a-f]{64}$/i
  * an unresolved path is shown as a pulse, never a link.
  */
 export function singleHighSource(
-  resolved: {confidence: string; nodes: {publicKey: string}[]} | null | undefined,
+  resolved: {confidence: string; nodes: {publicKey: string; id?: string}[]} | null | undefined,
 ): string | null {
   if (!resolved || resolved.confidence !== 'high' || resolved.nodes.length !== 1) return null
-  const key = resolved.nodes[0]!.publicKey.toLowerCase()
-  return FULL_KEY.test(key) ? key : null
+  const node = resolved.nodes[0]!
+  const key = node.publicKey.toLowerCase()
+  if (FULL_KEY.test(key)) return key
+  const full = node.id ? resolveNodeUuid(node.id) : null
+  return full && /^[0-9a-f]+$/.test(key) && full.startsWith(key) ? full : null
 }
 
 export function lastHopFromPath(pathBytes: string, hashSize: number): string | null {
@@ -85,6 +88,7 @@ export function adaptWsObservation(
     lastHop: lastHopFromPath(e.observation.pathBytes, hashSize),
     resolvedSource: resolved ? JSON.stringify(resolved).slice(0, 2048) : null,
     resolvedConfidence: resolved?.confidence ?? null,
+    live: true,
   }
 }
 
@@ -222,7 +226,8 @@ export function startBeaconSync(
 
   const iatas = parseIatas(config.BEACON_IATAS)
   const checkpointKey = JSON.stringify([config.BEACON_URL, [...iatas].sort()])
-  lastPollAt = readPollWatermark(checkpointKey)
+  lastPollAt = readPollWatermark(checkpointKey) ?? Date.now() - 600000
+  savePollWatermark(checkpointKey, lastPollAt)
   const client = createBeaconClient({
     baseUrl: config.BEACON_URL,
     apiKey: config.BEACON_API_KEY || undefined,
@@ -262,6 +267,7 @@ export function startBeaconSync(
   }
 
   function enqueue(row: ObservationRow) {
+    if (stopping) return
     if (queue.length >= MAX_QUEUE) {
       noteDroppedQueue()
       return
@@ -283,22 +289,22 @@ export function startBeaconSync(
     if (pending) return pending
     const task = (async () => {
       try {
-      const detail = await client.getObserver(uuid)
-      if (stopping) return null
-      const key = detail.publicKey.toLowerCase()
-      observerKeys.set(uuid, key)
-      upsertObservers([observerRow(detail)])
-      for (let i = pendingObserverEvents.length - 1; i >= 0; i--) {
-        const p = pendingObserverEvents[i]!
-        if (p.uuid === uuid) {
-          pendingObserverEvents.splice(i, 1)
-          p.resolve(key)
+        const detail = await client.getObserver(uuid)
+        if (stopping) return null
+        const key = detail.publicKey.toLowerCase()
+        observerKeys.set(uuid, key)
+        upsertObservers([observerRow(detail)])
+        for (let i = pendingObserverEvents.length - 1; i >= 0; i--) {
+          const p = pendingObserverEvents[i]!
+          if (p.uuid === uuid) {
+            pendingObserverEvents.splice(i, 1)
+            p.resolve(key)
+          }
         }
-      }
-      return key
-    } catch (e) {
-      noteRejected(classifyError(e))
-      return null
+        return key
+      } catch (e) {
+        noteRejected(classifyError(e))
+        return null
       } finally {
         for (let i = pendingObserverEvents.length - 1; i >= 0; i--) {
           if (pendingObserverEvents[i]!.uuid === uuid) {
@@ -380,6 +386,7 @@ export function startBeaconSync(
         iatas: iatas.length ? iatas.join(',') : undefined,
         neighbors: true,
       })
+      if (stopping) return
       const rows = nodes.map(nodeRow)
       upsertNodes(rows)
       for (const n of nodes) {
@@ -409,6 +416,7 @@ export function startBeaconSync(
       const observers = await client.collectObserverDirectory({
         iatas: iatas.length ? iatas.join(',') : undefined,
       })
+      if (stopping) return
       upsertObserverDirectory(
         observers.map((o): ObserverDirectoryRow => ({
           uuid: o.id,
@@ -512,6 +520,7 @@ export function startBeaconSync(
         iatas: iatas.length ? iatas.join(',') : undefined,
         neighbors: true,
       })
+      if (stopping) return
       upsertNodes(nodes.map(nodeRow))
       for (const n of nodes) {
         if (n.id && n.publicKey) nodeKeys.set(n.id, n.publicKey.toLowerCase())
@@ -522,6 +531,20 @@ export function startBeaconSync(
             // Association is best-effort positioning help, never fatal.
           }
         }
+      }
+      // Neighbor pairs from the opt-in neighborIds (no N+1 detail fetches).
+      for (const n of nodes) {
+        if (!n.neighborIds) continue
+        const self = n.publicKey.toLowerCase()
+        const peers: {id: string; time: number; snr: number | null}[] = []
+        for (const peerUuid of n.neighborIds) {
+          const peer = nodeKeys.get(peerUuid) ?? resolveNodeUuid(peerUuid)
+          if (peer) {
+            nodeKeys.set(peerUuid, peer)
+            peers.push({id: peer, time: n.lastSeen, snr: null})
+          }
+        }
+        replaceNeighbors(self, peers)
       }
       onChange()
     } catch (e) {
@@ -535,6 +558,7 @@ export function startBeaconSync(
       const observers = await client.collectObserverDirectory({
         iatas: iatas.length ? iatas.join(',') : undefined,
       })
+      if (stopping) return
       upsertObserverDirectory(
         observers.map((o): ObserverDirectoryRow => ({
           uuid: o.id,
