@@ -25,6 +25,7 @@ const http = createHttpHandler({
   root,
   tanstackFetch: (req) => handler!.fetch(req),
   brokerState: () => mqtt.state(),
+  detailsState: () => mqtt.details(),
 })
 prune()
 const server = Bun.serve({

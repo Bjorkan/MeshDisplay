@@ -11,6 +11,7 @@ const schema = z.object({
   MQTT_PASSWORD: z.string().default(''),
   MQTT_TOPIC: z.string().min(1).default('meshcore/#'),
   MQTT_QOS: z.coerce.number().int().min(0).max(1).default(1),
+  MQTT_TLS_CA_FILE: z.string().default(''),
   PORT: num(3000, 1, 65535).pipe(z.number().int()),
   DATA_DIR: z.string().default('./data'),
   SITE_NAME: z.string().default('MeshDisplay'),

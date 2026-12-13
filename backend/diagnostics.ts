@@ -1,0 +1,58 @@
+import {REJECTION_REASONS, type RejectionReason} from './protocol'
+
+/**
+ * Bounded, secret-free pipeline diagnostics.
+ *
+ * Counters only: rejection reasons, queue depth, dropped reports, database
+ * write latency and timestamps. Never message contents, identities beyond
+ * aggregate counts, payloads or credentials. Exposed via /healthz so an
+ * administrator can tell a broker outage from a schema regression without
+ * reading logs.
+ */
+export type DiagnosticsSnapshot = {
+  accepted: number
+  rejected: Record<RejectionReason, number>
+  queued: number
+  droppedQueue: number
+  dbWriteMsLast: number
+  dbWriteMsMax: number
+  lastAcceptedAt: number | null
+  startedAt: number
+}
+
+const state: DiagnosticsSnapshot = {
+  accepted: 0,
+  rejected: Object.fromEntries(REJECTION_REASONS.map((r) => [r, 0])) as Record<
+    RejectionReason,
+    number
+  >,
+  queued: 0,
+  droppedQueue: 0,
+  dbWriteMsLast: 0,
+  dbWriteMsMax: 0,
+  lastAcceptedAt: null,
+  startedAt: Date.now(),
+}
+
+export function noteQueued(depth: number) {
+  state.queued = depth
+}
+
+export function noteDroppedQueue(count = 1) {
+  state.droppedQueue += count
+}
+
+export function noteRejected(reason: RejectionReason) {
+  state.rejected[reason] += 1
+}
+
+export function noteFlushed(items: number, ms: number, at: number) {
+  state.accepted += items
+  state.dbWriteMsLast = ms
+  if (ms > state.dbWriteMsMax) state.dbWriteMsMax = ms
+  if (items > 0) state.lastAcceptedAt = at
+}
+
+export function readDiagnostics(): DiagnosticsSnapshot {
+  return {...state, rejected: {...state.rejected}}
+}

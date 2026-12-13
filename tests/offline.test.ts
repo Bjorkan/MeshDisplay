@@ -11,7 +11,8 @@ import {mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {expect, test} from 'bun:test'
-import {parseMessage} from '../backend/protocol'
+import {parseMessage, parseMessageDetailed} from '../backend/protocol'
+import {readDiagnostics} from '../backend/diagnostics'
 import {parseSnapshot, SNAPSHOT_VERSION} from '../src/shared/api'
 import {offsetKm, withinRadius, wrapLongitudeDelta} from '../src/shared/geo'
 import {
@@ -38,7 +39,11 @@ process.env.OBSERVER_POSITIONS = JSON.stringify({
   [obsA.id]: {lat: 57.79, lon: 14.17},
   [obsB.id]: {lat: 57.77, lon: 14.15},
 })
-const {ingest, snapshot} = await import('../backend/database')
+// Dead-end broker for the reconnect test below: refused connections exercise
+// the backoff loop with no external dependency. Harmless for the other tests,
+// which never start the MQTT client.
+process.env.MQTT_URL = 'mqtt://127.0.0.1:9'
+const {ingest, ingestBatch, snapshot} = await import('../backend/database')
 
 const NOW = Date.now()
 const R1 = keypairFromSeed(1)
@@ -253,6 +258,136 @@ test('wire contract rejects unknown versions and shapes', () => {
   expect(() => parseSnapshot({...s, nodes: [{id: 1}]})).toThrow()
 })
 
+test('malformed reports are rejected with explicit reasons, never silently', () => {
+  const id = 'ab'.repeat(32)
+  const envelope = {origin_id: id, origin: 'Fixture'}
+  const reason = (topic: string, value: unknown) => parseMessageDetailed(topic, jsonBytes(value))
+  expect(parseMessageDetailed(`meshcore/TST/${id}/packets`, new Uint8Array(65537))).toEqual({
+    reason: 'oversize',
+  })
+  expect(reason('meshcore/TST/short/packets', envelope)).toEqual({reason: 'topic'})
+  expect(
+    parseMessageDetailed(`meshcore/TST/${id}/packets`, new TextEncoder().encode('{nope')),
+  ).toEqual({reason: 'envelope'})
+  expect(reason(`meshcore/TST/${id}/packets`, {...envelope, origin_id: 'cd'.repeat(32)})).toEqual({
+    reason: 'origin-mismatch',
+  })
+  expect(reason(`meshcore/TST/${id}/packets`, {...envelope, direction: 'rx'})).toEqual({
+    reason: 'packet',
+  })
+  expect(
+    reason(`meshcore/TST/${id}/packets`, {...envelope, direction: 'tx', raw: '110001'}),
+  ).toEqual({reason: 'direction'})
+  expect(reason(`meshcore/TST/${id}/packets`, {...envelope, direction: 'rx', raw: 'zzzz'})).toEqual(
+    {reason: 'frame'},
+  )
+  expect(reason(`meshcore/TST/${id}/status`, envelope)).toEqual({reason: 'status'})
+  expect(
+    reason(`meshcore/TST/${id}/neighbors`, {...envelope, neighbors: [{pubkey: 'nope'}]}),
+  ).toEqual({reason: 'neighbors'})
+  expect(reason(`meshcore/TST/${id}/raw`, {...envelope, direction: 'rx', raw: '110001'})).toEqual({
+    reason: 'ignored-type',
+  })
+  // Counting happens in the MQTT layer (noteRejected); parsing stays pure.
+})
+
+test('room adverts map; companion and sensor adverts stay out of the public view', () => {
+  const room = keypairWithFreshPrefix([R1.id.slice(0, 2), R2.id.slice(0, 2), R4.id.slice(0, 2)], 30)
+  const companion = keypairWithFreshPrefix([room.id.slice(0, 2)], 60)
+  const at = NOW + 26000
+  for (const [kp, kind, name] of [
+    [room, 'room', 'FixtureRoom'],
+    [companion, 'companion', 'FixtureCompanion'],
+  ] as const) {
+    const advert = signedAdvertHex({
+      keypair: kp,
+      advertTs: Math.floor(NOW / 1000),
+      kind,
+      lat: 57.78,
+      lon: 14.16,
+      name,
+    })
+    const m = parseMessage(
+      topicFor(obsA.id, 'packets'),
+      jsonBytes(
+        packetEnvelope({originId: obsA.id, origin: 'Fixture', raw: directFrameHex(4, advert), at}),
+      ),
+    )
+    if (m?.type !== 'packet') throw new Error('fixture advert rejected')
+    ingest(m, at, false)
+  }
+  const s = snapshot('connected')
+  expect(s.nodes.some((n) => n.id === room.id && n.kind === 'room')).toBe(true)
+  expect(s.nodes.some((n) => n.id === companion.id)).toBe(false)
+  expect(s.links.some((l) => l.from === room.id && l.confidence === 'direct-advert')).toBe(true)
+  expect(s.links.some((l) => l.from === companion.id)).toBe(false)
+})
+
+test('zero coordinates mean unknown position, never a mapped station', () => {
+  const zero = keypairWithFreshPrefix([R1.id.slice(0, 2)], 90)
+  const advert = signedAdvertHex({
+    keypair: zero,
+    advertTs: Math.floor(NOW / 1000),
+    kind: 'repeater',
+    lat: 0,
+    lon: 0,
+    name: 'Nowhere',
+  })
+  const m = parseMessage(
+    topicFor(obsB.id, 'packets'),
+    jsonBytes(
+      packetEnvelope({
+        originId: obsB.id,
+        origin: 'Fixture',
+        raw: directFrameHex(4, advert),
+        at: NOW + 29000,
+      }),
+    ),
+  )
+  if (m?.type !== 'packet') throw new Error('fixture advert rejected')
+  expect(m.advert).toMatchObject({id: zero.id, lat: null, lon: null})
+  ingest(m, NOW + 29000, false)
+  expect(snapshot('connected').nodes.some((n) => n.id === zero.id)).toBe(false)
+})
+
+test('retained packets are ingested with historic time, not presented as fresh', () => {
+  const acceptedBefore = readDiagnostics().accepted
+  const recentBefore = snapshot('connected').recent.length
+  const raw = floodFrameHex(2, ['aa'], 'bbccdd')
+  const old = parseMessage(
+    topicFor(obsB.id, 'packets'),
+    jsonBytes(packetEnvelope({originId: obsB.id, origin: 'Fixture', raw, at: NOW - 3600000})),
+  )
+  const timeless = parseMessage(
+    topicFor(obsB.id, 'packets'),
+    jsonBytes(packetEnvelope({originId: obsB.id, origin: 'Fixture', raw})),
+  )
+  if (old?.type !== 'packet' || timeless?.type !== 'packet')
+    throw new Error('fixture packet rejected')
+  ingest(old, NOW + 32000, true)
+  ingest(timeless, NOW + 32000, true)
+  expect(readDiagnostics().accepted).toBe(acceptedBefore + 2)
+  const s = snapshot('connected')
+  expect(s.recent.length).toBe(recentBefore)
+  expect(s.receptionsPerMinute).toBe(s.recent.length)
+})
+
+test('batch ingestion stores a whole flush in one transaction', () => {
+  const recentBefore = snapshot('connected').recent.length
+  const at = NOW + 35000
+  const items = [0, 1].map((i) => {
+    const raw = floodFrameHex(2, ['0' + i], 'aabb' + 'cc'.repeat(i + 1))
+    const m = parseMessage(
+      topicFor(obsB.id, 'packets'),
+      jsonBytes(packetEnvelope({originId: obsB.id, origin: 'Fixture', raw, at: at + i})),
+    )
+    if (m?.type !== 'packet') throw new Error('fixture packet rejected')
+    return {m, now: at + i, retained: false}
+  })
+  ingestBatch(items)
+  expect(snapshot('connected').recent.length).toBe(recentBefore + 2)
+})
+
 test('shared geography: offsets, radius and antimeridian wrap', () => {
   expect(wrapLongitudeDelta(10)).toBe(10)
   expect(wrapLongitudeDelta(-190)).toBe(170)
@@ -267,3 +402,17 @@ test('shared geography: offsets, radius and antimeridian wrap', () => {
   const dateline = {lat: 0, lon: 179.9, radiusKm: 50}
   expect(withinRadius({lat: 0, lon: -179.9}, dateline)).toBe(true)
 })
+
+test('unreachable broker retries with backoff and stops cleanly', async () => {
+  const {startMqtt} = await import('../backend/mqtt')
+  const mqtt = startMqtt(() => {})
+  await Bun.sleep(3500)
+  const details = mqtt.details()
+  expect(['connecting', 'offline']).toContain(details.connection)
+  expect(details.subscribed).toBe(false)
+  expect(details.reconnectAttempt).toBeGreaterThanOrEqual(1)
+  expect(details.diagnostics.rejected['topic']).toBe(0)
+  await mqtt.stop()
+  const stopped = mqtt.details()
+  expect(stopped.diagnostics.queued).toBe(0)
+}, 15000)

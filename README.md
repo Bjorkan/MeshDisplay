@@ -28,6 +28,10 @@ The default subscription is `meshcore/#` (all descendant topics). The applicatio
 
 RX packet reports contain uppercase hex raw, hash, packet_type and lengths as strings, optional SNR/RSSI, and direct-route path (when present). Flood paths are decoded from raw bytes. TX and raw topics are ignored to avoid double counting. Deduplication is per observer and identical wire frame within 2 seconds; receptions are not globally unique packets. Packet hashes are preserved as metadata, not trusted as identity. Status does not provide coordinates. Neighbor reports use full public keys and nullable age; truncated lists are not treated as complete.
 
+Retained reports are ingested with historic timestamps rather than dropped: reports with a sane timestamp keep it, timestamped reports newer than the server clock are clamped to now, and retained reports without a timestamp never count as recent activity. Malformed reports are counted by explicit rejection reason in `/healthz` (`ingestion.rejected`) without logging payloads.
+
+The subscriber reconnects with exponential backoff, jitter and a 60 s cap, resubscribes exactly once per connection, and uses a unique `meshdisplay-<random>` client ID. Ingestion is a bounded queue (5000 reports) flushed to SQLite in one transaction per batch; overflow is counted as `droppedQueue` and exposed, never silently discarded. Set `MQTT_TLS_CA_FILE` to a PEM bundle for a private broker CA; a missing file fails startup loudly instead of connecting without verification.
+
 Only verified infrastructure adverts (repeater/room) are mapped by default. Explicit observer positions may be supplied in OBSERVER_POSITIONS as JSON keyed by 64-character public key, with lat and lon fields. Never guess a position. Direct-advert links represent zero-hop received adverts; unique prefix last-hop matches are inferred; neighbor reports are separate. No messages are decrypted and raw packet contents are not persisted or sent to browsers.
 
 ## Product roadmap

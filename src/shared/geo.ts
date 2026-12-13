@@ -29,7 +29,7 @@ export type LatLon = {
   lon: number | null
 }
 
-/** Wrap a longitude difference to (-180, 180] degrees. */
+/** Wrap a longitude difference to [-180, 180) degrees. */
 export function wrapLongitudeDelta(degrees: number): number {
   return ((((degrees + 540) % 360) + 360) % 360) - 180
 }

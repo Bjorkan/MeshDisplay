@@ -5,7 +5,8 @@ import type {Link, Node, Observer, Reception, Snapshot} from '../src/shared/type
 import {SNAPSHOT_VERSION} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {config, observerPositions, site} from './config'
-import type {parseMessage} from './protocol'
+import {noteFlushed} from './diagnostics'
+import type {ParsedMessage} from './protocol'
 
 mkdirSync(config.DATA_DIR, {recursive: true})
 const db = new Database(join(config.DATA_DIR, 'meshdisplay.db'), {create: true})
@@ -32,53 +33,70 @@ const reception = db.query(
 const upNeighbor = db.query(
   'INSERT INTO neighbors VALUES(?,?,?,?) ON CONFLICT(observerId,peerId) DO UPDATE SET time=excluded.time,snr=excluded.snr WHERE excluded.time>=neighbors.time',
 )
-export const ingest = db.transaction(
-  (m: NonNullable<ReturnType<typeof parseMessage>>, now: number, retained: boolean) => {
-    // Retained status may be old; it cannot establish recent activity without a timestamp.
-    const time =
-      Number.isFinite(m.reportedAt) && m.reportedAt <= now + 60000
-        ? Math.min(m.reportedAt, now)
-        : retained
-          ? 0
-          : now
-    upObserver.run(
-      m.id,
-      m.name,
-      m.region,
-      time,
-      m.type === 'status' ? m.status : 'online',
-      m.type === 'status' ? m.firmware : null,
-      m.type === 'status' ? m.batteryMv : null,
-    )
-    if (m.type === 'status') return
-    if (m.type === 'neighbors') {
-      if (!time) return
-      for (const n of m.neighbors) {
-        if (n.heard_secs_ago == null || n.heard_secs_ago < 0 || n.heard_secs_ago > 3600) continue
-        upNeighbor.run(m.id, n.pubkey.toLowerCase(), time - n.heard_secs_ago * 1000, n.snr ?? null)
-      }
-      return
+export type IngestItem = {
+  m: ParsedMessage
+  now: number
+  retained: boolean
+}
+function ingestOne({m, now, retained}: IngestItem) {
+  // Retained reports may be old; they cannot establish recent activity without
+  // a timestamp. Event time is the reported time when sane, receive time for
+  // live traffic, and zero when a retained report carries no timestamp.
+  const time =
+    Number.isFinite(m.reportedAt) && m.reportedAt <= now + 60000
+      ? Math.min(m.reportedAt, now)
+      : retained
+        ? 0
+        : now
+  upObserver.run(
+    m.id,
+    m.name,
+    m.region,
+    time,
+    m.type === 'status' ? m.status : 'online',
+    m.type === 'status' ? m.firmware : null,
+    m.type === 'status' ? m.batteryMv : null,
+  )
+  if (m.type === 'status') return
+  if (m.type === 'neighbors') {
+    if (!time) return
+    for (const n of m.neighbors) {
+      if (n.heard_secs_ago == null || n.heard_secs_ago < 0 || n.heard_secs_ago > 3600) continue
+      upNeighbor.run(m.id, n.pubkey.toLowerCase(), time - n.heard_secs_ago * 1000, n.snr ?? null)
     }
-    if (m.advert && (m.advert.kind === 'repeater' || m.advert.kind === 'room')) {
-      const a = m.advert
-      upNode.run(a.id, a.name, a.kind, a.lat, a.lon, now, a.timestamp)
-    }
-    if (duplicate.get(m.id, m.frame.fingerprint, now - 2000)) return
-    reception.run(
-      m.id,
-      now,
-      m.frame.kind,
-      m.frame.route,
-      m.frame.path.length,
-      m.rssi,
-      m.snr,
-      m.advert && (m.advert.kind === 'repeater' || m.advert.kind === 'room') ? m.advert.id : null,
-      m.frame.route === 'F' ? (m.frame.path.at(-1) ?? null) : null,
-      m.frame.fingerprint,
-      m.hash,
-    )
-  },
-)
+    return
+  }
+  if (m.advert && (m.advert.kind === 'repeater' || m.advert.kind === 'room')) {
+    const a = m.advert
+    upNode.run(a.id, a.name, a.kind, a.lat, a.lon, time, a.timestamp)
+  }
+  if (duplicate.get(m.id, m.frame.fingerprint, now - 2000)) return
+  reception.run(
+    m.id,
+    time,
+    m.frame.kind,
+    m.frame.route,
+    m.frame.path.length,
+    m.rssi,
+    m.snr,
+    m.advert && (m.advert.kind === 'repeater' || m.advert.kind === 'room') ? m.advert.id : null,
+    m.frame.route === 'F' ? (m.frame.path.at(-1) ?? null) : null,
+    m.frame.fingerprint,
+    m.hash,
+  )
+}
+/** Single validated report. Prefer ingestBatch on the hot path. */
+export const ingest = db.transaction((m: ParsedMessage, now: number, retained: boolean) => {
+  const start = performance.now()
+  ingestOne({m, now, retained})
+  noteFlushed(1, performance.now() - start, Date.now())
+})
+/** Bounded batch write: one transaction per flush, never one per packet. */
+export const ingestBatch = db.transaction((items: IngestItem[]) => {
+  const start = performance.now()
+  for (const item of items) ingestOne(item)
+  noteFlushed(items.length, performance.now() - start, Date.now())
+})
 export function prune() {
   const now = Date.now()
   db.query('DELETE FROM receptions WHERE time<?').run(now - config.RETENTION_DAYS * 86400000)

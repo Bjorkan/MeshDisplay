@@ -101,7 +101,7 @@ export function packetEnvelope(o: {
   originId: string
   origin: string
   raw: string
-  at: number
+  at?: number
   hash?: string
   snr?: number | string
   rssi?: number | string
@@ -112,7 +112,7 @@ export function packetEnvelope(o: {
     type: 'PACKET',
     direction: 'rx',
     raw: o.raw,
-    timestamp: new Date(o.at).toISOString(),
+    ...(o.at === undefined ? {} : {timestamp: new Date(o.at).toISOString()}),
     ...(o.hash ? {hash: o.hash} : {}),
     ...(o.snr !== undefined ? {SNR: o.snr} : {}),
     ...(o.rssi !== undefined ? {RSSI: o.rssi} : {}),

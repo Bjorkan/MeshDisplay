@@ -1,8 +1,11 @@
 import {resolve, sep} from 'node:path'
+import {SNAPSHOT_VERSION} from '../src/shared/api'
 import type {Snapshot} from '../src/shared/types'
 import {snapshot} from './database'
+import type {MqttDetails} from './mqtt'
 
 export type BrokerState = () => Snapshot['broker']
+export type DetailsState = () => MqttDetails
 export type TanstackFetch = (request: Request) => Response | Promise<Response>
 
 /**
@@ -11,8 +14,17 @@ export type TanstackFetch = (request: Request) => Response | Promise<Response>
  * this module owns request/response mapping only so it can be tested and
  * reasoned about without a socket server.
  */
-export function healthResponse(brokerState: BrokerState): Response {
-  return Response.json({ok: true, mqtt: brokerState()})
+export function healthResponse(details: DetailsState): Response {
+  const d = details()
+  return Response.json({
+    ok: true,
+    mqtt: d.connection,
+    subscribed: d.subscribed,
+    reconnectAttempt: d.reconnectAttempt,
+    uptimeSec: Math.floor(process.uptime()),
+    snapshotVersion: SNAPSHOT_VERSION,
+    ingestion: d.diagnostics,
+  })
 }
 
 export function snapshotResponse(brokerState: BrokerState): Response {
@@ -31,7 +43,12 @@ export async function staticResponse(
   } catch {
     return new Response('Bad path', {status: 400})
   }
-  if (!path.startsWith(root + sep)) return null
+  if (!path.startsWith(root + sep)) {
+    // The site root itself ("/") belongs to the TanStack router; anything
+    // else outside the client directory is rejected explicitly.
+    if (path === root) return null
+    return new Response('Forbidden', {status: 403})
+  }
   const file = Bun.file(path)
   if (!(await file.exists())) return null
   return new Response(req.method === 'HEAD' ? null : file, {
@@ -49,6 +66,7 @@ export type HttpDeps = {
   root: string
   tanstackFetch: TanstackFetch
   brokerState: BrokerState
+  detailsState: DetailsState
 }
 
 /**
@@ -62,7 +80,7 @@ export function createHttpHandler(deps: HttpDeps) {
     upgrade: (req: Request) => boolean,
   ): Promise<Response | undefined> {
     const url = new URL(req.url)
-    if (url.pathname === '/healthz') return healthResponse(deps.brokerState)
+    if (url.pathname === '/healthz') return healthResponse(deps.detailsState)
     if (url.pathname === '/api/snapshot' && req.method === 'GET')
       return snapshotResponse(deps.brokerState)
     if (url.pathname === '/live') {

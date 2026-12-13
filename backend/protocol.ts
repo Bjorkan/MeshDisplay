@@ -69,6 +69,12 @@ export function decodeAdvert(payload: Buffer): Advert | null {
     lon = app.readInt32LE(5) / 1e6
     offset += 8
     if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
+    // A zero coordinate pair means "no fix", not a station in the Gulf of
+    // Guinea. It must never become a mapped position (see ADR 0005).
+    if (lat === 0 && lon === 0) {
+      lat = null
+      lon = null
+    }
   }
   if (flags & 32) offset += 2
   if (flags & 64) offset += 2
@@ -127,20 +133,37 @@ const neighbors = envelope.extend({
     .max(512),
   truncated: z.boolean().optional(),
 })
-export function parseMessage(topic: string, bytes: Uint8Array) {
-  if (bytes.length > 65536) return null
+export const REJECTION_REASONS = [
+  'oversize',
+  'topic',
+  'envelope',
+  'origin-mismatch',
+  'packet',
+  'direction',
+  'frame',
+  'status',
+  'neighbors',
+  'ignored-type',
+] as const
+export type RejectionReason = (typeof REJECTION_REASONS)[number]
+
+export function parseMessageDetailed(topic: string, bytes: Uint8Array) {
+  if (bytes.length > 65536) return {reason: 'oversize' as const}
   const parts = topic.split('/')
-  if (parts.length !== 4 || parts[0] !== 'meshcore' || !keyPattern.test(parts[2]!)) return null
+  if (parts.length !== 4 || parts[0] !== 'meshcore' || !keyPattern.test(parts[2]!))
+    return {reason: 'topic' as const}
   const [, region, key, type] = parts,
     id = key!.toLowerCase()
   let json: unknown
   try {
     json = JSON.parse(new TextDecoder().decode(bytes))
   } catch {
-    return null
+    return {reason: 'envelope' as const}
   }
   const env = envelope.safeParse(json)
-  if (!env.success || (env.data.origin_id && env.data.origin_id.toLowerCase() !== id)) return null
+  if (!env.success) return {reason: 'envelope' as const}
+  if (env.data.origin_id && env.data.origin_id.toLowerCase() !== id)
+    return {reason: 'origin-mismatch' as const}
   const common = {
     id,
     region: clean(region!),
@@ -149,9 +172,10 @@ export function parseMessage(topic: string, bytes: Uint8Array) {
   }
   if (type === 'packets') {
     const p = packet.safeParse(json)
-    if (!p.success || p.data.direction !== 'rx') return null
+    if (!p.success) return {reason: 'packet' as const}
+    if (p.data.direction !== 'rx') return {reason: 'direction' as const}
     const frame = decodeFrame(p.data.raw)
-    if (!frame) return null
+    if (!frame) return {reason: 'frame' as const}
     return {
       ...common,
       type: 'packet' as const,
@@ -164,7 +188,7 @@ export function parseMessage(topic: string, bytes: Uint8Array) {
   }
   if (type === 'status') {
     const p = status.safeParse(json)
-    if (!p.success) return null
+    if (!p.success) return {reason: 'status' as const}
     return {
       ...common,
       type: 'status' as const,
@@ -176,7 +200,7 @@ export function parseMessage(topic: string, bytes: Uint8Array) {
   }
   if (type === 'neighbors') {
     const p = neighbors.safeParse(json)
-    if (!p.success) return null
+    if (!p.success) return {reason: 'neighbors' as const}
     return {
       ...common,
       type: 'neighbors' as const,
@@ -185,5 +209,21 @@ export function parseMessage(topic: string, bytes: Uint8Array) {
     }
   }
   // raw duplicates the packet feed and is intentionally ignored.
-  return null
+  return {reason: 'ignored-type' as const}
+}
+
+export type ParsedMessage = Exclude<
+  ReturnType<typeof parseMessageDetailed>,
+  {reason: RejectionReason}
+>
+export type ParseRejection = {reason: RejectionReason}
+
+/** Type predicate so callers narrow without relying on `in`-operator quirks. */
+export function isRejection(result: ParsedMessage | ParseRejection): result is ParseRejection {
+  return 'reason' in result
+}
+
+export function parseMessage(topic: string, bytes: Uint8Array): ParsedMessage | null {
+  const result = parseMessageDetailed(topic, bytes)
+  return isRejection(result) ? null : result
 }
