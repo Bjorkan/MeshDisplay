@@ -17,6 +17,10 @@ const nodes = [
   ['Room server', 'room', 57.7, 14.42],
 ].map(([name, kind, lat, lon], i) => ({id: ids[i], name, kind, lat, lon, lastSeen: now}))
 const fixture = {
+  // Must satisfy the versioned snapshot contract in src/shared/api.ts; the
+  // client validates every payload with parseSnapshot() and renders the
+  // loading state when the shape or version mismatches.
+  version: 1,
   site: {name: 'MeshDisplay · UI fixture', lat: 57.7826, lon: 14.1618, radiusKm: 35},
   broker: 'connected',
   nodes,
