@@ -66,10 +66,8 @@ export function adaptWsObservation(
   const hops = e.observation.pathLength.hopCount
   const hashSize = e.observation.pathLength.hashSize
   if (!isUsableObservation(hops, hashSize)) return null
-  const resolved = e.observation as {
-    resolvedSource?: {confidence: string; nodes: {publicKey: string}[]} | null
-  }
-  const senderId = singleHighSource(resolved.resolvedSource ?? null)
+  const resolved = e.observation.resolvedSource
+  const senderId = e.packet.originPubkey?.toLowerCase() ?? singleHighSource(resolved)
   return {
     serverId: null,
     packetHash: e.packetHash.toLowerCase(),
@@ -82,8 +80,8 @@ export function adaptWsObservation(
     snr: e.observation.snr ?? null,
     senderId,
     lastHop: lastHopFromPath(e.observation.pathBytes, hashSize),
-    resolvedSource: null,
-    resolvedConfidence: null,
+    resolvedSource: resolved ? JSON.stringify(resolved).slice(0, 2048) : null,
+    resolvedConfidence: resolved?.confidence ?? null,
   }
 }
 
@@ -168,7 +166,6 @@ export type BeaconDetails = {
 const MAX_QUEUE = 5000
 const FLUSH_INTERVAL_MS = 250
 const FLUSH_MIN_ITEMS = 200
-const DETAIL_CAP = 20
 const PENDING_UUID_CAP = 200
 
 function parseIatas(raw: string): string[] {
@@ -200,6 +197,7 @@ export function startBeaconSync(
   let lastPollAt: number | null = null
   let stopping = false
   let notBefore = 0
+  let polling = false
 
   if (!enabled) {
     const details = (): BeaconDetails => ({
@@ -298,6 +296,20 @@ export function startBeaconSync(
         : (observerKeys.get(uuid) ?? resolveObserverKey(uuid))
     const row = key ? adaptWsObservation(e, key) : null
     if (row) {
+      const existing = resolveObserverKey(uuid)
+      if (!existing) {
+        upsertObservers([
+          {
+            uuid,
+            publicKey: key,
+            name: (e.observation.observerName || key!.slice(0, 8)).slice(0, 80),
+            region: (e.observation.iata ?? '').slice(0, 16),
+            lastSeen: row.time,
+            status: 'unknown',
+            firmware: null,
+          },
+        ])
+      }
       enqueue(row)
       return
     }
@@ -368,14 +380,10 @@ export function startBeaconSync(
       })
       upsertPackets(packets.items.map((p) => packetRow(p)))
       await ingestDetails(packets.items)
-      lastPollAt = Date.now()
       onChange()
     } catch (e) {
       noteRejected(classifyError(e))
-      console.error(
-        'Beacon bootstrap failed, will retry on poll:',
-        e instanceof Error ? e.message : e,
-      )
+      console.error('Beacon bootstrap failed, will retry on poll')
     }
   }
 
@@ -384,17 +392,14 @@ export function startBeaconSync(
     const ordered = [...summaries].sort(
       (a, b) => (b.payloadType === 4 ? 1 : 0) - (a.payloadType === 4 ? 1 : 0),
     )
-    let fetched = 0
     for (const s of ordered) {
-      if (fetched >= DETAIL_CAP) break
+      if (stopping) return
       let detail
       try {
         detail = await client.getPacketDetail(s.packetHash)
       } catch (e) {
-        noteRejected(classifyError(e))
-        continue
+        throw e
       }
-      fetched++
       const route = s.routeType === 2 || s.routeType === 3 ? 'D' : 'F'
       const rows: ObservationRow[] = []
       for (const o of detail.observations) {
@@ -406,8 +411,7 @@ export function startBeaconSync(
             observerKeys.set(o.observerId, key)
             upsertObservers([observerRow(d)])
           } catch (e) {
-            noteRejected(classifyError(e))
-            continue
+            throw e
           }
         }
         const row = adaptDetailObservation(
@@ -439,23 +443,36 @@ export function startBeaconSync(
   }
 
   async function poll() {
-    if (stopping || Date.now() < notBefore) return
-    const since = (lastPollAt ?? Date.now()) - 30000
+    if (stopping || polling || Date.now() < notBefore) return
+    polling = true
+    const since = (lastPollAt ?? Date.now() - 600000) - 30000
     try {
-      const res = await client.listPackets({
-        iatas: iatas.length ? iatas.join(',') : undefined,
-        since,
-        limit: 200,
-      })
-      upsertPackets(res.items.map((p) => packetRow(p)))
-      await ingestDetails(res.items.filter((p) => p.lastHeardAt >= since))
-      lastPollAt = Date.now()
+      const until = Date.now()
+      let cursor: string | undefined
+      do {
+        const res = await client.listPackets({
+          iatas: iatas.length ? iatas.join(',') : undefined,
+          since,
+          until,
+          limit: 100,
+          pageCursor: cursor,
+        })
+        upsertPackets(res.items.map((p) => packetRow(p)))
+        await ingestDetails(res.items.filter((p) => p.lastHeardAt >= since))
+        if (res.hasMore && (!res.nextPageCursor || res.nextPageCursor === cursor)) {
+          throw new Error('Beacon pagination did not advance')
+        }
+        cursor = res.hasMore ? res.nextPageCursor ?? undefined : undefined
+      } while (cursor && !stopping)
+      if (!stopping) lastPollAt = until
     } catch (e) {
       if (e instanceof BeaconHttpError && e.status === 429) {
         notBefore = Date.now() + (e.retryAfterSec ?? 5) * 1000
       }
       noteRejected(classifyError(e))
-      console.error('Beacon poll failed:', e instanceof Error ? e.message : e)
+      console.error('Beacon poll failed')
+    } finally {
+      polling = false
     }
   }
 

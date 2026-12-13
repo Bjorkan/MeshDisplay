@@ -43,14 +43,24 @@ const upObserverDirectory = db.query(
 const upPacket = db.query(
   `INSERT INTO packets VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(hash) DO UPDATE SET payloadType=excluded.payloadType,routeType=excluded.routeType,firstHeard=min(packets.firstHeard,excluded.firstHeard),lastHeard=max(packets.lastHeard,excluded.lastHeard),obsCount=max(packets.obsCount,excluded.obsCount),summary=coalesce(excluded.summary,packets.summary),observers=excluded.observers`,
 )
+const findObservation = db.query<{id: number}, [string, string, number]>(
+  'SELECT id FROM observations WHERE packetHash=? AND observerId=? AND time=?',
+)
 const insertObservation = db.query(
-  'INSERT OR IGNORE INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+   ON CONFLICT(packetHash,observerId,time) DO UPDATE SET
+   serverId=coalesce(observations.serverId,excluded.serverId),
+   rssi=coalesce(observations.rssi,excluded.rssi),snr=coalesce(observations.snr,excluded.snr),
+   senderId=CASE WHEN observations.senderId IS NULL THEN excluded.senderId WHEN excluded.senderId IS NULL OR observations.senderId=excluded.senderId THEN observations.senderId ELSE NULL END,
+   lastHop=coalesce(observations.lastHop,excluded.lastHop),
+   resolvedSource=coalesce(excluded.resolvedSource,observations.resolvedSource),
+   resolvedConfidence=coalesce(excluded.resolvedConfidence,observations.resolvedConfidence)`,
 )
 const upNeighbor = db.query(
   'INSERT INTO neighbors VALUES(?,?,?,?) ON CONFLICT(observerId,peerId) DO UPDATE SET time=excluded.time,snr=excluded.snr WHERE excluded.time>=neighbors.time',
 )
 const linkObserverNode = db.query(
-  'INSERT INTO observer_nodes VALUES(?,?,?) ON CONFLICT(observerUuid) DO UPDATE SET nodeId=excluded.nodeId,time=excluded.time',
+  'INSERT INTO observer_nodes VALUES(?,?,?) ON CONFLICT(observerUuid) DO UPDATE SET nodeId=excluded.nodeId,time=excluded.time WHERE excluded.time>=observer_nodes.time',
 )
 const observerNodeFor = db.query<{nodeId: string}, [string]>(
   'SELECT nodeId FROM observer_nodes WHERE observerUuid=?',
@@ -90,7 +100,8 @@ export function nodeRow(n: BeaconNode): NodeRow {
   const lat = typeof n.lat === 'number' ? n.lat : null
   const lon = typeof n.lng === 'number' ? n.lng : null
   // A zero coordinate pair means "no fix", never a mapped position.
-  const known = lat !== null && lon !== null && !(lat === 0 && lon === 0)
+  const known =
+    lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0)
   return {
     id: n.publicKey.toLowerCase(),
     uuid: n.id,
@@ -171,7 +182,7 @@ export function packetRow(p: BeaconPacketSummary, observers: string[] = []): Pac
     firstHeard: p.firstHeardAt,
     lastHeard: p.lastHeardAt,
     obsCount: p.observationCount,
-    summary: p.summary?.slice(0, 80) ?? null,
+    summary: null,
     observers: [...new Set(observers)].slice(0, 32),
   }
 }
@@ -229,7 +240,8 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
   const start = performance.now()
   let inserted = 0
   for (const r of rows) {
-    const result = insertObservation.run(
+    const exists = findObservation.get(r.packetHash, r.observerId, r.time)
+    insertObservation.run(
       r.serverId,
       r.packetHash,
       r.time,
@@ -244,7 +256,7 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
       r.resolvedSource,
       r.resolvedConfidence,
     )
-    inserted += Number(result.changes > 0n ? 1 : 0)
+    if (!exists) inserted++
   }
   noteFlushed(rows.length, performance.now() - start, Date.now())
   return inserted
@@ -315,13 +327,14 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
   const observers = db
     .query<Observer & {uuid: string}, []>(
-      `SELECT coalesce(publicKey, uuid) AS id,uuid,name,region,lastSeen,status,firmware
+      `SELECT coalesce(publicKey, uuid) AS id,uuid,name,region,lastSeen,status,firmware,NULL AS batteryMv
        FROM observers ORDER BY lastSeen DESC LIMIT 1000`,
     )
     .all()
     .map((o) => ({...o, presence: presenceOf(o.status, o.lastSeen, now)}))
   const byId = new Map(all.map((n) => [n.id, n]))
   for (const o of observers) {
+    if (!/^[0-9a-f]{64}$/i.test(o.id)) continue
     const p = observerPositions.get(o.id)
     if (p) {
       byId.set(o.id, {
@@ -354,10 +367,11 @@ export function snapshot(source: Snapshot['source']): Snapshot {
       })
     }
   }
-  const nodes = [...byId.values()]
-      .filter((n) => withinRadius(n, site))
-      .sort((a, b) => b.lastSeen - a.lastSeen)
-      .slice(0, 500),
+  const localNodes = [...byId.values()]
+    .filter((n) => withinRadius(n, site))
+    .sort((a, b) => b.lastSeen - a.lastSeen)
+  const localIds = new Set(localNodes.map((n) => n.id))
+  const nodes = localNodes.slice(0, 500),
     ids = new Set(nodes.map((n) => n.id))
   const recent = db
     .query<Reception, [number]>(
@@ -415,7 +429,7 @@ export function snapshot(source: Snapshot['source']): Snapshot {
       ?.time ?? null
   // Site-local counters consider only observers whose merged position falls
   // inside the configured radius; everything else stays global.
-  const localObserverIds = [...new Set(observers.filter((o) => ids.has(o.id)).map((o) => o.id))]
+  const localObserverIds = [...new Set(observers.filter((o) => localIds.has(o.id)).map((o) => o.id))]
   let siteReceptionsPerMinute = 0
   if (localObserverIds.length > 0) {
     const placeholders = localObserverIds.map(() => '?').join(',')
@@ -436,8 +450,8 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     links,
     packets,
     siteStats: {
-      nodes: nodes.length,
-      liveObservers: observers.filter((o) => ids.has(o.id) && o.presence === 'live').length,
+      nodes: localNodes.length,
+      liveObservers: observers.filter((o) => localIds.has(o.id) && o.presence === 'live').length,
       receptionsPerMinute: siteReceptionsPerMinute,
     },
     receptionsPerMinute: count,

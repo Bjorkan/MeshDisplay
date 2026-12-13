@@ -4,7 +4,7 @@
 // -> browser WebSocket notifications.
 import {Database} from 'bun:sqlite'
 import {join} from 'node:path'
-import type {Snapshot} from '../src/shared/types'
+import {parseSnapshot} from '../src/shared/api'
 const port = process.env.PORT ?? '3000'
 const base = 'http://127.0.0.1:' + port
 const sleep = (ms: number) => Bun.sleep(ms)
@@ -29,7 +29,7 @@ async function until<T>(
         return value
       }
     } catch (e) {
-      last = e instanceof Error ? e.message : 'request failed'
+      last = e instanceof Error ? e.name : 'request failed'
     }
     if (Date.now() >= nextLog) {
       console.log('Waiting:', label)
@@ -71,7 +71,7 @@ try {
     'Fresh Beacon observation decoded, exposed via API and change notified',
     300000,
     async () => {
-      const s = await get<Snapshot>('/api/snapshot')
+      const s = parseSnapshot(await get<unknown>('/api/snapshot'))
       if (
         s.source !== 'connected' ||
         s.recent.length === 0 ||

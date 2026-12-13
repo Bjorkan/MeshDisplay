@@ -101,6 +101,7 @@ const resolvedHopSchema = z.object({
 })
 
 const wsPacketSchema = z.object({
+  originPubkey: z.string().regex(/^[0-9a-f]{64}$/i).nullable().optional(),
   payloadType: z.number(),
   payloadTypeName: z.string().default(''),
   routeType: z.number(),
@@ -122,6 +123,7 @@ const wsObservationSchema = z.object({
   pathBytes: z.string().default(''),
   pathLength: pathLengthSchema.default({raw: '', hashSize: 1, hopCount: 0}),
   propagationTimeMs: z.number().default(0),
+  resolvedSource: resolvedHopSchema.nullable().optional(),
   resolvedPath: z.unknown().nullable().optional(),
 })
 
