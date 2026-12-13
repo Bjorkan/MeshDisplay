@@ -168,6 +168,9 @@ try {
     await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
     assert.equal(await page.getByRole('button', {name: 'labels', exact: true}).count(), 0)
     await capture('06-kiosk-tv')
+    // Idle auto-hide: controls fade and the cursor disappears.
+    await page.waitForTimeout(6000)
+    await capture('07-kiosk-idle')
   })
   await scenario('focus', desktop, fixture, async (page, capture) => {
     await ready(
@@ -177,16 +180,16 @@ try {
     )
     await page.locator('.focus-card').waitFor({timeout: 15000})
     await page.getByText('North repeater', {exact: true}).first().waitFor()
-    await capture('10-station-focus')
+    await capture('11-station-focus')
   })
   await scenario('mobile', {width: 390, height: 844}, fixture, async (page, capture) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
-    await capture('07-mobile')
+    await capture('08-mobile')
   })
   await scenario('empty', {width: 1280, height: 720}, null, async (page, capture) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', 'MeshDisplay')
     await page.getByText('No mapped infrastructure yet.', {exact: false}).waitFor()
-    await capture('08-empty-real-backend')
+    await capture('09-empty-real-backend')
   })
   await scenario(
     'offline',
@@ -195,7 +198,7 @@ try {
     async (page, capture) => {
       await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
       await page.getByText('OFFLINE', {exact: true}).waitFor()
-      await capture('09-mqtt-offline')
+      await capture('10-mqtt-offline')
     },
   )
 } finally {

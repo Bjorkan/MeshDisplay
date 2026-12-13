@@ -1,6 +1,6 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ClientOnly, createFileRoute} from '@tanstack/react-router'
-import {lazy, Suspense, useEffect, useState} from 'react'
+import {lazy, Suspense, useEffect, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {parseSnapshot} from '../shared/api'
@@ -33,6 +33,7 @@ function Display() {
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
+  const [idle, setIdle] = useState(false)
   const terrainInfo = useTerrainInfo()
   const query = useQuery({
     queryKey: key,
@@ -73,13 +74,43 @@ function Display() {
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) =>
     void navigate({search: (old) => ({...old, selected: id ?? undefined}), replace: true})
+  const exitKiosk = () => void navigate({search: (old) => ({...old, kiosk: false}), replace: true})
+  const prefsRef = useRef(prefs)
+  prefsRef.current = prefs
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') select(null)
+      if (e.key !== 'Escape') return
+      const current = prefsRef.current
+      if (current.selected) select(null)
+      else if (current.kiosk) exitKiosk()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  // Kiosk burn-in/idle: hide the cursor and control buttons after 5 s
+  // without interaction. Any pointer, touch or key activity wakes them.
+  useEffect(() => {
+    if (!prefs.kiosk) {
+      setIdle(false)
+      return
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wake = () => {
+      setIdle(false)
+      clearTimeout(timer)
+      timer = setTimeout(() => setIdle(true), 5000)
+    }
+    timer = setTimeout(() => setIdle(true), 5000)
+    window.addEventListener('pointermove', wake)
+    window.addEventListener('pointerdown', wake)
+    window.addEventListener('keydown', wake)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pointermove', wake)
+      window.removeEventListener('pointerdown', wake)
+      window.removeEventListener('keydown', wake)
+    }
+  }, [prefs.kiosk])
   const full = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     else void document.documentElement.requestFullscreen?.().catch(() => {})
@@ -103,7 +134,7 @@ function Display() {
     9: 'Trace',
   }
   return (
-    <main className="display">
+    <main className={'display' + (idle && prefs.kiosk ? ' idle' : '')}>
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           <Scene

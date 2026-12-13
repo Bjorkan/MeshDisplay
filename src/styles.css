@@ -200,6 +200,14 @@ footer {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  transition: opacity 0.5s;
+}
+.display.idle {
+  cursor: none;
+}
+.display.idle .controls {
+  opacity: 0;
+  pointer-events: none;
 }
 button {
   background: #1b3341;
