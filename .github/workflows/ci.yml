@@ -26,7 +26,8 @@ jobs:
           trap 'docker logs meshdisplay; docker rm -f meshdisplay' EXIT
           curl --retry 30 --retry-all-errors --retry-connrefused --retry-delay 1 --max-time 3 -fsS http://localhost:3000/healthz
           curl -fsS http://localhost:3000/api/snapshot > /dev/null
-          curl -fsS http://localhost:3000/ -o "$RUNNER_TEMP/meshdisplay-index.html"
+          curl -fsSL --max-redirs 5 --max-time 15 -H 'Accept: text/html' -D "$RUNNER_TEMP/meshdisplay-headers.txt" http://localhost:3000/ -o "$RUNNER_TEMP/meshdisplay-index.html"
+          cat "$RUNNER_TEMP/meshdisplay-headers.txt"
           grep -i 'MeshDisplay' "$RUNNER_TEMP/meshdisplay-index.html" > /dev/null || { head -c 4000 "$RUNNER_TEMP/meshdisplay-index.html"; exit 1; }
   live-mqtt:
     runs-on: ubuntu-latest

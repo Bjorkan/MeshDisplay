@@ -42,7 +42,8 @@ async function scenario(name, viewport, snapshot, run) {
     console.log('PASS:',name)
   }catch(e){
     failures++
-    console.error('FAIL:',name,e)
+    console.error('FAIL:',name,e,'URL:',page.url(),'Page errors:',errors)
+    try{await writeFile(resolve(output,'failed-'+name+'.html'),await page.content())}catch{}
     try{await capture('failed-'+name)}catch{}
   }finally{await context.close()}
 }
@@ -64,36 +65,38 @@ async function ready(page, path, title){
 const desktop={width:1920,height:1080}
 try{
   await scenario('desktop',desktop,fixture,async(page,capture)=>{
-    await ready(page,'/?orbit=false',fixture.site.name)
+    await ready(page,'/?orbit=false&labels=true&traffic=true&kiosk=false',fixture.site.name)
     await page.getByText('CONNECTED',{exact:true}).waitFor()
-    await page.getByText('North repeater',{exact:true}).waitFor({state:'attached'})
+    assert.equal(await page.getByRole('button',{name:'labels',exact:true}).getAttribute('aria-pressed'),'true')
+    await page.getByText('North repeater',{exact:true}).waitFor({state:'visible',timeout:15000})
     await capture('01-desktop-overview')
     await capture('02-header',page.locator('.header'))
     await capture('03-radio-activity',page.locator('.activity'))
     await capture('04-controls',page.locator('footer'))
     await page.getByRole('button',{name:'labels',exact:true}).click()
-    await page.getByRole('button',{name:'traffic',exact:true}).click()
     await page.waitForFunction(()=>!document.querySelector('.node-label'))
+    await page.getByRole('button',{name:'traffic',exact:true}).click()
+    await page.locator('button[aria-pressed="false"]').filter({hasText:/^traffic$/}).waitFor()
     assert.equal(await page.getByRole('button',{name:'traffic',exact:true}).getAttribute('aria-pressed'),'false')
     await capture('05-layers-hidden')
   })
   await scenario('kiosk',desktop,fixture,async(page,capture)=>{
-    await ready(page,'/?kiosk=true&orbit=false',fixture.site.name)
+    await ready(page,'/?kiosk=true&orbit=false&labels=true&traffic=true',fixture.site.name)
     await page.getByRole('button',{name:'Exit kiosk'}).waitFor()
     assert.equal(await page.getByRole('button',{name:'labels',exact:true}).count(),0)
     await capture('06-kiosk-tv')
   })
   await scenario('mobile',{width:390,height:844},fixture,async(page,capture)=>{
-    await ready(page,'/?orbit=false',fixture.site.name)
+    await ready(page,'/?orbit=false&labels=true&traffic=true&kiosk=false',fixture.site.name)
     await capture('07-mobile')
   })
   await scenario('empty',{width:1280,height:720},null,async(page,capture)=>{
-    await ready(page,'/?orbit=false','MeshDisplay')
+    await ready(page,'/?orbit=false&labels=true&traffic=true&kiosk=false','MeshDisplay')
     await page.getByText('No mapped infrastructure yet.',{exact:false}).waitFor()
     await capture('08-empty-real-backend')
   })
   await scenario('offline',{width:1280,height:720},{...fixture,broker:'offline'},async(page,capture)=>{
-    await ready(page,'/?orbit=false',fixture.site.name)
+    await ready(page,'/?orbit=false&labels=true&traffic=true&kiosk=false',fixture.site.name)
     await page.getByText('OFFLINE',{exact:true}).waitFor()
     await capture('09-mqtt-offline')
   })
