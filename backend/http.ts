@@ -33,6 +33,7 @@ export function snapshotResponse(brokerState: BrokerState): Response {
 }
 
 const CACHE_HEADERS = {'Cache-Control': 'public, max-age=86400'}
+const NO_STORE = {'Cache-Control': 'no-store'}
 
 function numParam(url: URL, name: string): number | null {
   const raw = url.searchParams.get(name)
@@ -62,7 +63,10 @@ export async function terrainHeight(terrain: TerrainDeps | null, url: URL): Prom
     return new Response('Bad lat/lon', {status: 400})
   if (!terrain) return Response.json({height: null, zoom: null}, {headers: CACHE_HEADERS})
   const result = await heightAt(terrain, lon, lat)
-  return Response.json(result ?? {height: null, zoom: null}, {headers: CACHE_HEADERS})
+  // A missing height is transient (provider or cache failure), never a fact
+  // about the landscape: do not let caches persist it.
+  if (!result) return Response.json({height: null, zoom: null}, {headers: NO_STORE})
+  return Response.json(result, {headers: CACHE_HEADERS})
 }
 
 export async function terrainGrid(terrain: TerrainDeps | null, url: URL): Promise<Response> {
@@ -73,14 +77,22 @@ export async function terrainGrid(terrain: TerrainDeps | null, url: URL): Promis
   const size = numParam(url, 'size')
   if (minLat === null || minLon === null || maxLat === null || maxLon === null || size === null)
     return new Response('Missing bounds or size', {status: 400})
+  if (
+    Math.abs(minLat) > 90 ||
+    Math.abs(maxLat) > 90 ||
+    Math.abs(minLon) > 180 ||
+    Math.abs(maxLon) > 180
+  )
+    return new Response('Bounds out of range', {status: 400})
   if (!terrain)
     return Response.json(
       {rows: 0, cols: 0, heights: [], zoom: 0, complete: false},
-      {headers: CACHE_HEADERS},
+      {headers: NO_STORE},
     )
   const grid = await heightsForBounds(terrain, {minLat, minLon, maxLat, maxLon}, Math.floor(size))
   if (!grid) return new Response('Invalid bounds or size', {status: 400})
-  return Response.json(grid, {headers: CACHE_HEADERS})
+  // Incomplete grids reflect transient tile failures; never cache them.
+  return Response.json(grid, {headers: grid.complete ? CACHE_HEADERS : NO_STORE})
 }
 
 export async function staticResponse(

@@ -3,6 +3,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {expect, test} from 'bun:test'
 import {PNG} from 'pngjs'
+import {parseTerrainGrid, parseTerrainHeight, parseTerrainInfo} from '../src/shared/api'
 import {MAX_MERCATOR_LAT, lonLatToTile, tileToBounds, zoomForBounds} from '../src/shared/geo'
 import {createTileCache} from '../backend/geo/cache'
 import {
@@ -38,6 +39,26 @@ function stubDeps(tilePng: Buffer | null, dir?: string): TerrainDeps {
         : new Response('missing', {status: 404}),
   }
 }
+
+test('terrain API contracts validate shapes and reject mismatches', () => {
+  expect(parseTerrainInfo({enabled: true, attribution: 'Test', maxZoom: 15})).toEqual({
+    enabled: true,
+    attribution: 'Test',
+    maxZoom: 15,
+  })
+  expect(() => parseTerrainInfo({enabled: 'yes', attribution: null, maxZoom: 15})).toThrow()
+  expect(parseTerrainInfo({enabled: false, attribution: null, maxZoom: 0})).toEqual({
+    enabled: false,
+    attribution: null,
+    maxZoom: 0,
+  })
+  const grid = {rows: 2, cols: 2, heights: [1, null, 3, 4], zoom: 9, complete: false}
+  expect(parseTerrainGrid(grid)).toEqual(grid)
+  expect(() => parseTerrainGrid({...grid, heights: [1, 2, 3]})).toThrow()
+  expect(parseTerrainHeight({height: 105.5, zoom: 15})).toEqual({height: 105.5, zoom: 15})
+  expect(parseTerrainHeight({height: null, zoom: null})).toEqual({height: null, zoom: null})
+  expect(() => parseTerrainHeight({height: 1})).toThrow()
+})
 
 test('tile math: world tile, containment and zoom selection', () => {
   expect(lonLatToTile(0, 0, 0)).toEqual({z: 0, x: 0, y: 0})

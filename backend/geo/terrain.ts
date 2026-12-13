@@ -49,6 +49,8 @@ export type Heights = {
 
 export function decodeTerrarium(png: Buffer): Heights & {width: number; height: number} {
   const image = PNG.sync.read(png)
+  if (image.width !== image.height || image.width === 0)
+    throw new Error(`Unexpected Terrarium tile size ${image.width}x${image.height}`)
   const heights = new Float32Array(image.width * image.height)
   for (let i = 0; i < image.width * image.height; i++) {
     const r = image.data[i * 4]!
@@ -149,7 +151,9 @@ const MAX_GRID = 64
 /**
  * Heights over a bounding box at a zoom where the box fits in at most four
  * tiles. Returns null when the request itself is invalid; partial failures
- * are nulls inside an incomplete grid, never thrown.
+ * are nulls inside an incomplete grid, never thrown. Boxes crossing the
+ * antimeridian (minLon > maxLon) are rejected: Pacific sites fall back to
+ * the flat grid until wrapping is implemented.
  */
 export async function heightsForBounds(
   deps: TerrainDeps,
@@ -205,6 +209,9 @@ export async function heightAt(
 ): Promise<{height: number; zoom: number} | null> {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null
   const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat))
+  // Worst case is one fetch per zoom from maxZoom down to 8, each bounded by
+  // timeoutMs; a missing tile falls back to its coarser parent instead of
+  // failing the lookup.
   for (let z = deps.provider.maxZoom; z >= 8; z--) {
     const t = lonLatToTile(lon, clampedLat, z)
     const h = await fetchTerrainTile(deps, z, t.x, t.y)

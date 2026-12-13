@@ -45,7 +45,9 @@ export function useCameraDirector() {
     travel.current = null
     manualUntil.current = performance.now() + MANUAL_PAUSE_MS
   }, [])
-  return {controls, manualUntil, travel, onStart}
+  // Stable handle: Scene re-renders every snapshot poll, and the director
+  // effect must not re-fire unless the focus itself changed.
+  return useMemo(() => ({controls, manualUntil, travel, onStart}), [onStart])
 }
 
 export type DirectorProps = {
@@ -66,17 +68,22 @@ export type DirectorProps = {
 export function CameraDirector({director, focus, orbit, siteRadiusKm: r}: DirectorProps) {
   const {camera} = useThree()
   const reducedMotion = useReducedMotion()
+  // Latest focus by reference; the effect keys on focusKey so snapshot polls
+  // (fresh Vector3, same coordinates) do not restart travel.
+  const focusRef = useRef(focus)
+  focusRef.current = focus
   const focusKey = focus
     ? `${focus.x.toFixed(2)},${focus.y.toFixed(2)},${focus.z.toFixed(2)}`
     : 'overview'
 
   useEffect(() => {
     const c = director.controls.current
+    const current = focusRef.current
     if (!c) return
     if (reducedMotion) {
-      if (focus) {
-        c.target.copy(focus)
-        camera.position.copy(focus).add(new THREE.Vector3(r * 0.2, r * 0.18, r * 0.24))
+      if (current) {
+        c.target.copy(current)
+        camera.position.copy(current).add(new THREE.Vector3(r * 0.2, r * 0.18, r * 0.24))
       } else {
         c.target.set(0, 0, 0)
       }
@@ -84,15 +91,15 @@ export function CameraDirector({director, focus, orbit, siteRadiusKm: r}: Direct
       director.travel.current = null
       return
     }
-    const toTarget = focus ? focus.clone() : new THREE.Vector3(0, 0, 0)
+    const toTarget = current ? current.clone() : new THREE.Vector3(0, 0, 0)
     let toPos: THREE.Vector3
-    if (focus) {
-      const away = camera.position.clone().sub(focus)
+    if (current) {
+      const away = camera.position.clone().sub(current)
       away.y = 0
       if (away.lengthSq() < 1e-6) away.set(0.6, 0, 0.75)
       away.normalize()
       const dist = Math.min(20, Math.max(6, r * 0.3))
-      toPos = focus
+      toPos = current
         .clone()
         .add(away.multiplyScalar(dist))
         .add(new THREE.Vector3(0, dist * 0.55, 0))
@@ -108,7 +115,7 @@ export function CameraDirector({director, focus, orbit, siteRadiusKm: r}: Direct
       fromTarget: c.target.clone(),
       toTarget,
     }
-  }, [focusKey, camera, director, r, reducedMotion, focus])
+  }, [focusKey, camera, director, r, reducedMotion])
 
   useFrame((_, delta) => {
     const c = director.controls.current

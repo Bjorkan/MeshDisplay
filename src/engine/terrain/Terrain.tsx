@@ -1,4 +1,4 @@
-import {useMemo} from 'react'
+import {useEffect, useMemo} from 'react'
 import * as THREE from 'three'
 import type {TerrainGrid} from '../../shared/api'
 import {TERRAIN_EXAGGERATION, type GridBounds} from '../geo/projection'
@@ -44,6 +44,8 @@ export function TerrainMesh({grid, bounds}: {grid: TerrainGrid; bounds: GridBoun
     geo.computeVertexNormals()
     return geo
   }, [grid, bounds])
+  // Release GPU buffers when the site (and grid) changes.
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh geometry={geometry}>
       <meshStandardMaterial vertexColors roughness={1} metalness={0} />
