@@ -3,11 +3,13 @@ on:
   push:
     branches: [dev, main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -25,3 +27,29 @@ jobs:
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://localhost:3000/healthz
           curl -fsS http://localhost:3000/api/snapshot
           curl -fsS http://localhost:3000/ | grep -q MeshDisplay
+  live-mqtt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      # Public, read-only subscriber credentials supplied by Meshat.se.
+      MQTT_URL: mqtts://mqtt.meshat.se:8883
+      MQTT_USERNAME: msh
+      MQTT_PASSWORD: msh
+      MQTT_TOPIC: meshcore/+/+/+
+      MQTT_QOS: "1"
+      PORT: "3000"
+      DATA_DIR: ${{ runner.temp }}/meshdisplay-live
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install
+      - name: Live Meshat MQTT integration (TLS, SUBACK, RX, SQLite, HTTP, WebSocket)
+        run: |
+          bun server.ts --api-only > "$RUNNER_TEMP/meshdisplay.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/meshdisplay.log"' EXIT
+          bun scripts/live-mqtt-check.ts
