@@ -20,11 +20,15 @@ export function Scene({
   labels,
   traffic,
   orbit,
+  selectedId,
+  onSelect,
 }: {
   data: Snapshot
   labels: boolean
   traffic: boolean
   orbit: boolean
+  selectedId: string | undefined
+  onSelect: (id: string | null) => void
 }) {
   const r = data.site.radiusKm
   const terrain = useTerrainGrid(data.site)
@@ -50,12 +54,17 @@ export function Scene({
       ),
     [data.nodes, data.site, groundY],
   )
-  const elements = useRef(new Map<string, HTMLSpanElement>())
+  const elements = useRef(new Map<string, HTMLElement>())
+  const selectedPoint = selectedId ? points.get(selectedId) : undefined
+  const controlsTarget: [number, number, number] = selectedPoint
+    ? [selectedPoint.x, selectedPoint.y, selectedPoint.z]
+    : [0, 0, 0]
   return (
     <div className="world">
       <Canvas
         camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.1, far: r * 12}}
         dpr={[1, 1.5]}
+        onPointerMissed={() => onSelect(null)}
         fallback={<div className="loading">WebGL unavailable</div>}
       >
         <color attach="background" args={['#101e2b']} />
@@ -74,7 +83,14 @@ export function Scene({
           </>
         )}
         {data.nodes.map((n) => (
-          <Station key={n.id} node={n} site={data.site} groundY={groundY.get(n.id) ?? 0} />
+          <Station
+            key={n.id}
+            node={n}
+            site={data.site}
+            groundY={groundY.get(n.id) ?? 0}
+            selected={selectedId === n.id}
+            onSelect={onSelect}
+          />
         ))}
         {traffic &&
           data.links.slice(0, 60).map((l) => {
@@ -86,13 +102,21 @@ export function Scene({
           autoRotate={orbit}
           autoRotateSpeed={0.22}
           enableDamping
+          target={controlsTarget}
           minDistance={2}
           maxDistance={r * 3}
           maxPolarAngle={Math.PI / 2 - 0.05}
         />
         {labels && <LabelProjection points={points} elements={elements.current} />}
       </Canvas>
-      {labels && <NodeLabelLayer nodes={data.nodes} elements={elements.current} />}
+      {labels && (
+        <NodeLabelLayer
+          nodes={data.nodes}
+          elements={elements.current}
+          selectedId={selectedId}
+          onSelect={onSelect}
+        />
+      )}
     </div>
   )
 }

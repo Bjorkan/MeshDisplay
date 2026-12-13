@@ -2,6 +2,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ClientOnly, createFileRoute} from '@tanstack/react-router'
 import {lazy, Suspense, useEffect, useState} from 'react'
 import {z} from 'zod'
+import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {parseSnapshot} from '../shared/api'
 import {useTerrainInfo} from '../engine/terrain/useTerrain'
 import type {Snapshot} from '../shared/types'
@@ -12,6 +13,11 @@ const search = z.object({
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
   orbit: z.boolean().catch(true),
+  selected: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i)
+    .optional()
+    .catch(undefined),
 })
 export const Route = createFileRoute('/')({
   validateSearch: (s: Record<string, unknown>) => search.parse(s),
@@ -65,6 +71,15 @@ function Display() {
   const data = query.data
   const toggle = (name: keyof typeof prefs) =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
+  const select = (id: string | null) =>
+    void navigate({search: (old) => ({...old, selected: id ?? undefined}), replace: true})
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') select(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const full = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     else void document.documentElement.requestFullscreen?.().catch(() => {})
@@ -91,7 +106,14 @@ function Display() {
     <main className="display">
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
-          <Scene data={data} labels={prefs.labels} traffic={prefs.traffic} orbit={prefs.orbit} />
+          <Scene
+            data={data}
+            labels={prefs.labels}
+            traffic={prefs.traffic}
+            orbit={prefs.orbit && !prefs.selected}
+            selectedId={prefs.selected}
+            onSelect={select}
+          />
         </Suspense>
       </div>
       <header className="header">
@@ -139,6 +161,18 @@ function Display() {
           <p className="muted">Waiting for observer traffic</p>
         )}
       </aside>
+      {(() => {
+        const focus = resolveFocus(
+          data.nodes,
+          data.observers,
+          data.recent,
+          prefs.selected,
+          data.site,
+        )
+        return focus ? (
+          <FocusCard focus={focus} now={data.generatedAt} onClose={() => select(null)} />
+        ) : null
+      })()}
       {!data.nodes.length && (
         <div className="empty">
           No mapped infrastructure yet.

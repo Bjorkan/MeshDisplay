@@ -10,7 +10,7 @@ export function LabelProjection({
   elements,
 }: {
   points: Map<string, THREE.Vector3>
-  elements: Map<string, HTMLSpanElement>
+  elements: Map<string, HTMLElement>
 }) {
   const projected = useMemo(() => new THREE.Vector3(), [])
   useFrame(({camera, size}) => {
@@ -41,23 +41,30 @@ export function LabelProjection({
 export function NodeLabelLayer({
   nodes,
   elements,
+  selectedId,
+  onSelect,
 }: {
   nodes: {id: string; name: string}[]
-  elements: Map<string, HTMLSpanElement>
+  elements: Map<string, HTMLElement>
+  selectedId: string | undefined
+  onSelect: (id: string | null) => void
 }) {
   return (
     <div className="node-label-layer">
       {nodes.map((n) => (
-        <span
+        <button
           key={n.id}
+          type="button"
           className="node-label"
+          aria-pressed={selectedId === n.id}
+          onClick={() => onSelect(selectedId === n.id ? null : n.id)}
           ref={(el) => {
             if (el) elements.set(n.id, el)
             else elements.delete(n.id)
           }}
         >
           {n.name}
-        </span>
+        </button>
       ))}
     </div>
   )

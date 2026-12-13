@@ -169,6 +169,16 @@ try {
     assert.equal(await page.getByRole('button', {name: 'labels', exact: true}).count(), 0)
     await capture('06-kiosk-tv')
   })
+  await scenario('focus', desktop, fixture, async (page, capture) => {
+    await ready(
+      page,
+      `/?orbit=false&labels=true&traffic=true&kiosk=false&selected=${ids[0]}`,
+      fixture.site.name,
+    )
+    await page.locator('.focus-card').waitFor({timeout: 15000})
+    await page.getByText('North repeater', {exact: true}).first().waitFor()
+    await capture('10-station-focus')
+  })
   await scenario('mobile', {width: 390, height: 844}, fixture, async (page, capture) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
     await capture('07-mobile')

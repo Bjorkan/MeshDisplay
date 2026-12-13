@@ -100,7 +100,63 @@ small {
   padding: 4px 8px;
   border-radius: 4px;
   font-size: 12px;
-  pointer-events: none;
+}
+button.node-label {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+}
+button.node-label:hover {
+  border-color: #63e1ff;
+}
+button.node-label[aria-pressed='true'] {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+.focus-card {
+  position: absolute;
+  top: 140px;
+  right: 16px;
+  width: 260px;
+  padding: 16px;
+  background: rgba(9, 19, 29, 0.9);
+  border: 1px solid #344957;
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+}
+.focus-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.focus-head h2 {
+  font-size: 18px;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.focus-head button {
+  padding: 4px 10px;
+  flex-shrink: 0;
+}
+.focus-card dl {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.focus-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.focus-card dt {
+  color: #a7bac7;
+}
+.focus-card dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 .empty,
 .loading {
@@ -167,6 +223,13 @@ button[aria-pressed='true'] {
   }
   .activity {
     display: none;
+  }
+  .focus-card {
+    top: auto;
+    bottom: 90px;
+    left: 16px;
+    right: 16px;
+    width: auto;
   }
   footer {
     flex-wrap: wrap;
