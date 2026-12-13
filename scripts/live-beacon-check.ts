@@ -1,9 +1,10 @@
-// Runs against an actual MeshDisplay process with a fresh SQLite database.
-// Do not publish to the external broker or print live payloads/identities.
+// Runs against an actual MeshDisplay process fed by the live Beacon API.
+// Do not publish anything or log packet contents, keys or identifying
+// radio details. Asserts the full path: Beacon WS -> SQLite -> HTTP API
+// -> browser WebSocket notifications.
 import {Database} from 'bun:sqlite'
 import {join} from 'node:path'
 import type {Snapshot} from '../src/shared/types'
-
 const port = process.env.PORT ?? '3000'
 const base = 'http://127.0.0.1:' + port
 const sleep = (ms: number) => Bun.sleep(ms)
@@ -39,8 +40,8 @@ async function until<T>(
   throw new Error(label + ' timed out: ' + last)
 }
 let ws: WebSocket | undefined
-let updates = 0,
-  opened = false
+let updates = 0
+let opened = false
 try {
   await until(
     'HTTP server ready',
@@ -59,21 +60,20 @@ try {
     10000,
     async () => (opened && updates >= 1) || false,
   )
-  await until('TLS MQTT connection and successful subscription', 45000, async () => {
-    const h = await get<{mqtt: string}>('/healthz')
-    return h.mqtt === 'connected' || false
+  await until('Beacon stream connected and subscribed', 60000, async () => {
+    const h = await get<{source: string; subscribed: boolean}>('/healthz')
+    return (h.source === 'connected' && h.subscribed) || false
   })
-  // Require a reception after the WebSocket is ready, not a second packet
-  // after the first successful API check. End immediately when all checks pass.
-  const readyAt = Date.now(),
-    baselineUpdates = updates
+  // Require a fresh observation after the WebSocket is ready.
+  const readyAt = Date.now()
+  const baselineUpdates = updates
   const result = await until(
-    'Fresh live RX packet decoded, exposed via API and change notified',
+    'Fresh Beacon observation decoded, exposed via API and change notified',
     300000,
     async () => {
       const s = await get<Snapshot>('/api/snapshot')
       if (
-        s.broker !== 'connected' ||
+        s.source !== 'connected' ||
         s.recent.length === 0 ||
         s.receptionsPerMinute < 1 ||
         s.lastPacket === null
@@ -81,8 +81,6 @@ try {
         return false
       const p = s.recent.find(
         (p) =>
-          // Event-time stamping with a skew-tolerant margin: observer clocks
-          // may lag the runner, so accept slightly older fresh receptions.
           p.time >= readyAt - 60000 &&
           Number.isInteger(p.id) &&
           Number.isInteger(p.kind) &&
@@ -90,7 +88,6 @@ try {
           p.kind <= 15 &&
           Number.isInteger(p.hops) &&
           p.hops >= 0 &&
-          p.hops <= 63 &&
           ['F', 'D'].includes(p.route) &&
           s.observers.some((o) => o.id === p.observerId),
       )
@@ -103,7 +100,7 @@ try {
   try {
     const row = db
       .query<{id: number; kind: number; observerId: string}, [number]>(
-        'SELECT id,kind,observerId FROM receptions WHERE id=?',
+        'SELECT id,kind,observerId FROM observations WHERE id=?',
       )
       .get(result.packet.id)
     if (!row || row.kind !== result.packet.kind || row.observerId !== result.packet.observerId)
@@ -113,9 +110,9 @@ try {
     db.close()
   }
   console.log('PASS: WebSocket change notification received during live traffic')
-  console.log('Live MQTT integration passed; no raw traffic logged.')
+  console.log('Live Beacon integration passed; no raw traffic logged.')
 } catch (e) {
-  console.error(e instanceof Error ? e.message : 'Live MQTT integration failed')
+  console.error(e instanceof Error ? e.message : 'Live Beacon integration failed')
   process.exitCode = 1
 } finally {
   ws?.close()

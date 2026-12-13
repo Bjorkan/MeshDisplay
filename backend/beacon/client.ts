@@ -1,0 +1,296 @@
+import {z} from 'zod'
+import {
+  beaconInfoSchema,
+  beaconNodeSchema,
+  beaconObserverSchema,
+  beaconPacketDetailSchema,
+  beaconPacketSummarySchema,
+  neighborSchema,
+  nodePageSchema,
+  observerDirectoryPageSchema,
+  observerPageSchema,
+  packetPageSchema,
+  type BeaconInfo,
+  type BeaconNeighbor,
+  type BeaconNode,
+  type BeaconNodePage,
+  type BeaconObserver,
+  type BeaconObserverDirectoryItem,
+  type BeaconObserverDirectoryPage,
+  type BeaconObserverPage,
+  type BeaconPacketDetail,
+  type BeaconPacketPage,
+  type BeaconPacketSummary,
+} from './types'
+
+/** Minimal fetch surface; the global fetch satisfies it and tests stub it. */
+export type FetchFn = (
+  url: string,
+  init?: {signal?: AbortSignal; headers?: Record<string, string>},
+) => Promise<Response>
+
+export type BeaconClientConfig = {
+  baseUrl: string
+  apiKey?: string
+  timeoutMs: number
+  maxBodyBytes?: number
+  fetchFn?: FetchFn
+}
+
+export class BeaconHttpError extends Error {
+  constructor(
+    public status: number,
+    public retryAfterSec: number | null,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'BeaconHttpError'
+  }
+}
+
+export class BeaconBodyTooLargeError extends Error {
+  constructor(public limit: number) {
+    super(`Beacon response exceeded ${limit} bytes`)
+    this.name = 'BeaconBodyTooLargeError'
+  }
+}
+
+const DEFAULT_MAX_BODY = 8 * 1024 * 1024
+
+export type IataFilter = {iatas?: string}
+
+export function createBeaconClient(config: BeaconClientConfig) {
+  const base = config.baseUrl.replace(/\/+$/, '')
+  const maxBody = config.maxBodyBytes ?? DEFAULT_MAX_BODY
+  const fetchFn = config.fetchFn ?? (fetch as FetchFn)
+  // Coalesce concurrent identical GETs so overlapping poll loops and the UI
+  // never multiply upstream load.
+  const inflight = new Map<string, Promise<unknown>>()
+
+  function url(path: string, params: Record<string, string | number | undefined>): string {
+    const query = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined) query.set(k, String(v))
+    }
+    const suffix = query.toString()
+    return `${base}/api/v1${path}${suffix ? `?${suffix}` : ''}`
+  }
+
+  async function readCapped(response: Response): Promise<Buffer> {
+    const chunks: Uint8Array[] = []
+    let total = 0
+    const reader = response.body?.getReader()
+    if (!reader) {
+      const buf = Buffer.from(await response.arrayBuffer())
+      if (buf.length > maxBody) throw new BeaconBodyTooLargeError(maxBody)
+      return buf
+    }
+    for (;;) {
+      const {done, value} = await reader.read()
+      if (done) break
+      total += value.length
+      if (total > maxBody) {
+        await reader.cancel().catch(() => {})
+        throw new BeaconBodyTooLargeError(maxBody)
+      }
+      chunks.push(value)
+    }
+    return Buffer.concat(chunks)
+  }
+
+  async function get<T>(
+    path: string,
+    params: Record<string, string | number | undefined>,
+    schema: z.ZodType<T>,
+  ): Promise<T> {
+    const key = `GET ${url(path, params)}`
+    const existing = inflight.get(key)
+    if (existing) return existing as Promise<T>
+    const task = (async () => {
+      let response: Response
+      try {
+        response = await fetchFn(url(path, params), {
+          signal: AbortSignal.timeout(config.timeoutMs),
+          headers: {
+            Accept: 'application/json',
+            ...(config.apiKey ? {Authorization: `Bearer ${config.apiKey}`} : {}),
+          },
+        })
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'TimeoutError') {
+          throw new BeaconHttpError(0, null, `Beacon request timed out: ${path}`)
+        }
+        throw e
+      }
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get('Retry-After'))
+        throw new BeaconHttpError(
+          429,
+          Number.isFinite(retryAfter) ? retryAfter : null,
+          `Beacon rate limited: ${path}`,
+        )
+      }
+      if (!response.ok) {
+        throw new BeaconHttpError(
+          response.status,
+          null,
+          `Beacon request failed: ${path} (${response.status})`,
+        )
+      }
+      const body = await readCapped(response)
+      return schema.parse(JSON.parse(body.toString('utf8')))
+    })()
+    inflight.set(key, task)
+    try {
+      return await task
+    } finally {
+      inflight.delete(key)
+    }
+  }
+
+  return {
+    getInfo: (): Promise<BeaconInfo> => get('/info', {}, beaconInfoSchema),
+
+    listNodes: (opts: {
+      iatas?: string
+      neighbors?: boolean
+      limit?: number
+      pageCursor?: string
+      sort?: string
+      order?: string
+    }): Promise<BeaconNodePage> =>
+      get(
+        '/nodes',
+        {
+          iatas: opts.iatas,
+          neighbors: opts.neighbors ? 'true' : undefined,
+          limit: opts.limit ?? 200,
+          pageCursor: opts.pageCursor,
+          sort: opts.sort,
+          order: opts.order,
+        },
+        nodePageSchema,
+      ),
+
+    /** All node pages up to maxPages; stops early when the server says done. */
+    async collectNodes(opts: {
+      iatas?: string
+      neighbors?: boolean
+      maxPages?: number
+    }): Promise<BeaconNode[]> {
+      const out: BeaconNode[] = []
+      let cursor: string | undefined
+      const maxPages = opts.maxPages ?? 25
+      for (let page = 0; page < maxPages; page++) {
+        const res = await this.listNodes({...opts, limit: 500, pageCursor: cursor})
+        out.push(...res.items)
+        if (!res.hasMore || !res.nextPageCursor) break
+        cursor = res.nextPageCursor
+      }
+      return out
+    },
+
+    getNode: (id: string, neighbors = false): Promise<BeaconNode> =>
+      get(
+        `/nodes/${encodeURIComponent(id)}`,
+        neighbors ? {neighbors: 'true'} : {},
+        beaconNodeSchema,
+      ),
+
+    getNodeNeighbors: (id: string): Promise<BeaconNeighbor[]> =>
+      get(
+        `/nodes/${encodeURIComponent(id)}/neighbors`,
+        {limit: 200},
+        z.array(neighborSchema),
+      ) as Promise<BeaconNeighbor[]>,
+
+    listPackets: (opts: {
+      iatas?: string
+      since?: number
+      until?: number
+      limit?: number
+      pageCursor?: string
+    }): Promise<BeaconPacketPage> =>
+      get(
+        '/packets',
+        {
+          iatas: opts.iatas,
+          since: opts.since,
+          until: opts.until,
+          limit: opts.limit ?? 100,
+          pageCursor: opts.pageCursor,
+        },
+        packetPageSchema,
+      ),
+
+    backfill: (
+      afterObservationId: number,
+      opts: {iatas?: string; limit?: number} = {},
+    ): Promise<BeaconPacketSummary[]> =>
+      get(
+        '/packets/backfill',
+        {afterObservationId, iatas: opts.iatas, limit: opts.limit ?? 100},
+        z.array(beaconPacketSummarySchema),
+      ),
+
+    listObservers: (opts: {
+      iatas?: string
+      limit?: number
+      pageCursor?: string
+    }): Promise<BeaconObserverPage> =>
+      get(
+        '/observers',
+        {iatas: opts.iatas, limit: opts.limit ?? 200, pageCursor: opts.pageCursor},
+        observerPageSchema,
+      ),
+
+    async collectObservers(opts: {iatas?: string; maxPages?: number}): Promise<BeaconObserver[]> {
+      const out: BeaconObserver[] = []
+      let cursor: string | undefined
+      const maxPages = opts.maxPages ?? 10
+      for (let page = 0; page < maxPages; page++) {
+        const res = await this.listObservers({iatas: opts.iatas, limit: 200, pageCursor: cursor})
+        out.push(...res.items)
+        if (!res.hasMore || !res.nextPageCursor) break
+        cursor = res.nextPageCursor
+      }
+      return out
+    },
+
+    getObserver: (id: string): Promise<BeaconObserver> =>
+      get(`/observers/${encodeURIComponent(id)}`, {}, beaconObserverSchema),
+
+    listObserverDirectory: (opts: {iatas?: string; limit?: number; pageCursor?: string}) => {
+      const params: Record<string, string | number | undefined> = {
+        iatas: opts.iatas,
+        limit: opts.limit ?? 200,
+        pageCursor: opts.pageCursor,
+      }
+      return get('/observers/directory', params, observerDirectoryPageSchema)
+    },
+
+    async collectObserverDirectory(opts: {
+      iatas?: string
+      maxPages?: number
+    }): Promise<BeaconObserverDirectoryItem[]> {
+      const out: BeaconObserverDirectoryItem[] = []
+      let cursor: string | undefined
+      const maxPages = opts.maxPages ?? 10
+      for (let page = 0; page < maxPages; page++) {
+        const res: BeaconObserverDirectoryPage = await this.listObserverDirectory({
+          iatas: opts.iatas,
+          pageCursor: cursor,
+        })
+        out.push(...res.items)
+        if (!res.hasMore || !res.nextPageCursor) break
+        cursor = res.nextPageCursor
+      }
+      return out
+    },
+
+    getPacketDetail: (hash: string): Promise<BeaconPacketDetail> =>
+      get(`/packets/${encodeURIComponent(hash)}`, {}, beaconPacketDetailSchema),
+  }
+}
+
+export type BeaconClient = ReturnType<typeof createBeaconClient>

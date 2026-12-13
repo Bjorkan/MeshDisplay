@@ -4,7 +4,7 @@ import {closeDatabase, prune} from './backend/database'
 import {createTileCache} from './backend/geo/cache'
 import {DEFAULT_TERRAIN_PROVIDER, type TerrainDeps} from './backend/geo/terrain'
 import {createHttpHandler} from './backend/http'
-import {startMqtt} from './backend/mqtt'
+import {startBeaconSync} from './backend/beacon/sync'
 
 const apiOnly = process.argv.includes('--api-only')
 const root = resolve('dist/client')
@@ -19,7 +19,7 @@ if (!apiOnly) {
   if (!handler?.fetch) throw new Error('Missing TanStack server build; run bun run build')
 }
 let dirty = true
-const mqtt = startMqtt(() => {
+const beacon = startBeaconSync(() => {
   dirty = true
 })
 const terrain: TerrainDeps | null = config.TERRAIN_ENABLED
@@ -51,8 +51,8 @@ const http = createHttpHandler({
   apiOnly,
   root,
   tanstackFetch: (req) => handler!.fetch(req),
-  brokerState: () => mqtt.state(),
-  detailsState: () => mqtt.details(),
+  sourceState: () => beacon.state(),
+  detailsState: () => beacon.details(),
   terrain,
 })
 prune()
@@ -86,7 +86,7 @@ async function stop() {
   stopping = true
   clearInterval(notify)
   clearInterval(maintenance)
-  await mqtt.stop()
+  await beacon.stop()
   await server.stop(true)
   closeDatabase()
 }

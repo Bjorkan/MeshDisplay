@@ -5,6 +5,15 @@ with the terms that were verified before use. A provider ships as default
 only with an entry here. No provider is assumed to permit caching or
 redistribution; the notes below record what was actually confirmed.
 
+## Network source: MeshCore Beacon API (Meshat instance)
+
+- **Base URL:** `https://beacon.meshat.se` (configurable via `BEACON_URL`).
+- **Dataset:** live MeshCore observation network; REST (`/nodes`, `/observers/directory`, `/packets`, per-packet detail) plus WebSocket (`/ws`: hello → configure → subscribe → events, ping every 30 s). Server version observed 2.3.4; minimum versions advertised in `/info`.
+- **Licence / attribution:** the Beacon server is AGPL-3.0-or-later, but MeshDisplay only consumes its public read API — no server code is vendored or redistributed. API data is publicly broadcast radio metadata. Attribution for the instance is shown in the UI footer area when configured; map/elevation attribution stays separate below.
+- **Access terms:** public read endpoints need no key. Per-client rate limit 600 requests/minute with a 600-request burst cap; `429` carries `Retry-After` and is honored with backoff. WebSocket upgrades capped separately. The client coalesces concurrent identical requests, caps response bodies (8 MB), paginates list endpoints and isolates the site with an IATA filter (`BEACON_IATAS`, default `JKG`).
+- **Caching:** observations and node metadata are persisted in the local SQLite store (the display's working set, 7-day retention) — an operational cache, not a redistribution. Terrain tiles follow their own provider terms below.
+- **Fallback:** any fetch, decode or cache failure yields nulls; the scene falls back to the flat grid and the last usable world stays visible. Offline CI runs with `BEACON_URL=""` and tests the flat path; real-provider compatibility is verified by the live CI job against Meshat's instance.
+
 ## Terrain: AWS Terrain Tiles (Terrarium)
 
 - **URL template:** `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`

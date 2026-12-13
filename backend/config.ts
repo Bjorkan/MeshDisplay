@@ -3,15 +3,14 @@ import {z} from 'zod'
 const num = (fallback: number, min: number, max: number) =>
   z.coerce.number().finite().min(min).max(max).default(fallback)
 const schema = z.object({
-  MQTT_URL: z
+  BEACON_URL: z
     .string()
-    .default('')
-    .refine((v) => !v || /^(mqtts?|wss?):\/\//.test(v), 'Invalid MQTT URL'),
-  MQTT_USERNAME: z.string().default(''),
-  MQTT_PASSWORD: z.string().default(''),
-  MQTT_TOPIC: z.string().min(1).default('meshcore/#'),
-  MQTT_QOS: z.coerce.number().int().min(0).max(1).default(1),
-  MQTT_TLS_CA_FILE: z.string().default(''),
+    .default('https://beacon.meshat.se')
+    .refine((v) => !v || /^https?:\/\//.test(v), 'Invalid Beacon URL'),
+  BEACON_IATAS: z.string().default('JKG'),
+  BEACON_API_KEY: z.string().default(''),
+  BEACON_TIMEOUT_MS: num(15000, 1000, 60000).pipe(z.number().int()),
+  BEACON_POLL_INTERVAL_MS: num(60000, 15000, 600000).pipe(z.number().int()),
   TERRAIN_ATTRIBUTION: z.string().default(''),
   TERRAIN_ENABLED: z
     .string()

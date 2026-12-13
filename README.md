@@ -1,6 +1,6 @@
 # MeshDisplay
 
-A single-container, self-hosted MeshCore observer display for clubs and public screens. Independent of RF Party and Beacon. Bun, TypeScript, TanStack Start/Router/Query, React Three Fiber, SQLite and MQTT.js.
+A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party and Beacon. Bun, TypeScript, TanStack Start/Router/Query, React Three Fiber, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
 
 ## Development preview
 
@@ -8,31 +8,24 @@ This is an initial implementation, not a production release. With `TERRAIN_ENABL
 
 ```sh
 cp .env.example .env
-# Edit .env to configure your existing broker and site.
+# Edit .env to choose a Beacon instance and site.
 docker compose up --build -d
 ```
 
-Open http://localhost:3000/?kiosk=true. One container and one named volume. No broker or separate database is deployed. Leave MQTT_URL empty to inspect the empty UI without a broker. Use a subscriber-only account; do not reuse observer publishing credentials. Do not expose this unauthenticated display/API directly to the internet.
+Open http://localhost:3000/?kiosk=true. One container and one named volume. No broker or separate database is deployed. Leave BEACON_URL empty to inspect the empty UI without an upstream. Do not expose this unauthenticated display/API directly to the internet.
 
 For development: `bun install`, then `bun run backend` and `bun run dev` in two terminals. Production uses a single Bun process and port.
 
-## MQTT contract
+## Beacon API contract
 
-Based on [agessaman/MeshCore observer-firmware](https://github.com/agessaman/MeshCore/tree/observer-firmware):
+MeshDisplay ingests from a MeshCore Beacon instance (default `https://beacon.meshat.se`) over public HTTPS REST and WebSocket. It never publishes, never transmits, and needs no API key for public endpoints.
 
-- [MQTTPayloadBuilder.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/MQTTPayloadBuilder.cpp): packets, status, neighbors payloads.
-- [MQTTTopicRouter.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/MQTTTopicRouter.h): standard topic routing.
-- [Packet.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Packet.h), [Packet.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Packet.cpp), [Mesh.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Mesh.cpp) and [AdvertDataHelpers.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/AdvertDataHelpers.h): wire frame and signed advert layout.
-
-The default subscription is `meshcore/#` (all descendant topics). The application only processes supported message types and ignores unrelated or unsupported payloads. Standard topics: meshcore/{iata}/{device_id}/{packets|status|neighbors|raw}. The parser currently requires a full 32-byte device public key. Alternative custom topic layouts and JWT subscriber authentication are not implemented. Firmware presets are not subscriber credentials.
-
-RX packet reports contain uppercase hex raw, hash, packet_type and lengths as strings, optional SNR/RSSI, and direct-route path (when present). Flood paths are decoded from raw bytes. TX and raw topics are ignored to avoid double counting. Deduplication is per observer and identical wire frame within 2 seconds; receptions are not globally unique packets. Packet hashes are preserved as metadata, not trusted as identity. Status does not provide coordinates. Neighbor reports use full public keys and nullable age; truncated lists are not treated as complete.
-
-Retained reports are ingested with historic timestamps rather than dropped: reports with a sane timestamp keep it, timestamped reports newer than the server clock are clamped to now, and retained reports without a timestamp never count as recent activity. Malformed reports are counted by explicit rejection reason in `/healthz` (`ingestion.rejected`) without logging payloads.
-
-The subscriber reconnects with exponential backoff, jitter and a 60 s cap, resubscribes exactly once per connection, and uses a unique `meshdisplay-<random>` client ID. Ingestion is a bounded queue (5000 reports) flushed to SQLite in one transaction per batch; overflow is counted as `droppedQueue` and exposed, never silently discarded. Set `MQTT_TLS_CA_FILE` to a PEM bundle for a private broker CA; a missing file fails startup loudly instead of connecting without verification.
-
-Only verified infrastructure adverts (repeater/room) are mapped by default. Explicit observer positions may be supplied in OBSERVER_POSITIONS as JSON keyed by 64-character public key, with lat and lon fields. Never guess a position. Direct-advert links represent zero-hop received adverts; unique prefix last-hop matches are inferred; neighbor reports are separate. No messages are decrypted and raw packet contents are not persisted or sent to browsers.
+- **REST bootstrap and polling:** `/nodes` (with `?neighbors=true` for neighbor pairs), `/observers/directory`, `/packets?since=` and per-packet details. Polls are paginated, bounded, coalesced and rate-limit aware (`429` honors `Retry-After`).
+- **Live stream:** `/ws` with `configure` (resolved paths + observer keys) and `subscribe` (site IATAs, packet/observer/node events), ping every 30 s, exponential-backoff reconnect with automatic resubscribe. Reconnects recover through the next periodic poll (time-based), so no gap handling is lost when the socket drops.
+- **Identity:** nodes and observers are keyed by full Ed25519 public key; Beacon UUIDs are resolved through the observer directory, per-node associations and on-demand detail fetches. Observers without known positions are anchored to their associated node radio when Beacon reports the association.
+- **Links:** a drawn link always has an identified sender — the packet origin key or a single high-confidence resolved source. Ambiguous, multi-candidate or missing attribution yields a node pulse, never a link. One-byte path hashes (`hashSize ≤ 1` with a remaining path) are dropped at ingest as too easy to misinterpret; zero-hop receptions carry no path and are unaffected.
+- **Dedup:** observations are unique by `(packetHash, observer, heardAt)`. Exact redeliveries and out-of-order duplicates collapse; verbatim repeats at a new timestamp and different observers' hearings are stored as distinct observations.
+- **Health:** `/healthz` exposes connection state, subscription state, reconnect attempts, queue depth, dropped counters, DB write latency and per-reason rejection counts. Nothing logs payloads, keys or identifying radio details.
 
 ## Product roadmap
 
@@ -40,18 +33,19 @@ See [the full product vision and implementation roadmap](docs/ROADMAP.md) for mi
 
 ## Next milestones
 
-- OSM vector layers (water, land cover, roads, buildings) with geographic attribution and caching; terrain LOD and vegetation.
-- TanStack DB live collections and Pacer integration after validating streaming semantics.
-- TanStack Form-based configuration, Table/Virtual diagnostics, path inspector.
-- Camera tours and event focus; replay/demo mode; configurable quality presets.
-- Verified subscriber auth and live broker compatibility, release images, long-running soak tests.
+- OSM vector layers (water, land cover, roads, buildings) with geographic attribution and caching; terrain LOD.
+- TanStack DB live collections and TanStack Pacer for UI updates; typed realtime deltas with sequence/recovery.
+- Path inspector, late resolution of unknown hops, historical replay.
+- TanStack Form-based configuration, Table/Virtual diagnostics.
+- Camera tours and event focus; configurable quality presets.
+- Verified Beacon compatibility and live integration, release images, long-running soak tests.
 
-CI exercises protocol fixtures, build, type check and container startup. A separate required-to-pass live MQTT job runs on pushes to dev/main, pull requests and manual dispatch, independently of the frontend build. It starts the real Bun backend with a fresh SQLite database, connects to Meshat's public subscriber endpoint (mqtts://mqtt.meshat.se:8883, public username/password msh/msh), requires successful TLS authentication and subscription, waits up to five minutes for a fresh decoded RX packet after WebSocket readiness, verifies its API representation and SQLite persistence, and checks WebSocket notifications. It never publishes MQTT messages or logs packet contents. A broker outage, subscription rejection or absence of valid live traffic fails this integration job; it does not silently skip. Production MQTT settings remain configurable and are not changed by CI.
+CI exercises protocol fixtures, build, type check and container startup. A separate required-to-pass live Beacon job runs on pushes to dev/main, pull requests and manual dispatch, independently of the frontend build. It starts the real Bun backend with a fresh SQLite database, connects to Meshat's public Beacon instance (https://beacon.meshat.se, no key needed for public endpoints), subscribes the live WebSocket, waits up to five minutes for a fresh packet observation, verifies its SQLite persistence and API representation, and checks WebSocket notifications. It never publishes anything or logs packet contents, keys or identifying radio details. A Beacon outage or absence of valid live traffic fails this integration job; it does not silently skip. The production Beacon instance remains configurable and is not changed by CI.
 
 ## UI screenshots
 
-The **UI screenshots** GitHub Actions workflow runs on dev/main pushes, PR updates and manual dispatch. It builds the production app, starts the actual Bun server with an isolated database and uses headless Chromium (Playwright, software WebGL) to capture desktop, kiosk, mobile, header, radio activity, controls, hidden layers, empty and offline states. Screenshots use labelled synthetic API fixtures in the browser, except the empty-state scenario which uses the real local API. The live MQTT CI job is independent and uses real traffic. No broker connection is needed for screenshot capture.
+The **UI screenshots** GitHub Actions workflow runs on dev/main pushes, PR updates and manual dispatch. It builds the production app, starts the actual Bun server with an isolated database and uses headless Chromium (Playwright, software WebGL) to capture desktop, kiosk, mobile, header, radio activity, controls, hidden layers, empty and offline states. Screenshots use labelled synthetic API fixtures in the browser, except the empty-state scenario which uses the real local API. The live Beacon CI job is independent and uses real traffic. No Beacon connection is needed for screenshot capture.
 
 Download the `meshdisplay-ui` artifact (PNGs, logs and manifest) from the workflow run or follow the link in the PR comment. Artifacts are retained for 14 days. The bot edits a single marked comment per PR, guarding against stale runs. Fork/Dependabot PRs use a separate trusted workflow_run comment job, which only reads GitHub metadata and never checks out PR code or executes artifacts; it becomes active when that workflow is on the default branch. GitHub artifact links require sign-in and are not inline image hosting.
 
-For local screenshots, run `bun install`, `bunx playwright install chromium`, `bun run build`, start the production server with an empty MQTT_URL and temporary DATA_DIR, then run `bun run ui:screenshots`. Output is in `ui-artifacts/`. Requires Node.js for the Playwright tooling; the application itself runs on Bun.
+For local screenshots, run `bun install`, `bunx playwright install chromium`, `bun run build`, start the production server with an empty BEACON_URL and temporary DATA_DIR, then run `bun run ui:screenshots`. Output is in `ui-artifacts/`. Requires Node.js for the Playwright tooling; the application itself runs on Bun.

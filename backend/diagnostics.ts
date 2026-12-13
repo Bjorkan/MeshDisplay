@@ -1,14 +1,24 @@
-import {REJECTION_REASONS, type RejectionReason} from './protocol'
-
 /**
  * Bounded, secret-free pipeline diagnostics.
  *
  * Counters only: rejection reasons, queue depth, dropped reports, database
  * write latency and timestamps. Never message contents, identities beyond
  * aggregate counts, payloads or credentials. Exposed via /healthz so an
- * administrator can tell a broker outage from a schema regression without
+ * administrator can tell a Beacon outage from a schema regression without
  * reading logs.
  */
+
+export const REJECTION_REASONS = [
+  'http',
+  'timeout',
+  'too-large',
+  'schema',
+  'auth',
+  'websocket',
+  'validation',
+  'path-hash',
+] as const
+export type RejectionReason = (typeof REJECTION_REASONS)[number]
 export type DiagnosticsSnapshot = {
   accepted: number
   rejected: Record<RejectionReason, number>

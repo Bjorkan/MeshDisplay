@@ -20,9 +20,9 @@ const fixture = {
   // Must satisfy the versioned snapshot contract in src/shared/api.ts; the
   // client validates every payload with parseSnapshot() and renders the
   // loading state when the shape or version mismatches.
-  version: 1,
+  version: 2,
   site: {name: 'MeshDisplay · UI fixture', lat: 57.7826, lon: 14.1618, radiusKm: 35},
-  broker: 'connected',
+  source: 'connected',
   nodes,
   observers: [
     {
@@ -194,11 +194,11 @@ try {
   await scenario(
     'offline',
     {width: 1280, height: 720},
-    {...fixture, broker: 'offline'},
+    {...fixture, source: 'offline'},
     async (page, capture) => {
       await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
       await page.getByText('OFFLINE', {exact: true}).waitFor()
-      await capture('10-mqtt-offline')
+      await capture('10-source-offline')
     },
   )
 } finally {

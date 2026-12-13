@@ -35,11 +35,11 @@ short normative reference; the configs are the enforcement.
   element (e.g. `backend/protocol.ts`). The
   `@typescript-eslint/no-non-null-assertion` rule is therefore off;
   prefer explicit checks everywhere else.
-- Validate every external input (MQTT payloads, env vars, observer
+- Validate every external input (Beacon payloads, env vars, observer
   positions) with `zod` at the boundary. Never trust usernames,
   node names or topic strings for HTML, SQL or shell contexts.
-- Keep server secrets (`MQTT_PASSWORD`, broker credentials) and
-  `bun:sqlite` access in `backend/` and `server.ts` only. Nothing under
+- Keep server secrets (`BEACON_API_KEY` when a private instance needs one)
+  and `bun:sqlite` access in `backend/` and `server.ts` only. Nothing under
   `src/` may import server-only modules; shared wire/API types live in
   `src/shared/`.
 - Follow the TanStack lint rules: stable `QueryClient` instances,

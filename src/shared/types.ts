@@ -67,7 +67,7 @@ export type SiteStats = {
 export type Snapshot = {
   version: number
   site: Site
-  broker: 'unconfigured' | 'connecting' | 'connected' | 'offline'
+  source: 'unconfigured' | 'connecting' | 'connected' | 'offline'
   nodes: Node[]
   observers: Observer[]
   recent: Reception[]

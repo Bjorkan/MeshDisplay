@@ -27,7 +27,7 @@ with locked dependencies.
 3. Run the full gate: `bun test`, `bun run build`, `bun run typecheck`,
    `docker build -t meshdisplay:test .`.
 4. Commit `bun.lock`, the workflow files and `Dockerfile` together.
-5. Watch the next CI run on `dev` for both the `verify` and `live-mqtt`
+5. Watch the next CI run on `dev` for both the `verify` and `live-beacon`
    jobs before merging further work.
 
 ## Upgrading dependencies

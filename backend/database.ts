@@ -14,109 +14,291 @@ import {SNAPSHOT_VERSION} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {config, observerPositions, site} from './config'
 import {noteFlushed} from './diagnostics'
-import type {ParsedMessage} from './protocol'
+import type {BeaconNode, BeaconObserver, BeaconPacketSummary} from './beacon/types'
 
 mkdirSync(config.DATA_DIR, {recursive: true})
 const db = new Database(join(config.DATA_DIR, 'meshdisplay.db'), {create: true})
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;
-CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL,lat REAL,lon REAL,lastSeen INTEGER NOT NULL,advertTs INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS observers(id TEXT PRIMARY KEY,name TEXT NOT NULL,region TEXT NOT NULL,lastSeen INTEGER NOT NULL,status TEXT NOT NULL,firmware TEXT,batteryMv REAL);
-CREATE TABLE IF NOT EXISTS receptions(id INTEGER PRIMARY KEY,observerId TEXT NOT NULL,time INTEGER NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,fingerprint TEXT NOT NULL,packetHash TEXT);
-CREATE INDEX IF NOT EXISTS receptions_time ON receptions(time);
-CREATE INDEX IF NOT EXISTS receptions_dedup ON receptions(observerId,fingerprint,time);
+CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,uuid TEXT,name TEXT NOT NULL,kind TEXT NOT NULL,lat REAL,lon REAL,lastSeen INTEGER NOT NULL,advertTs INTEGER NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS nodes_uuid ON nodes(uuid);
+CREATE TABLE IF NOT EXISTS observers(uuid TEXT PRIMARY KEY,publicKey TEXT UNIQUE,name TEXT NOT NULL,region TEXT NOT NULL,lastSeen INTEGER NOT NULL,status TEXT NOT NULL,firmware TEXT);
+CREATE TABLE IF NOT EXISTS packets(hash TEXT PRIMARY KEY,payloadType INTEGER NOT NULL,routeType INTEGER NOT NULL,firstHeard INTEGER NOT NULL,lastHeard INTEGER NOT NULL,obsCount INTEGER NOT NULL,summary TEXT,observers TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,UNIQUE(packetHash,observerId,time));
+CREATE INDEX IF NOT EXISTS observations_time ON observations(time);
+CREATE INDEX IF NOT EXISTS observations_packet ON observations(packetHash);
+CREATE INDEX IF NOT EXISTS observations_observer ON observations(observerId,time);
 CREATE TABLE IF NOT EXISTS neighbors(observerId TEXT NOT NULL,peerId TEXT NOT NULL,time INTEGER NOT NULL,snr REAL,PRIMARY KEY(observerId,peerId));
-CREATE INDEX IF NOT EXISTS neighbors_time ON neighbors(time);`)
-const upObserver = db.query(
-  `INSERT INTO observers VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,region=excluded.region,lastSeen=max(observers.lastSeen,excluded.lastSeen),status=CASE WHEN excluded.lastSeen>=observers.lastSeen THEN excluded.status ELSE observers.status END,firmware=coalesce(excluded.firmware,observers.firmware),batteryMv=coalesce(excluded.batteryMv,observers.batteryMv)`,
-)
+CREATE INDEX IF NOT EXISTS neighbors_time ON neighbors(time);
+CREATE TABLE IF NOT EXISTS observer_nodes(observerUuid TEXT PRIMARY KEY,nodeId TEXT NOT NULL,time INTEGER NOT NULL);`)
+
 const upNode = db.query(
-  `INSERT INTO nodes VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.name ELSE nodes.name END,kind=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.kind ELSE nodes.kind END,lat=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lat ELSE nodes.lat END,lon=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lon ELSE nodes.lon END,lastSeen=max(nodes.lastSeen,excluded.lastSeen),advertTs=max(nodes.advertTs,excluded.advertTs)`,
+  `INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET uuid=coalesce(excluded.uuid,nodes.uuid),name=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.name ELSE nodes.name END,kind=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.kind ELSE nodes.kind END,lat=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lat ELSE nodes.lat END,lon=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lon ELSE nodes.lon END,lastSeen=max(nodes.lastSeen,excluded.lastSeen),advertTs=max(nodes.advertTs,excluded.advertTs)`,
 )
-const duplicate = db.query(
-  'SELECT id FROM receptions WHERE observerId=? AND fingerprint=? AND time>=? LIMIT 1',
+const upObserver = db.query(
+  `INSERT INTO observers VALUES(?,?,?,?,?,?,?) ON CONFLICT(uuid) DO UPDATE SET publicKey=coalesce(excluded.publicKey,observers.publicKey),name=excluded.name,region=excluded.region,lastSeen=max(observers.lastSeen,excluded.lastSeen),status=CASE WHEN excluded.lastSeen>=observers.lastSeen THEN excluded.status ELSE observers.status END,firmware=coalesce(excluded.firmware,observers.firmware)`,
 )
-const reception = db.query(
-  'INSERT INTO receptions(observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,fingerprint,packetHash) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+const upObserverDirectory = db.query(
+  `INSERT INTO observers(uuid,publicKey,name,region,lastSeen,status,firmware) VALUES(?,NULL,?,?,0,?,NULL) ON CONFLICT(uuid) DO UPDATE SET name=excluded.name,region=excluded.region,status=excluded.status`,
+)
+const upPacket = db.query(
+  `INSERT INTO packets VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(hash) DO UPDATE SET payloadType=excluded.payloadType,routeType=excluded.routeType,firstHeard=min(packets.firstHeard,excluded.firstHeard),lastHeard=max(packets.lastHeard,excluded.lastHeard),obsCount=max(packets.obsCount,excluded.obsCount),summary=coalesce(excluded.summary,packets.summary),observers=excluded.observers`,
+)
+const insertObservation = db.query(
+  'INSERT OR IGNORE INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
 )
 const upNeighbor = db.query(
   'INSERT INTO neighbors VALUES(?,?,?,?) ON CONFLICT(observerId,peerId) DO UPDATE SET time=excluded.time,snr=excluded.snr WHERE excluded.time>=neighbors.time',
 )
-export type IngestItem = {
-  m: ParsedMessage
-  now: number
-  retained: boolean
+const linkObserverNode = db.query(
+  'INSERT INTO observer_nodes VALUES(?,?,?) ON CONFLICT(observerUuid) DO UPDATE SET nodeId=excluded.nodeId,time=excluded.time',
+)
+const observerNodeFor = db.query<{nodeId: string}, [string]>(
+  'SELECT nodeId FROM observer_nodes WHERE observerUuid=?',
+)
+const clearNeighbors = db.query('DELETE FROM neighbors WHERE observerId=?')
+
+const KIND_BY_NUMBER: Record<number, string> = {
+  1: 'companion',
+  2: 'repeater',
+  3: 'room',
+  4: 'sensor',
 }
-function ingestOne({m, now, retained}: IngestItem) {
-  // Retained reports may be old; they cannot establish recent activity without
-  // a timestamp. Event time is the reported time when sane, receive time for
-  // live traffic, and zero when a retained report carries no timestamp.
-  const time =
-    Number.isFinite(m.reportedAt) && m.reportedAt <= now + 60000
-      ? Math.min(m.reportedAt, now)
-      : retained
-        ? 0
-        : now
-  upObserver.run(
-    m.id,
-    m.name,
-    m.region,
-    time,
-    m.type === 'status' ? m.status : 'online',
-    m.type === 'status' ? m.firmware : null,
-    m.type === 'status' ? m.batteryMv : null,
-  )
-  if (m.type === 'status') return
-  if (m.type === 'neighbors') {
-    if (!time) return
-    for (const n of m.neighbors) {
-      if (n.heard_secs_ago == null || n.heard_secs_ago < 0 || n.heard_secs_ago > 3600) continue
-      upNeighbor.run(m.id, n.pubkey.toLowerCase(), time - n.heard_secs_ago * 1000, n.snr ?? null)
-    }
-    return
-  }
-  if (m.advert && (m.advert.kind === 'repeater' || m.advert.kind === 'room')) {
-    const a = m.advert
-    upNode.run(a.id, a.name, a.kind, a.lat, a.lon, time, a.timestamp)
-  }
-  // Deduplicate against the same event time, so a broker redelivery of an
-  // event-timestamped report still collapses even when it arrives later.
-  if (duplicate.get(m.id, m.frame.fingerprint, time - 2000)) return
-  reception.run(
-    m.id,
-    time,
-    m.frame.kind,
-    m.frame.route,
-    m.frame.path.length,
-    m.rssi,
-    m.snr,
-    m.advert && (m.advert.kind === 'repeater' || m.advert.kind === 'room') ? m.advert.id : null,
-    m.frame.route === 'F' ? (m.frame.path.at(-1) ?? null) : null,
-    m.frame.fingerprint,
-    m.hash,
-  )
+const KIND_BY_NAME: Record<string, string> = {
+  companion: 'companion',
+  repeater: 'repeater',
+  room_server: 'room',
+  room: 'room',
+  sensor: 'sensor',
 }
-/** Single validated report. Prefer ingestBatch on the hot path. */
-export const ingest = db.transaction((m: ParsedMessage, now: number, retained: boolean) => {
+
+export function beaconKind(nodeType: number, nodeTypeName: string): string {
+  return KIND_BY_NUMBER[nodeType] ?? KIND_BY_NAME[nodeTypeName] ?? 'unknown'
+}
+
+export type NodeRow = {
+  id: string
+  uuid: string | null
+  name: string
+  kind: string
+  lat: number | null
+  lon: number | null
+  lastSeen: number
+  advertTs: number
+}
+
+export function nodeRow(n: BeaconNode): NodeRow {
+  const lat = typeof n.lat === 'number' ? n.lat : null
+  const lon = typeof n.lng === 'number' ? n.lng : null
+  // A zero coordinate pair means "no fix", never a mapped position.
+  const known = lat !== null && lon !== null && !(lat === 0 && lon === 0)
+  return {
+    id: n.publicKey.toLowerCase(),
+    uuid: n.id,
+    name: (n.name || '').slice(0, 80) || n.publicKey.slice(0, 8),
+    kind: beaconKind(n.nodeType, n.nodeTypeName),
+    lat: known ? lat : null,
+    lon: known ? lon : null,
+    lastSeen: n.lastSeen,
+    advertTs: Math.floor((n.lastAdvertAt ?? n.lastSeen) / 1000),
+  }
+}
+
+export const upsertNodes = db.transaction((rows: NodeRow[]) => {
   const start = performance.now()
-  ingestOne({m, now, retained})
-  noteFlushed(1, performance.now() - start, Date.now())
+  for (const n of rows)
+    upNode.run(n.id, n.uuid, n.name, n.kind, n.lat, n.lon, n.lastSeen, n.advertTs)
+  noteFlushed(rows.length, performance.now() - start, Date.now())
 })
-/** Bounded batch write: one transaction per flush, never one per packet. */
-export const ingestBatch = db.transaction((items: IngestItem[]) => {
+
+export type ObserverRow = {
+  uuid: string
+  publicKey: string | null
+  name: string
+  region: string
+  lastSeen: number
+  status: string
+  firmware: string | null
+}
+
+export function observerRow(o: BeaconObserver): ObserverRow {
+  return {
+    uuid: o.id,
+    publicKey: o.publicKey.toLowerCase(),
+    name: (o.displayName || '').slice(0, 80) || o.publicKey.slice(0, 8),
+    region: (o.iata ?? '').slice(0, 16),
+    lastSeen: o.lastSeen,
+    status: o.status === 'online' ? 'online' : o.status === 'offline' ? 'offline' : 'unknown',
+    firmware: o.firmwareVersion?.slice(0, 80) ?? null,
+  }
+}
+
+export type ObserverDirectoryRow = {
+  uuid: string
+  name: string
+  region: string
+  status: string
+}
+
+export const upsertObservers = db.transaction((rows: ObserverRow[]) => {
   const start = performance.now()
-  for (const item of items) ingestOne(item)
-  noteFlushed(items.length, performance.now() - start, Date.now())
+  for (const o of rows)
+    upObserver.run(o.uuid, o.publicKey, o.name, o.region, o.lastSeen, o.status, o.firmware)
+  noteFlushed(rows.length, performance.now() - start, Date.now())
 })
+
+export const upsertObserverDirectory = db.transaction((rows: ObserverDirectoryRow[]) => {
+  const start = performance.now()
+  for (const o of rows) upObserverDirectory.run(o.uuid, o.name, o.region, o.status)
+  noteFlushed(rows.length, performance.now() - start, Date.now())
+})
+
+export type PacketRow = {
+  hash: string
+  payloadType: number
+  routeType: number
+  firstHeard: number
+  lastHeard: number
+  obsCount: number
+  summary: string | null
+  observers: string[]
+}
+
+export function packetRow(p: BeaconPacketSummary, observers: string[] = []): PacketRow {
+  return {
+    hash: p.packetHash.toLowerCase(),
+    payloadType: p.payloadType,
+    routeType: p.routeType,
+    firstHeard: p.firstHeardAt,
+    lastHeard: p.lastHeardAt,
+    obsCount: p.observationCount,
+    summary: p.summary?.slice(0, 80) ?? null,
+    observers: [...new Set(observers)].slice(0, 32),
+  }
+}
+
+function mergeObservers(existing: string, incoming: string[]): string {
+  const set = new Set<string>([...(JSON.parse(existing) as string[]), ...incoming])
+  return JSON.stringify([...set].slice(0, 32))
+}
+
+const packetObservers = db.query<{observers: string}, [string]>(
+  'SELECT observers FROM packets WHERE hash=?',
+)
+
+export const upsertPackets = db.transaction((rows: PacketRow[]) => {
+  const start = performance.now()
+  for (const p of rows) {
+    const prev = packetObservers.get(p.hash)?.observers ?? '[]'
+    upPacket.run(
+      p.hash,
+      p.payloadType,
+      p.routeType,
+      p.firstHeard,
+      p.lastHeard,
+      p.obsCount,
+      p.summary,
+      mergeObservers(prev, p.observers),
+    )
+  }
+  noteFlushed(rows.length, performance.now() - start, Date.now())
+})
+
+export type ObservationRow = {
+  /** Server observation id when known (packet detail); null for live WS rows. */
+  serverId: number | null
+  packetHash: string
+  time: number
+  observerId: string
+  kind: number
+  route: string
+  hops: number
+  rssi: number | null
+  snr: number | null
+  senderId: string | null
+  lastHop: string | null
+  resolvedSource: string | null
+  resolvedConfidence: string | null
+}
+
+/** Route-type integers from the Beacon API to the display vocabulary. */
+export function routeLetter(routeType: number): string {
+  return routeType === 2 || routeType === 3 ? 'D' : 'F'
+}
+
+export const insertObservations = db.transaction((rows: ObservationRow[]) => {
+  const start = performance.now()
+  let inserted = 0
+  for (const r of rows) {
+    const result = insertObservation.run(
+      r.serverId,
+      r.packetHash,
+      r.time,
+      r.observerId,
+      r.kind,
+      r.route,
+      r.hops,
+      r.rssi,
+      r.snr,
+      r.senderId,
+      r.lastHop,
+      r.resolvedSource,
+      r.resolvedConfidence,
+    )
+    inserted += Number(result.changes > 0n ? 1 : 0)
+  }
+  noteFlushed(rows.length, performance.now() - start, Date.now())
+  return inserted
+})
+
+export const replaceNeighbors = db.transaction(
+  (observerId: string, peers: {id: string; time: number; snr: number | null}[]) => {
+    clearNeighbors.run(observerId)
+    for (const p of peers) upNeighbor.run(observerId, p.id, p.time, p.snr)
+  },
+)
+
+/** Co-locate an observer with its associated node radio (Beacon association). */
+export const setObserverNode = db.transaction(
+  (observerUuid: string, nodeId: string, time: number) => {
+    linkObserverNode.run(observerUuid, nodeId, time)
+  },
+)
+
+export function resolveObserverNode(observerUuid: string): string | null {
+  return observerNodeFor.get(observerUuid)?.nodeId ?? null
+}
+
+export function resolveObserverUuid(uuid: string): {id: string | null; name: string} | null {
+  const row = db
+    .query<{id: string | null; name: string}, [string]>(
+      'SELECT publicKey AS id,name FROM observers WHERE uuid=?',
+    )
+    .get(uuid)
+  return row ?? null
+}
+
+/** Public key for an observer UUID, or null when only directory metadata is known. */
+export function resolveObserverKey(uuid: string): string | null {
+  const row = db
+    .query<{publicKey: string | null}, [string]>('SELECT publicKey FROM observers WHERE uuid=?')
+    .get(uuid)
+  return row?.publicKey ?? null
+}
+
+export function resolveNodeUuid(uuid: string): string | null {
+  const row = db.query<{id: string}, [string]>('SELECT id FROM nodes WHERE uuid=?').get(uuid)
+  return row?.id ?? null
+}
+
 export function prune() {
   const now = Date.now()
-  db.query('DELETE FROM receptions WHERE time<?').run(now - config.RETENTION_DAYS * 86400000)
+  db.query('DELETE FROM observations WHERE time<?').run(now - config.RETENTION_DAYS * 86400000)
+  db.query('DELETE FROM packets WHERE lastHeard<?').run(now - config.RETENTION_DAYS * 86400000)
   db.query('DELETE FROM neighbors WHERE time<?').run(now - 86400000)
+  db.query('DELETE FROM observer_nodes WHERE time<?').run(now - 86400000)
   db.query('DELETE FROM nodes WHERE lastSeen<?').run(now - 30 * 86400000)
   db.query('DELETE FROM observers WHERE lastSeen<?').run(now - 30 * 86400000)
 }
-
-/** Correlation window: hashes reappearing later are separate transmissions. */
-const CORRELATION_BUCKET_MS = 30000
 
 /** Independently derived display state; staleness is never called offline. */
 export function presenceOf(status: string, lastSeen: number, now: number): Presence {
@@ -128,38 +310,14 @@ export function presenceOf(status: string, lastSeen: number, now: number): Prese
   return 'stale'
 }
 
-/** Group recent receptions into logical packets by explicit packet hash. */
-export function correlate(recent: Reception[]): LogicalPacket[] {
-  const groups = new Map<string, Reception[]>()
-  for (const r of recent) {
-    const key = r.packetHash
-      ? `h:${r.packetHash}:${Math.floor(r.time / CORRELATION_BUCKET_MS)}`
-      : `r:${r.id}`
-    const group = groups.get(key)
-    if (group) group.push(r)
-    else groups.set(key, [r])
-  }
-  return [...groups.entries()]
-    .map(([key, rs]) => {
-      const times = rs.map((r) => r.time)
-      return {
-        id: rs[0]!.packetHash ? `pkt:${rs[0]!.packetHash}:${key.split(':')[2]}` : `rx:${rs[0]!.id}`,
-        hash: rs[0]!.packetHash,
-        firstTime: Math.min(...times),
-        lastTime: Math.max(...times),
-        observers: [...new Set(rs.map((r) => r.observerId))].sort(),
-        kinds: [...new Set(rs.map((r) => r.kind))].sort((a, b) => a - b),
-        receptions: rs.length,
-      }
-    })
-    .sort((a, b) => b.lastTime - a.lastTime || a.id.localeCompare(b.id))
-    .slice(0, 50)
-}
-export function snapshot(broker: Snapshot['broker']): Snapshot {
+export function snapshot(source: Snapshot['source']): Snapshot {
   const now = Date.now(),
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
   const observers = db
-    .query<Observer, []>('SELECT * FROM observers ORDER BY lastSeen DESC LIMIT 1000')
+    .query<Observer & {uuid: string}, []>(
+      `SELECT coalesce(publicKey, uuid) AS id,uuid,name,region,lastSeen,status,firmware
+       FROM observers ORDER BY lastSeen DESC LIMIT 1000`,
+    )
     .all()
     .map((o) => ({...o, presence: presenceOf(o.status, o.lastSeen, now)}))
   const byId = new Map(all.map((n) => [n.id, n]))
@@ -174,9 +332,26 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
         lon: p.lon,
         lastSeen: o.lastSeen,
       })
-    } else if (byId.has(o.id)) {
+      continue
+    }
+    if (byId.has(o.id)) {
       const n = byId.get(o.id)!
       byId.set(o.id, {...n, lastSeen: Math.max(n.lastSeen, o.lastSeen)})
+      continue
+    }
+    // Beacon-associated observer radio: the observer software runs on (or
+    // next to) this node, so the node position anchors the observer.
+    const nodeId = resolveObserverNode(o.uuid)
+    if (nodeId && byId.has(nodeId)) {
+      const n = byId.get(nodeId)!
+      byId.set(o.id, {
+        id: o.id,
+        name: o.name,
+        kind: 'observer',
+        lat: n.lat,
+        lon: n.lon,
+        lastSeen: Math.max(n.lastSeen, o.lastSeen),
+      })
     }
   }
   const nodes = [...byId.values()]
@@ -186,31 +361,24 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
     ids = new Set(nodes.map((n) => n.id))
   const recent = db
     .query<Reception, [number]>(
-      'SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash FROM receptions WHERE time>=? ORDER BY time DESC,id DESC LIMIT 100',
+      'SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash FROM observations WHERE time>=? ORDER BY time DESC,id DESC LIMIT 100',
     )
     .all(now - 60000)
   const links: Link[] = []
-  for (const p of recent) {
-    if (!ids.has(p.observerId) || now - p.time > 15000) continue
-    const candidates = p.lastHop
-      ? all.filter((n) => n.kind === 'repeater' && n.id.startsWith(p.lastHop!))
-      : []
-    const from =
-      p.route === 'F' && p.hops > 0
-        ? candidates.length === 1
-          ? candidates[0]!.id
-          : null
-        : p.hops === 0
-          ? p.senderId
-          : null
-    if (from && from !== p.observerId && ids.has(from))
+  for (const r of recent) {
+    if (!ids.has(r.observerId) || now - r.time > 15000) continue
+    // Every drawn link has an identified sender. The sender comes from the
+    // packet's origin key or a single high-confidence resolved source; an
+    // ambiguous or missing attribution shows as a node pulse, never a link.
+    if (r.senderId && r.senderId !== r.observerId && ids.has(r.senderId)) {
       links.push({
-        id: String(p.id),
-        from,
-        to: p.observerId,
-        time: p.time,
-        confidence: p.hops === 0 ? 'direct-advert' : 'inferred',
+        id: String(r.id),
+        from: r.senderId,
+        to: r.observerId,
+        time: r.time,
+        confidence: r.kind === 4 && r.hops === 0 ? 'direct-advert' : 'inferred',
       })
+    }
   }
   for (const n of db
     .query<{observerId: string; peerId: string; time: number}, [number]>(
@@ -226,16 +394,27 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
         confidence: 'neighbor-report',
       })
   }
+  const packets = db
+    .query<LogicalPacket, [number]>(
+      `SELECT 'pkt:' || hash AS id, hash, firstHeard AS firstTime, lastHeard AS lastTime,
+        observers, payloadType AS kinds, obsCount AS receptions
+       FROM packets WHERE lastHeard>=? ORDER BY lastHeard DESC LIMIT 50`,
+    )
+    .all(now - 3600000)
+    .map((p) => ({
+      ...p,
+      observers: JSON.parse(p.observers as unknown as string) as string[],
+      kinds: [p.kinds as unknown as number],
+    }))
   const count =
     db
-      .query<{n: number}, [number]>('SELECT count(*) AS n FROM receptions WHERE time>=?')
+      .query<{n: number}, [number]>('SELECT count(*) AS n FROM observations WHERE time>=?')
       .get(now - 60000)?.n ?? 0
   const last =
-    db.query<{time: number}, []>('SELECT time FROM receptions ORDER BY time DESC LIMIT 1').get()
+    db.query<{time: number}, []>('SELECT time FROM observations ORDER BY time DESC LIMIT 1').get()
       ?.time ?? null
-  const packets = correlate(recent)
   // Site-local counters consider only observers whose merged position falls
-  // inside the configured radius; everything else stays broker-wide.
+  // inside the configured radius; everything else stays global.
   const localObserverIds = [...new Set(observers.filter((o) => ids.has(o.id)).map((o) => o.id))]
   let siteReceptionsPerMinute = 0
   if (localObserverIds.length > 0) {
@@ -243,14 +422,14 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
     siteReceptionsPerMinute =
       db
         .query<{n: number}, (number | string)[]>(
-          `SELECT count(*) AS n FROM receptions WHERE time>=? AND observerId IN (${placeholders})`,
+          `SELECT count(*) AS n FROM observations WHERE time>=? AND observerId IN (${placeholders})`,
         )
         .get(now - 60000, ...localObserverIds)?.n ?? 0
   }
   return {
     version: SNAPSHOT_VERSION,
     site,
-    broker,
+    source,
     nodes,
     observers,
     recent,

@@ -18,8 +18,8 @@ The reference is the visual quality and presentation of RFParty View, including 
 - A station in focus has a distinct marker, a readable name, role and last-heard information.
 - When real packets arrive, appropriate radio activity becomes visible without overwhelming the scene.
 - The camera moves smoothly between regional overviews, station-focused views and notable events. During quiet periods the world remains interesting without inventing traffic.
-- A club administrator can install one container, configure an existing MQTT broker, choose a region, and open a stable kiosk URL.
-- The display stays useful when internet services or MQTT fail, recovers automatically and never misrepresents stale data as live.
+- A club administrator can install one container, choose a Beacon instance and region, and open a stable kiosk URL.
+- The display stays useful when internet services or the Beacon source fail, recovers automatically and never misrepresents stale data as live.
 
 ### Non-goals
 
@@ -102,38 +102,36 @@ Acceptance: a fresh checkout builds and tests with locked dependencies, the prod
 
 ## 6. M1 — MeshCore data correctness and realtime architecture
 
-### 6.1 MQTT ingestion
+### 6.1 Beacon ingestion
 
-The observer firmware is the primary reference for its MQTT payload contract:
+MeshDisplay is a read-only client of one configured MeshCore Beacon
+instance (see ADR 0006 and `docs/DATA_SOURCES.md`). The observer firmware
+remains the ultimate reference for radio semantics, but MeshDisplay no
+longer decodes raw frames: identity, correlation and route confidence
+come from Beacon. Pin the observed server version from `/info` and
+validate against real Beacon traffic, not only assumptions from the
+OpenAPI document.
 
-- [MQTTPayloadBuilder.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/MQTTPayloadBuilder.cpp)
-- [MQTTMessageBuilder.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/MQTTMessageBuilder.cpp)
-- [MQTTTopicRouter.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/MQTTTopicRouter.h)
-- [Packet.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Packet.h), [Packet.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Packet.cpp)
-- [Mesh.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Mesh.cpp), [AdvertDataHelpers.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/AdvertDataHelpers.h)
-
-Pin the upstream revision used for protocol fixtures and document supported versions. Validate against real broker traffic, not only assumptions from documentation.
-
-- [ ] Subscribe to meshcore/# by default; allow a narrower configurable topic filter.
-- [ ] Support standard packets, status and neighbors reports; ignore redundant raw topics and TX reports for RX statistics.
-- [ ] Validate envelopes, lengths, keys, numeric strings, optional fields, version differences and timestamps with explicit rejection reasons.
-- [ ] Distinguish broker connection, SUBACK success, recent valid traffic, last packet time and persistence health.
-- [ ] Keep TLS verification enabled; support mqtts and wss, configurable CA if necessary, username/password and unique client IDs.
-- [ ] Use exponential reconnect backoff with jitter and clean shutdown; ensure reconnections never duplicate subscriptions.
-- [ ] Bound the ingestion queue, batch SQLite writes, track dropped messages and expose counters. Prefer lossless ingestion within the tested load envelope; never silently discard.
-- [ ] Treat retained status and historic timestamps separately from fresh activity. Verify clock skew, out-of-order events and duplicate MQTT delivery.
-- [ ] Reject malformed or oversized reports without crashing; rate-limit diagnostic logging and never log raw payloads or credentials.
+- [x] Connect to the configured Beacon instance; no broker connection, no subscriptions to manage client-side beyond the Beacon WS subscription.
+- [x] Bootstrap from REST (`/nodes` with neighbor opt-in, observer directory, recent packets with per-packet detail) and stream live events over `/ws` (hello → configure → subscribe → ping).
+- [x] Validate envelopes, lengths, keys, numeric strings, optional fields, version differences and timestamps with explicit rejection reasons; strip unknown fields.
+- [x] Distinguish Beacon connection, SUBACK-equivalent subscription acknowledgement, recent valid traffic, last observation time and persistence health in `/healthz`.
+- [x] Use HTTPS with verified TLS; support an optional API key for instances that require one; unique client sessions where applicable.
+- [x] Reconnect the stream with exponential backoff and jitter; resubscribe automatically; recover through time-based polling so no gap protocol is needed.
+- [x] Bound the ingestion queue, batch SQLite writes, track dropped observations and expose counters. Prefer lossless ingestion within the tested load envelope; never silently discard.
+- [x] Treat historic observations separately from fresh activity via event timestamps; verify out-of-order delivery and duplicate redelivery collapse.
+- [x] Reject malformed or oversized reports without crashing; rate-limit diagnostic logging and never log raw payloads, keys or identifying radio details.
 
 ### 6.2 Node identity and position
 
-- [ ] Key nodes by complete public key; keep observer identity distinct from radio role.
-- [ ] Verify signed ADVERTs before updating identities, roles or advertised coordinates.
-- [ ] Decode repeater, room server, companion and sensor roles; default public view to infrastructure nodes only.
+- [x] Key nodes by complete public key; keep observer identity distinct from radio role (UUID and key tracked separately, resolved through directory, association and detail lookups).
+- [ ] Verify signed ADVERTs before updating identities, roles or advertised coordinates. (Beacon verifies upstream; the display trusts Beacon verification per ADR 0006. Direct verification applies only if raw ingestion ever returns.)
+- [x] Decode repeater, room server, companion and sensor roles; unknown roles and zero-coordinate fixes never become mapped stations.
 - [ ] Record location provenance, precision, timestamp and manual override separately. Never silently substitute a site centre for unknown coordinates.
 - [ ] Support observer locations from matching signed adverts or explicit configuration; status messages alone do not provide GPS.
-- [ ] Define handling of missing GPS, zero coordinates, stale adverts, renamed nodes, moved nodes, duplicate names and clock resets.
+- [x] Define handling of missing GPS and zero coordinates (stored as unknown, never mapped); stale adverts, renamed and moved nodes follow Beacon's last-seen and advert timestamps.
 - [ ] Provide optional manual node corrections with validation and clear provenance.
-- [ ] Define online, recently heard, stale, offline and unknown states independently; a node not heard recently is not necessarily offline.
+- [x] Define online, recently heard, stale, offline and unknown states independently; a node not heard recently is not assumed offline.
 - [ ] Allow users to hide nodes, redact names and exclude sensitive locations from public views and APIs.
 
 ### 6.3 Packet identity and path reconstruction
@@ -142,16 +140,16 @@ Maintain separate concepts: reception (one observer hearing a radio transmission
 
 - [ ] Extend decoder fixtures for every supported payload/route type, transport headers, encoded path widths, truncated frames and version bits.
 - [ ] Verify hash algorithm and trace-specific behavior against firmware; retain enough metadata for correlation without retaining message contents.
-- [ ] Deduplicate broker retransmissions and identical observer reports without erasing genuinely distinct observations.
-- [ ] Correlate receptions across observers within a bounded time window; do not assume a reported packet hash alone uniquely identifies an event forever.
-- [ ] Preserve individual RSSI/SNR measurements and timestamps; distinguish per-reception from logical-packet statistics.
+- [x] Deduplicate exact redeliveries and out-of-order duplicates by (packetHash, observer, event time) without erasing genuinely distinct observations such as verbatim repeats or other observers' hearings.
+- [x] Correlate receptions across observers by shared packet hash within a bounded time window, using server-side resolved routes with confidence; do not assume a reported packet hash alone uniquely identifies an event forever.
+- [x] Preserve individual RSSI/SNR measurements and timestamps; distinguish per-reception from logical-packet statistics.
 - [ ] Interpret direct paths as remaining route instructions where appropriate, not as evidence that each hop was traversed.
-- [ ] Resolve 1–4 byte hop identifiers against known full keys; handle zero, one and multiple candidates explicitly and never arbitrarily choose an ambiguous match.
-- [ ] Separate observed direct ADVERT reception, neighbor report, inferred hop, ambiguous hop and unknown path. Include evidence and age in the data model.
+- [x] Resolve sender attribution against known full keys: a single high-confidence resolved source identifies the sender; zero, ambiguous, multi-candidate or truncated-prefix matches yield no link, never an arbitrary choice.
+- [x] Separate observed direct ADVERT reception, neighbor report, inferred high-confidence source and unknown path. Include evidence and age in the data model.
 - [ ] Avoid converting neighbor snapshots into new packet transmissions; truncated neighbor lists are not complete topology.
 - [ ] Support late resolution when a new advert identifies an unknown prefix without rewriting history as certainty.
 - [ ] Add a path inspector for technical users showing what is known, inferred and unresolved.
-- [ ] Define site-local counters and distance calculations, separate them visibly from broker-wide totals.
+- [ ] Define site-local counters and distance calculations, separate them visibly from global totals.
 
 ### 6.4 Storage, API and TanStack data flow
 
@@ -173,7 +171,7 @@ Target flow:
 
 ```mermaid
 flowchart LR
-  A[External MQTT broker] --> B[Validated RX and status ingestion]
+  A[Beacon API] --> B[Validated REST and WebSocket ingestion]
   B --> C[Decode and correlate]
   C --> D[(SQLite)]
   C --> E[Bounded event stream]
@@ -306,7 +304,7 @@ Acceptance: a 10-minute unattended recording demonstrates smooth overview-to-sta
 - [ ] Make the 3D world the dominant visual surface. Use compact translucent controls, generous spacing and a restrained HUD.
 - [ ] Design the top bar, connection state, station focus card, activity stream, legend, minimap and optional statistics panel as one system.
 - [ ] Show site name, local node counts, active observers, reception rate and time since last packet; label global metrics separately.
-- [ ] Show connection states independently: server, MQTT, map data, and stale snapshots. Include actionable empty/loading/error states.
+- [ ] Show connection states independently: server, Beacon source, map data, and stale snapshots. Include actionable empty/loading/error states.
 - [ ] Provide clear layer switches (traffic, links, labels, buildings, vegetation, weather), quality presets and camera controls.
 - [ ] Ensure long names, international characters, missing metrics and high counts do not break layout.
 - [ ] Provide metric units by default and optional imperial units; consistent relative timestamps and locale/time zone handling.
@@ -316,7 +314,7 @@ Acceptance: a 10-minute unattended recording demonstrates smooth overview-to-sta
 ### 10.2 Sites and URL state
 
 - [ ] Create site model: name, centre, radius/bounds, view defaults, camera presets, theme, locale, privacy policy and optional branding.
-- [ ] Support multiple saved geographic views on the same single MQTT feed, not multiple brokers.
+- [ ] Support multiple saved geographic views on the same single Beacon feed, not multiple sources.
 - [ ] Use TanStack Router validated search params for shareable layer choices, camera mode, quality and kiosk state; preserve explicit false values.
 - [ ] Provide stable routes such as /view/$siteId, /kiosk/$siteId, /admin, /nodes, /observers and /packets (the latter diagnostics routes are secondary).
 - [ ] Handle deleted/unknown site IDs, bad URL values, default site and migration from the current root route.
@@ -324,23 +322,23 @@ Acceptance: a 10-minute unattended recording demonstrates smooth overview-to-sta
 
 ### 10.3 First-run and admin
 
-- [ ] Create a first-run wizard: broker address, port/TLS, credentials, subscription test, region selection and preview.
+- [ ] Create a first-run wizard: Beacon instance, optional API key, IATA filter, region selection and preview.
 - [ ] Provide a map-based site editor with centre/radius, camera presets, name, optional club logo and preview.
 - [ ] Use TanStack Form and shared schemas for validation, dirty state, reset, save errors and safe configuration changes.
-- [ ] Keep one broker connection; update configuration transactionally and reconnect safely after an explicit save.
+- [ ] Keep one Beacon connection; update configuration transactionally and reconnect safely after an explicit save.
 - [ ] Provide read-only diagnostics pages using TanStack Table and Virtual for nodes, observers, packet metadata and connection health.
 - [ ] Add node visibility and location override management, privacy policy, retention, cache management and data-source settings.
 - [ ] Support import/export of non-secret site configuration and restore defaults; redact credentials in exports and logs.
 - [ ] Secure admin routes and mutations with authentication, session handling, CSRF/origin checks and rate limits. Select a maintained solution compatible with Bun/SQLite, such as Better Auth if validated.
 - [ ] Keep public kiosk access separate from admin access; default to safe local deployment. Document optional reverse-proxy TLS without requiring another container.
-- [ ] Prevent arbitrary provider or broker URL settings from becoming an unauthenticated network-request proxy.
+- [ ] Prevent arbitrary provider or Beacon URL settings from becoming an unauthenticated network-request proxy.
 
 ### 10.4 Kiosk operation
 
 - [ ] Dedicated kiosk URL with no login prompt for intentionally public views and minimal controls.
 - [ ] Auto-hide controls/cursor, configurable HUD visibility, fixed or automatic camera and easy exit shortcut.
 - [ ] Fullscreen entry via user gesture or browser kiosk flags, not a promise of browser-controlled automatic fullscreen.
-- [ ] Recover from MQTT/server disconnect, tab suspension, GPU context loss and browser resize without user intervention.
+- [ ] Recover from Beacon/server disconnect, tab suspension, GPU context loss and browser resize without user intervention.
 - [ ] Keep last valid world and clear stale/offline indicators; reload only if recovery fails and avoid reload loops.
 - [ ] Include optional subtle layout movement or dark mode to mitigate static display burn-in; document operating-system screen sleep settings.
 - [ ] Document example Chromium kiosk launch on a mini-PC, TV limitations and recommended hardware.
@@ -378,7 +376,7 @@ These are proposed initial acceptance targets, not measured current performance.
 - [ ] Enforce SQLite and cache retention; handle disk-full, corrupt cache, database migration failure and permission errors without silent data loss.
 - [ ] Add consistent SQLite backup using the online backup API or equivalent safe method; test restore and document volume backup.
 - [ ] Handle graceful termination, in-flight work, journal recovery and restart after unexpected shutdown.
-- [ ] Provide liveness/readiness separately from upstream data availability. Broker failure must not restart a healthy display unnecessarily.
+- [ ] Provide liveness/readiness separately from upstream data availability. Beacon failure must not restart a healthy display unnecessarily.
 - [ ] Expose structured, bounded, secret-free logs and a system diagnostics view; include build version, uptime, queue and storage metrics.
 - [ ] Test broker loss, TLS failure, denied subscription, malformed packets, map outage, slow clients and network interruption.
 - [ ] Pin production dependencies and scan dependencies/images for security issues; avoid running as root.

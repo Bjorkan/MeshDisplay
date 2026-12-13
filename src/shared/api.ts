@@ -9,7 +9,7 @@ import {z} from 'zod'
  * future versions are rejected loudly instead of misrendered. This is the
  * seam where M1 adds typed deltas, sequence numbers and resume/recovery.
  */
-export const SNAPSHOT_VERSION = 1
+export const SNAPSHOT_VERSION = 2
 
 const siteSchema = z.object({
   name: z.string(),
@@ -72,7 +72,7 @@ const siteStatsSchema = z.object({
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
   site: siteSchema,
-  broker: z.enum(['unconfigured', 'connecting', 'connected', 'offline']),
+  source: z.enum(['unconfigured', 'connecting', 'connected', 'offline']),
   nodes: z.array(nodeSchema),
   observers: z.array(observerSchema),
   recent: z.array(receptionSchema),

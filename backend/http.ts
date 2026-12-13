@@ -3,10 +3,10 @@ import {SNAPSHOT_VERSION} from '../src/shared/api'
 import type {Snapshot} from '../src/shared/types'
 import {snapshot} from './database'
 import {heightAt, heightsForBounds, type TerrainDeps} from './geo/terrain'
-import type {MqttDetails} from './mqtt'
+import type {BeaconDetails} from './beacon/sync'
 
-export type BrokerState = () => Snapshot['broker']
-export type DetailsState = () => MqttDetails
+export type SourceState = () => Snapshot['source']
+export type DetailsState = () => BeaconDetails
 export type TanstackFetch = (request: Request) => Response | Promise<Response>
 
 /**
@@ -19,7 +19,7 @@ export function healthResponse(details: DetailsState): Response {
   const d = details()
   return Response.json({
     ok: true,
-    mqtt: d.connection,
+    source: d.connection,
     subscribed: d.subscribed,
     reconnectAttempt: d.reconnectAttempt,
     uptimeSec: Math.floor(process.uptime()),
@@ -28,8 +28,8 @@ export function healthResponse(details: DetailsState): Response {
   })
 }
 
-export function snapshotResponse(brokerState: BrokerState): Response {
-  return Response.json(snapshot(brokerState()), {headers: {'Cache-Control': 'no-store'}})
+export function snapshotResponse(sourceState: SourceState): Response {
+  return Response.json(snapshot(sourceState()), {headers: {'Cache-Control': 'no-store'}})
 }
 
 const CACHE_HEADERS = {'Cache-Control': 'public, max-age=86400'}
@@ -129,7 +129,7 @@ export type HttpDeps = {
   apiOnly: boolean
   root: string
   tanstackFetch: TanstackFetch
-  brokerState: BrokerState
+  sourceState: SourceState
   detailsState: DetailsState
   terrain: TerrainDeps | null
 }
@@ -147,7 +147,7 @@ export function createHttpHandler(deps: HttpDeps) {
     const url = new URL(req.url)
     if (url.pathname === '/healthz') return healthResponse(deps.detailsState)
     if (url.pathname === '/api/snapshot' && req.method === 'GET')
-      return snapshotResponse(deps.brokerState)
+      return snapshotResponse(deps.sourceState)
     if (url.pathname === '/api/terrain/info' && req.method === 'GET')
       return terrainInfo(deps.terrain)
     if (url.pathname === '/api/terrain/height' && req.method === 'GET')

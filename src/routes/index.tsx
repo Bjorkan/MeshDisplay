@@ -130,8 +130,12 @@ function Display() {
     4: 'Advert',
     5: 'Group text',
     6: 'Group data',
+    7: 'Anon req',
     8: 'Path',
     9: 'Trace',
+    10: 'Multipart',
+    11: 'Control',
+    15: 'Custom',
   }
   return (
     <main className={'display' + (idle && prefs.kiosk ? ' idle' : '')}>
@@ -169,13 +173,14 @@ function Display() {
         </div>
         <div
           className="connection"
-          data-online={data.broker === 'connected' && live && !query.isError}
+          data-online={data.source === 'connected' && live && !query.isError}
         >
-          {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.broker.toUpperCase()}
+          {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.source.toUpperCase()}
         </div>
       </header>
       <aside className="activity">
-        <h2>Radio activity*</h2>
+        <h2>Radio activity</h2>
+        <p className="muted">Global feed · all subscribed observers</p>
         {data.recent.length ? (
           data.recent.slice(0, 7).map((p) => (
             <div className="event" key={p.id}>
@@ -217,7 +222,7 @@ function Display() {
           <span>◇ Inferred last hop</span>
           <span>— Neighbor report</span>
           <small>
-            * Site-local within {data.site.radiusKm} km. Broker-wide: {data.receptionsPerMinute}
+            * Site-local within {data.site.radiusKm} km. Global: {data.receptionsPerMinute}
             /min across {data.observers.length} observers. Animation is illustrative.
           </small>
           {terrainInfo.data?.enabled && (

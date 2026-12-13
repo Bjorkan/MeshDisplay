@@ -31,16 +31,15 @@ jobs:
           curl -fsSL --max-redirs 5 --max-time 15 -H 'Accept: text/html' -D "$RUNNER_TEMP/meshdisplay-headers.txt" http://localhost:3000/ -o "$RUNNER_TEMP/meshdisplay-index.html"
           cat "$RUNNER_TEMP/meshdisplay-headers.txt"
           grep -i 'MeshDisplay' "$RUNNER_TEMP/meshdisplay-index.html" > /dev/null || { head -c 4000 "$RUNNER_TEMP/meshdisplay-index.html"; exit 1; }
-  live-mqtt:
+  live-beacon:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      # Public, read-only subscriber credentials supplied by Meshat.se.
-      MQTT_URL: mqtts://mqtt.meshat.se:8883
-      MQTT_USERNAME: msh
-      MQTT_PASSWORD: msh
-      MQTT_TOPIC: meshcore/#
-      MQTT_QOS: '1'
+      # Public, read-only MeshCore Beacon instance run by Meshat.se.
+      BEACON_URL: https://beacon.meshat.se
+      BEACON_IATAS: ''
+      BEACON_TIMEOUT_MS: '15000'
+      BEACON_POLL_INTERVAL_MS: '60000'
       PORT: '3000'
     steps:
       - uses: actions/checkout@v7.0.1
@@ -50,10 +49,10 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - name: Live Meshat MQTT integration (TLS, SUBACK, RX, SQLite, HTTP, WebSocket)
+      - name: Live Meshat Beacon integration (HTTPS, WS subscribe, SQLite, HTTP, WebSocket)
         run: |
           export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-live.XXXXXX")"
           bun server.ts --api-only > "$RUNNER_TEMP/meshdisplay.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/meshdisplay.log"' EXIT
-          bun scripts/live-mqtt-check.ts
+          bun scripts/live-beacon-check.ts
