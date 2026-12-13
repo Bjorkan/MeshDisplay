@@ -38,7 +38,6 @@ jobs:
       MQTT_TOPIC: meshcore/+/+/+
       MQTT_QOS: "1"
       PORT: "3000"
-      DATA_DIR: ${{ runner.temp }}/meshdisplay-live
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +48,7 @@ jobs:
       - run: bun install
       - name: Live Meshat MQTT integration (TLS, SUBACK, RX, SQLite, HTTP, WebSocket)
         run: |
+          export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-live.XXXXXX")"
           bun server.ts --api-only > "$RUNNER_TEMP/meshdisplay.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/meshdisplay.log"' EXIT
