@@ -73,9 +73,7 @@ function Display() {
         {query.isError ? 'Waiting for the local server. Retrying…' : 'Loading network…'}
       </main>
     )
-  const active = data.observers.filter(
-    (o) => o.status === 'online' && data.generatedAt - o.lastSeen < 300000,
-  ).length
+  const active = data.siteStats.liveObservers
   const labels: Record<number, string> = {
     0: 'Request',
     1: 'Response',
@@ -102,15 +100,15 @@ function Display() {
         </div>
         <div className="metrics">
           <div>
-            <strong>{data.nodes.length}</strong>
-            <span>Mapped nodes</span>
+            <strong>{data.siteStats.nodes}</strong>
+            <span>Mapped nodes*</span>
           </div>
           <div>
             <strong>{active}</strong>
-            <span>Active observers*</span>
+            <span>Live observers*</span>
           </div>
           <div>
-            <strong>{data.receptionsPerMinute}</strong>
+            <strong>{data.siteStats.receptionsPerMinute}</strong>
             <span>Receptions/min*</span>
           </div>
         </div>
@@ -152,7 +150,8 @@ function Display() {
           <span>◇ Inferred last hop</span>
           <span>— Neighbor report</span>
           <small>
-            * All subscribed observers; mapped nodes are site-local. Animation is illustrative.
+            * Site-local within {data.site.radiusKm} km. Broker-wide: {data.receptionsPerMinute}
+            /min across {data.observers.length} observers. Animation is illustrative.
           </small>
         </div>
         <div className="controls">

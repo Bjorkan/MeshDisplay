@@ -33,6 +33,7 @@ const observerSchema = z.object({
   status: z.string(),
   firmware: z.string().nullable(),
   batteryMv: z.number().nullable(),
+  presence: z.enum(['live', 'recent', 'stale', 'offline', 'unknown']),
 })
 const receptionSchema = z.object({
   id: z.number(),
@@ -45,6 +46,7 @@ const receptionSchema = z.object({
   snr: z.number().nullable(),
   senderId: z.string().nullable(),
   lastHop: z.string().nullable(),
+  packetHash: z.string().nullable(),
 })
 const linkSchema = z.object({
   id: z.string(),
@@ -52,6 +54,20 @@ const linkSchema = z.object({
   to: z.string(),
   time: z.number(),
   confidence: z.enum(['inferred', 'direct-advert', 'neighbor-report']),
+})
+const logicalPacketSchema = z.object({
+  id: z.string(),
+  hash: z.string().nullable(),
+  firstTime: z.number(),
+  lastTime: z.number(),
+  observers: z.array(z.string()),
+  kinds: z.array(z.number()),
+  receptions: z.number(),
+})
+const siteStatsSchema = z.object({
+  nodes: z.number(),
+  liveObservers: z.number(),
+  receptionsPerMinute: z.number(),
 })
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
@@ -61,6 +77,8 @@ export const snapshotSchema = z.object({
   observers: z.array(observerSchema),
   recent: z.array(receptionSchema),
   links: z.array(linkSchema),
+  packets: z.array(logicalPacketSchema),
+  siteStats: siteStatsSchema,
   receptionsPerMinute: z.number(),
   lastPacket: z.number().nullable(),
   generatedAt: z.number(),

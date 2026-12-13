@@ -33,6 +33,7 @@ const fixture = {
       status: 'online',
       firmware: 'fixture',
       batteryMv: 4100,
+      presence: 'live',
     },
   ],
   recent: [4, 5, 3, 8, 2, 4, 6].map((kind, i) => ({
@@ -46,6 +47,7 @@ const fixture = {
     snr: 7.5 - i * 0.5,
     senderId: null,
     lastHop: null,
+    packetHash: null,
   })),
   links: [
     [0, 2, 'direct-advert'],
@@ -63,6 +65,8 @@ const fixture = {
   receptionsPerMinute: 42,
   lastPacket: now,
   generatedAt: now,
+  packets: [],
+  siteStats: {nodes: nodes.length, liveObservers: 1, receptionsPerMinute: 42},
 }
 const browser = await chromium.launch({
   headless: true,

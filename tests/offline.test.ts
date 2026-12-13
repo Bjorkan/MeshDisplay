@@ -388,6 +388,97 @@ test('batch ingestion stores a whole flush in one transaction', () => {
   expect(snapshot('connected').recent.length).toBe(recentBefore + 2)
 })
 
+test('presence separates live, recent, stale, offline and unknown', () => {
+  const t = Date.now()
+  const obsD = keypairFromSeed(14)
+  const obsE = keypairFromSeed(15)
+  const recent = parseMessage(
+    topicFor(obsD.id, 'status'),
+    jsonBytes(
+      statusEnvelope({originId: obsD.id, origin: 'Fixture', status: 'online', at: t - 600000}),
+    ),
+  )
+  const offline = parseMessage(
+    topicFor(obsE.id, 'status'),
+    jsonBytes(statusEnvelope({originId: obsE.id, origin: 'Fixture', status: 'offline', at: t})),
+  )
+  if (recent?.type !== 'status' || offline?.type !== 'status')
+    throw new Error('fixture status rejected')
+  ingest(recent, t, false)
+  ingest(offline, t, false)
+  const byId = new Map(snapshot('connected').observers.map((o) => [o.id, o.presence]))
+  expect(byId.get(obsA.id)).toBe('live')
+  expect(byId.get(obsB.id)).toBe('live')
+  expect(byId.get(obsC.id)).toBe('unknown')
+  expect(byId.get(obsD.id)).toBe('recent')
+  expect(byId.get(obsE.id)).toBe('offline')
+})
+
+test('shared packet hashes correlate across observers within one window', () => {
+  const t = Date.now()
+  const hash = 'feedbeef12345678'
+  for (const [o, at] of [
+    [obsA, t],
+    [obsB, t],
+  ] as const) {
+    const m = parseMessage(
+      topicFor(o.id, 'packets'),
+      jsonBytes(
+        packetEnvelope({
+          originId: o.id,
+          origin: 'Fixture',
+          raw: floodFrameHex(2, ['cc'], 'aabb'),
+          at,
+          hash,
+        }),
+      ),
+    )
+    if (m?.type !== 'packet') throw new Error('fixture packet rejected')
+    ingest(m, at, false)
+  }
+  const packets = snapshot('connected').packets
+  const joint = packets.find((p) => p.hash === hash)
+  expect(joint).toMatchObject({observers: [obsA.id, obsB.id].sort(), receptions: 2, kinds: [2]})
+  expect(joint!.firstTime).toBe(joint!.lastTime)
+})
+
+test('hashes reappearing outside the window stay separate logical packets', () => {
+  const t = Date.now()
+  const hash = 'cafe0000beef1111'
+  for (const [at, payload] of [
+    [t, 'eeff'],
+    [t - 31000, 'ff00'],
+  ] as const) {
+    const m = parseMessage(
+      topicFor(obsA.id, 'packets'),
+      jsonBytes(
+        packetEnvelope({
+          originId: obsA.id,
+          origin: 'Fixture',
+          raw: floodFrameHex(2, ['dd'], payload),
+          at,
+          hash,
+        }),
+      ),
+    )
+    if (m?.type !== 'packet') throw new Error('fixture packet rejected')
+    ingest(m, at, false)
+  }
+  const matches = snapshot('connected').packets.filter((p) => p.hash === hash)
+  expect(matches).toHaveLength(2)
+  expect(matches.map((p) => p.receptions).sort()).toEqual([1, 1])
+})
+
+test('site-local counters stay inside the radius and below broker-wide totals', () => {
+  const s = snapshot('connected')
+  expect(s.siteStats.nodes).toBe(s.nodes.length)
+  expect(s.siteStats.liveObservers).toBeGreaterThanOrEqual(2)
+  expect(s.siteStats.liveObservers).toBeLessThanOrEqual(s.observers.length)
+  expect(s.siteStats.receptionsPerMinute).toBeLessThanOrEqual(s.receptionsPerMinute)
+  // The versioned contract covers the new presence, packet and site fields.
+  expect(JSON.stringify(parseSnapshot(s))).toBe(JSON.stringify(s))
+})
+
 test('shared geography: offsets, radius and antimeridian wrap', () => {
   expect(wrapLongitudeDelta(10)).toBe(10)
   expect(wrapLongitudeDelta(-190)).toBe(170)

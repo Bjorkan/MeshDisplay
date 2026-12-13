@@ -1,7 +1,15 @@
 import {Database} from 'bun:sqlite'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
-import type {Link, Node, Observer, Reception, Snapshot} from '../src/shared/types'
+import type {
+  Link,
+  LogicalPacket,
+  Node,
+  Observer,
+  Presence,
+  Reception,
+  Snapshot,
+} from '../src/shared/types'
 import {SNAPSHOT_VERSION} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {config, observerPositions, site} from './config'
@@ -104,12 +112,54 @@ export function prune() {
   db.query('DELETE FROM nodes WHERE lastSeen<?').run(now - 30 * 86400000)
   db.query('DELETE FROM observers WHERE lastSeen<?').run(now - 30 * 86400000)
 }
+
+/** Correlation window: hashes reappearing later are separate transmissions. */
+const CORRELATION_BUCKET_MS = 30000
+
+/** Independently derived display state; staleness is never called offline. */
+export function presenceOf(status: string, lastSeen: number, now: number): Presence {
+  if (status === 'offline') return 'offline'
+  if (lastSeen <= 0) return 'unknown'
+  const age = now - lastSeen
+  if (age < 300000) return 'live'
+  if (age < 1800000) return 'recent'
+  return 'stale'
+}
+
+/** Group recent receptions into logical packets by explicit packet hash. */
+export function correlate(recent: Reception[]): LogicalPacket[] {
+  const groups = new Map<string, Reception[]>()
+  for (const r of recent) {
+    const key = r.packetHash
+      ? `h:${r.packetHash}:${Math.floor(r.time / CORRELATION_BUCKET_MS)}`
+      : `r:${r.id}`
+    const group = groups.get(key)
+    if (group) group.push(r)
+    else groups.set(key, [r])
+  }
+  return [...groups.entries()]
+    .map(([key, rs]) => {
+      const times = rs.map((r) => r.time)
+      return {
+        id: rs[0]!.packetHash ? `pkt:${rs[0]!.packetHash}:${key.split(':')[2]}` : `rx:${rs[0]!.id}`,
+        hash: rs[0]!.packetHash,
+        firstTime: Math.min(...times),
+        lastTime: Math.max(...times),
+        observers: [...new Set(rs.map((r) => r.observerId))].sort(),
+        kinds: [...new Set(rs.map((r) => r.kind))].sort((a, b) => a - b),
+        receptions: rs.length,
+      }
+    })
+    .sort((a, b) => b.lastTime - a.lastTime || a.id.localeCompare(b.id))
+    .slice(0, 50)
+}
 export function snapshot(broker: Snapshot['broker']): Snapshot {
   const now = Date.now(),
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
   const observers = db
     .query<Observer, []>('SELECT * FROM observers ORDER BY lastSeen DESC LIMIT 1000')
     .all()
+    .map((o) => ({...o, presence: presenceOf(o.status, o.lastSeen, now)}))
   const byId = new Map(all.map((n) => [n.id, n]))
   for (const o of observers) {
     const p = observerPositions.get(o.id)
@@ -134,7 +184,7 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
     ids = new Set(nodes.map((n) => n.id))
   const recent = db
     .query<Reception, [number]>(
-      'SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop FROM receptions WHERE time>=? ORDER BY time DESC,id DESC LIMIT 100',
+      'SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash FROM receptions WHERE time>=? ORDER BY time DESC,id DESC LIMIT 100',
     )
     .all(now - 60000)
   const links: Link[] = []
@@ -181,6 +231,20 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
   const last =
     db.query<{time: number}, []>('SELECT time FROM receptions ORDER BY time DESC LIMIT 1').get()
       ?.time ?? null
+  const packets = correlate(recent)
+  // Site-local counters consider only observers whose merged position falls
+  // inside the configured radius; everything else stays broker-wide.
+  const localObserverIds = [...new Set(observers.filter((o) => ids.has(o.id)).map((o) => o.id))]
+  let siteReceptionsPerMinute = 0
+  if (localObserverIds.length > 0) {
+    const placeholders = localObserverIds.map(() => '?').join(',')
+    siteReceptionsPerMinute =
+      db
+        .query<{n: number}, (number | string)[]>(
+          `SELECT count(*) AS n FROM receptions WHERE time>=? AND observerId IN (${placeholders})`,
+        )
+        .get(now - 60000, ...localObserverIds)?.n ?? 0
+  }
   return {
     version: SNAPSHOT_VERSION,
     site,
@@ -189,6 +253,12 @@ export function snapshot(broker: Snapshot['broker']): Snapshot {
     observers,
     recent,
     links,
+    packets,
+    siteStats: {
+      nodes: nodes.length,
+      liveObservers: observers.filter((o) => ids.has(o.id) && o.presence === 'live').length,
+      receptionsPerMinute: siteReceptionsPerMinute,
+    },
     receptionsPerMinute: count,
     lastPacket: last,
     generatedAt: now,

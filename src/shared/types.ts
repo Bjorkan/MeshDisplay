@@ -7,6 +7,12 @@ export type Node = {
   lon: number | null
   lastSeen: number
 }
+/**
+ * Independently derived display state. A node not heard recently is stale,
+ * never assumed offline; unknown means no timestamp was ever established
+ * (for example a retained report without one).
+ */
+export type Presence = 'live' | 'recent' | 'stale' | 'offline' | 'unknown'
 export type Observer = {
   id: string
   name: string
@@ -15,6 +21,7 @@ export type Observer = {
   status: string
   firmware: string | null
   batteryMv: number | null
+  presence: Presence
 }
 export type Reception = {
   id: number
@@ -27,6 +34,7 @@ export type Reception = {
   snr: number | null
   senderId: string | null
   lastHop: string | null
+  packetHash: string | null
 }
 export type Link = {
   id: string
@@ -34,6 +42,27 @@ export type Link = {
   to: string
   time: number
   confidence: 'inferred' | 'direct-advert' | 'neighbor-report'
+}
+/**
+ * One logical radio packet correlated across observers. Receptions that
+ * share an explicit packet hash within a 30 s bucket are one packet seen
+ * several times; hash-less receptions stay uncorrelated singles. Never a
+ * claim that every hop was observed.
+ */
+export type LogicalPacket = {
+  id: string
+  hash: string | null
+  firstTime: number
+  lastTime: number
+  observers: string[]
+  kinds: number[]
+  receptions: number
+}
+/** Counters strictly inside the configured site radius. */
+export type SiteStats = {
+  nodes: number
+  liveObservers: number
+  receptionsPerMinute: number
 }
 export type Snapshot = {
   version: number
@@ -43,6 +72,8 @@ export type Snapshot = {
   observers: Observer[]
   recent: Reception[]
   links: Link[]
+  packets: LogicalPacket[]
+  siteStats: SiteStats
   receptionsPerMinute: number
   lastPacket: number | null
   generatedAt: number
