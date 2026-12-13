@@ -29,7 +29,8 @@ CREATE INDEX IF NOT EXISTS observations_packet ON observations(packetHash);
 CREATE INDEX IF NOT EXISTS observations_observer ON observations(observerId,time);
 CREATE TABLE IF NOT EXISTS neighbors(observerId TEXT NOT NULL,peerId TEXT NOT NULL,time INTEGER NOT NULL,snr REAL,PRIMARY KEY(observerId,peerId));
 CREATE INDEX IF NOT EXISTS neighbors_time ON neighbors(time);
-CREATE TABLE IF NOT EXISTS observer_nodes(observerUuid TEXT PRIMARY KEY,nodeId TEXT NOT NULL,time INTEGER NOT NULL);`)
+CREATE TABLE IF NOT EXISTS observer_nodes(observerUuid TEXT PRIMARY KEY,nodeId TEXT NOT NULL,time INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sync_state(key TEXT PRIMARY KEY,value INTEGER NOT NULL);`)
 
 const upNode = db.query(
   `INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET uuid=coalesce(excluded.uuid,nodes.uuid),name=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.name ELSE nodes.name END,kind=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.kind ELSE nodes.kind END,lat=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lat ELSE nodes.lat END,lon=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lon ELSE nodes.lon END,lastSeen=max(nodes.lastSeen,excluded.lastSeen),advertTs=max(nodes.advertTs,excluded.advertTs)`,
@@ -38,7 +39,7 @@ const upObserver = db.query(
   `INSERT INTO observers VALUES(?,?,?,?,?,?,?) ON CONFLICT(uuid) DO UPDATE SET publicKey=coalesce(excluded.publicKey,observers.publicKey),name=excluded.name,region=excluded.region,lastSeen=max(observers.lastSeen,excluded.lastSeen),status=CASE WHEN excluded.lastSeen>=observers.lastSeen THEN excluded.status ELSE observers.status END,firmware=coalesce(excluded.firmware,observers.firmware)`,
 )
 const upObserverDirectory = db.query(
-  `INSERT INTO observers(uuid,publicKey,name,region,lastSeen,status,firmware) VALUES(?,NULL,?,?,0,?,NULL) ON CONFLICT(uuid) DO UPDATE SET name=excluded.name,region=excluded.region,status=excluded.status`,
+  `INSERT INTO observers(uuid,publicKey,name,region,lastSeen,status,firmware) VALUES(?,NULL,?,?,0,?,NULL) ON CONFLICT(uuid) DO UPDATE SET name=CASE WHEN observers.lastSeen=0 THEN excluded.name ELSE observers.name END,region=CASE WHEN observers.lastSeen=0 THEN excluded.region ELSE observers.region END,status=CASE WHEN observers.lastSeen=0 THEN excluded.status ELSE observers.status END`,
 )
 const upPacket = db.query(
   `INSERT INTO packets VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(hash) DO UPDATE SET payloadType=excluded.payloadType,routeType=excluded.routeType,firstHeard=min(packets.firstHeard,excluded.firstHeard),lastHeard=max(packets.lastHeard,excluded.lastHeard),obsCount=max(packets.obsCount,excluded.obsCount),summary=coalesce(excluded.summary,packets.summary),observers=excluded.observers`,
@@ -300,6 +301,19 @@ export function resolveObserverKey(uuid: string): string | null {
 export function resolveNodeUuid(uuid: string): string | null {
   const row = db.query<{id: string}, [string]>('SELECT id FROM nodes WHERE uuid=?').get(uuid)
   return row?.id ?? null
+}
+
+export function readPollWatermark(key: string): number | null {
+  return db.query<{value: number}, [string]>('SELECT value FROM sync_state WHERE key=?').get(key)
+    ?.value ?? null
+}
+
+export function savePollWatermark(key: string, value: number) {
+  db.query('INSERT INTO sync_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=max(value,excluded.value)').run(key, value)
+}
+
+export function knownNode(id: string): NodeRow | null {
+  return db.query<NodeRow, [string]>('SELECT * FROM nodes WHERE id=?').get(id) ?? null
 }
 
 export function prune() {

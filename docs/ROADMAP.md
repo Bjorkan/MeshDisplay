@@ -24,7 +24,7 @@ The reference is the visual quality and presentation of RFParty View, including 
 ### Non-goals
 
 - Hosting an MQTT broker, accepting observer uploads, transmitting LoRa packets, polling remote repeaters or managing mesh infrastructure.
-- Requiring Beacon, a separate database, Redis, NATS, a cloud account or an external processing service.
+- Requiring a separate database, Redis, NATS, a cloud account or an external processing service.
 - Decrypting or exposing private message contents, private keys or channel keys.
 - Showing invented links, invented locations, artificial live traffic or coverage estimates presented as measurements.
 - Building a full network analyser before the primary display is polished.
@@ -40,16 +40,16 @@ The reference is the visual quality and presentation of RFParty View, including 
 | Data architecture | TanStack Query, DB, Store, Pacer, Form, Table and Virtual where they provide measurable value                      |
 | 3D                | Three.js, React Three Fiber, Drei where useful; imperative hot render loops                                        |
 | Persistence       | Embedded SQLite via bun:sqlite, WAL; migrations and typed data access; Drizzle if useful                           |
-| MQTT              | Subscribe only to one external broker, default filter meshcore/#                                                   |
+| Network source | One external read-only Beacon instance (REST + WebSocket) |
 | Realtime          | Native Bun WebSocket and HTTP snapshot/recovery API                                                                |
 | Geography         | OSM/OpenFreeMap vector data, AWS Terrain Tiles or documented compatible sources, configurable providers            |
 | Weather           | Optional Open-Meteo data with caching and attribution                                                              |
 | Deployment        | No required additional containers, database servers or reverse proxies                                             |
-| CI                | Bun tests, production build, typecheck, single-container smoke test, live MQTT and Playwright screenshot artifacts |
+| CI                | Bun tests, production build, typecheck, single-container smoke test, live Beacon and Playwright screenshot artifacts |
 
 Keep the runtime on Bun. Node.js is acceptable for GitHub Actions and browser-testing tooling only. Prefer stable compatible dependencies; evaluate pre-release TanStack packages behind clear integration boundaries and pin tested versions. Avoid adding libraries merely to satisfy the list.
 
-A single container is a deployment constraint, not a requirement to execute CPU-heavy work on the main event loop. Browser workers and Bun workers are acceptable where profiling justifies them. Never move broker credentials into the browser.
+A single container is a deployment constraint, not a requirement to execute CPU-heavy work on the main event loop. Browser workers and Bun workers are acceptable where profiling justifies them. Never move Beacon credentials into the browser.
 
 ## 3. Current implementation and gaps
 
@@ -57,7 +57,7 @@ Baseline inspected from the repository, not inferred from the desired architectu
 
 | Area       | Existing prototype                                                                            | Missing for a polished release                                                                                      |
 | ---------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| MQTT       | MQTT.js TLS, configurable subscriber, reconnection, real Meshat CI                            | Diagnostics, robust backpressure, protocol compatibility matrix, stale/retained handling tests                      |
+| Beacon | REST bootstrap, live WebSocket, SQLite, real Meshat CI | Recovery, path semantics, compatibility, diagnostics |
 | Protocol   | Frame parsing, signed Ed25519 ADVERT decoding, per-observer short-window deduplication        | Wider real-world fixtures, route semantics, collision-aware resolution, logical packet correlation                  |
 | Database   | SQLite/WAL, node/observer/reception/neighbor storage, pruning                                 | Migrations, indexing/profile, aggregates, backup/restore, bounded growth                                            |
 | API        | Snapshot and WebSocket invalidation messages                                                  | Versioned typed deltas, sequence/recovery, scoped subscriptions, stable health metrics                              |
@@ -65,9 +65,9 @@ Baseline inspected from the repository, not inferred from the desired architectu
 | 3D         | Flat geographic grid, simple towers, repeating arcs                                           | Actual terrain, land cover, buildings, roads, water, vegetation, atmosphere, cinematic camera                       |
 | TanStack   | Start, Router, Query                                                                          | DB, Store, Pacer, Form, Table, Virtual integration                                                                  |
 | Operations | Dockerfile, Compose, health endpoint                                                          | Release images, first-run flow, secure administration, cache budgets, upgrades, soak testing                        |
-| QA         | Protocol tests, live broker integration, CI and browser screenshots                           | Deterministic full pipeline fixtures, geographic/visual regression, fault injection, long-running performance tests |
+| QA         | Protocol tests, live Beacon integration, CI and browser screenshots                           | Deterministic full pipeline fixtures, geographic/visual regression, fault injection, long-running performance tests |
 
-The existing snapshot is capped to 500 mapped nodes, 100 recent receptions and a limited set of rendered links; its counters are broker-wide, not site-local. Link rendering currently repeats a marker along each arc rather than representing one finite event. The current map is an approximation on a flat local grid, not a terrain renderer. These are prototype limitations, not product requirements.
+The existing snapshot is capped to 500 mapped nodes, 100 recent receptions and a limited set of rendered links; its counters are separated into site-local and upstream totals. Link rendering currently repeats a marker along each arc rather than representing one finite event. The current map is an approximation on a flat local grid, not a terrain renderer. These are prototype limitations, not product requirements.
 
 Verified baseline: the earlier corrective commit 52a0dc1 passed CI and all five screenshot scenarios. At the inspected baseline d148f65, CI passed; the screenshot workflow was still running when inspected. Do not equate passing CI with production readiness.
 
@@ -95,7 +95,7 @@ P0 = foundation or release blocker. P1 = essential visual/product polish. P2 = e
 - [x] Split growing server and scene files into focused modules; separate shared wire/API schemas from browser and server-only modules.
 - [x] Add architecture decision records for the single-container design, geography, persistence, event model and privacy policy.
 - [x] Add a deterministic offline fixture set that represents multiple real protocol cases without using personal data.
-- [x] Keep live MQTT and deterministic tests separate so an external outage is clearly distinguishable from a code regression.
+- [x] Keep live Beacon and deterministic tests separate so an external outage is clearly distinguishable from a code regression.
 - [x] Set up a lightweight issue/PR template requiring acceptance criteria, screenshots for visual changes and relevant test evidence.
 
 Acceptance: a fresh checkout builds and tests with locked dependencies, the production container boots from a clean volume, and both CI workflows produce useful results without manual fixes.
@@ -378,7 +378,7 @@ These are proposed initial acceptance targets, not measured current performance.
 - [ ] Handle graceful termination, in-flight work, journal recovery and restart after unexpected shutdown.
 - [ ] Provide liveness/readiness separately from upstream data availability. Beacon failure must not restart a healthy display unnecessarily.
 - [ ] Expose structured, bounded, secret-free logs and a system diagnostics view; include build version, uptime, queue and storage metrics.
-- [ ] Test broker loss, TLS failure, denied subscription, malformed packets, map outage, slow clients and network interruption.
+- [ ] Test Beacon loss, TLS failure, denied subscription, malformed packets, map outage, slow clients and network interruption.
 - [ ] Pin production dependencies and scan dependencies/images for security issues; avoid running as root.
 - [ ] Define public data minimization, location opt-out/redaction, deletion and retention policies; don't expose raw packets or message bodies.
 - [ ] Validate all untrusted node names, URLs and input sizes; protect against XSS, resource exhaustion and malicious uploads.
@@ -415,27 +415,24 @@ RFParty's supplied credits indicate the use of OSM, OpenFreeMap, AWS Terrain Til
 - [ ] WebSocket contract tests for ordering, reconnect, sequence gaps, slow consumer and snapshot reconciliation.
 - [ ] Docker smoke test of production HTML, static assets, API and health. Verify authenticated admin and public kiosk permissions.
 - [ ] Playwright tests for UI setup, site switching, URL state, controls, node focus, layers, kiosk, responsive layout and recovery.
-- [ ] Fuzz/property tests for malformed MQTT JSON, raw frames, coordinates and vector tile geometry.
+- [ ] Fuzz/property tests for malformed Beacon JSON, WebSocket events, coordinates and vector tile geometry.
 - [ ] Separate fault injection and load tests; run longer soak tests on scheduled or explicitly dispatched CI and actual kiosk hardware.
 
-### 12.2 Real MQTT verification on every CI run
+### 12.2 Real Beacon verification on every CI run
 
-Use the supplied public Meshat subscriber endpoint only for tests:
+Use the public Meshat Beacon instance for live CI:
 
 ```dotenv
-MQTT_URL=mqtts://mqtt.meshat.se:8883
-MQTT_USERNAME=msh
-MQTT_PASSWORD=msh
-MQTT_TOPIC=meshcore/#
-MQTT_QOS=1
+BEACON_URL=https://beacon.meshat.se
+BEACON_IATAS=
 ```
 
 - [ ] Preserve the existing live job on dev/main pushes and PRs; keep manual dispatch.
-- [ ] Connect with verified TLS, verify SUBACK, wait for a fresh valid RX packet (up to five minutes), verify SQLite, API and WebSocket.
-- [ ] Never publish MQTT messages or log actual payloads, private keys or identifying radio details in CI artifacts.
+- [ ] Connect with verified TLS, verify WebSocket subscription, wait for a fresh valid observation (up to five minutes), verify SQLite, API and WebSocket.
+- [ ] Never transmit radio messages or log actual payloads, private keys or identifying radio details in CI artifacts.
 - [ ] Use fresh isolated databases and unique client sessions, close connections on completion/cancellation.
 - [ ] Distinguish network/auth/subscription failures, no traffic, schema rejection and application failures in output. Never quietly pass a skipped live test.
-- [ ] Keep deterministic tests independent so the failure cause is evident during a broker outage.
+- [ ] Keep deterministic tests independent so the failure cause is evident during a Beacon outage.
 - [ ] Add real-world compatibility fixtures from sanitized data with permission; do not turn volatile live traffic into screenshot baselines.
 
 ### 12.3 Screenshot and visual regression workflow
@@ -514,12 +511,12 @@ Parallelise geographic and data work where practical; merge small, working incre
 ## 15. M7 — Further enhancements after the polished baseline
 
 - [ ] Globe view with Natural Earth and regional transitions, geodetic scaling and accurate orientation.
-- [ ] Regional/national multi-site tour from one broker connection.
+- [ ] Regional/national multi-site tour from one Beacon connection.
 - [ ] Explicit historical replay with timeline, playback speed, pause and clear historical watermark.
 - [ ] Optional topography profiles, line-of-sight and terrain-aware coverage estimates clearly labelled as models, not measured reception.
 - [ ] Advanced weather and seasonal visuals, user-supplied original landmarks and richer roof models.
 - [ ] Configurable screen layouts, club-branded informational slides and multilingual interface.
-- [ ] Optional read-only integrations such as Beacon if desired, without changing direct MQTT as the primary mode.
+- [ ] Optional read-only integrations without changing Beacon as the primary network source.
 - [ ] Additional browser/GPU backends or WebGPU only after compatibility and performance measurements justify them.
 
 ## 16. Release acceptance checklist
@@ -532,8 +529,8 @@ Do not call the first release polished until the following are true.
 - [ ] Real MeshCore packet ingestion and clearly differentiated observed, inferred and unresolved relationships.
 - [ ] Site-local statistics, explicit data freshness, safe offline fallback and recovery without manual intervention.
 - [ ] Easy first-run setup, secure administration, persistent saved sites, stable kiosk URLs and privacy controls.
-- [ ] Install and upgrade with a single container and persistent volume, no mandatory external infrastructure other than the MQTT broker and configured geographic data access.
-- [ ] All deterministic CI checks, real Meshat MQTT checks and Playwright workflows pass; screenshot artifacts and sticky PR comments work.
+- [ ] Install and upgrade with a single container and persistent volume, no mandatory external infrastructure other than Beacon and configured geographic data access.
+- [ ] All deterministic CI checks, real Meshat Beacon checks and Playwright workflows pass; screenshot artifacts and sticky PR comments work.
 - [ ] Hardware performance targets are measured and documented; 72-hour kiosk soak passes.
 - [ ] Data-source licences and attribution, project licence, security checks, backups and recovery are documented.
 - [ ] A visual review of at least one real club-region scene at 1080p confirms it meets the intended level of polish.
@@ -547,6 +544,6 @@ Do not call the first release polished until the following are true.
 - Authentication implementation, release licence, naming/branding and final default camera/lighting choices.
 - Whether globe, live weather and historical replay must ship in the first public release or follow it.
 
-Decisions should be recorded with rationale, tests and tradeoffs. The core constraints — Bun, TanStack-first, one container, one external read-only MQTT broker, and a cinematic geographic MeshCore display — are not open for casual expansion.
+Decisions should be recorded with rationale, tests and tradeoffs. The core constraints — Bun, TanStack-first, one container, one external read-only Beacon instance, and a cinematic geographic MeshCore display — are not open for casual expansion.
 
-**The finish line is not a map with working MQTT. It is an installation that a club can leave running unattended, with a world that looks deliberately designed and radio activity that can be trusted.**
+**The finish line is not a map with a working Beacon connection. It is an installation that a club can leave running unattended, with a world that looks deliberately designed and radio activity that can be trusted.**

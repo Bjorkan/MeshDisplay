@@ -155,7 +155,7 @@ function Display() {
         <div>
           <div className="eyebrow">MESHCORE NETWORK / LIVE</div>
           <h1>{data.site.name}</h1>
-          <div className="muted">{data.site.radiusKm} km radius · geographic grid</div>
+          <div className="muted">{data.site.radiusKm} km radius · geographic view</div>
         </div>
         <div className="metrics">
           <div>
@@ -180,7 +180,7 @@ function Display() {
       </header>
       <aside className="activity">
         <h2>Radio activity</h2>
-        <p className="muted">Global feed · all subscribed observers</p>
+        <p className="muted">Upstream feed · all subscribed observers</p>
         {data.recent.length ? (
           data.recent.slice(0, 7).map((p) => (
             <div className="event" key={p.id}>
@@ -219,15 +219,15 @@ function Display() {
       <footer>
         <div className="legend">
           <span>● Direct advert</span>
-          <span>◇ Inferred last hop</span>
+          <span>◇ Inferred source relationship</span>
           <span>— Neighbor report</span>
           <small>
-            * Site-local within {data.site.radiusKm} km. Global: {data.receptionsPerMinute}
-            /min across {data.observers.length} observers. Animation is illustrative.
+            * Site-local within {data.site.radiusKm} km. Upstream: {data.receptionsPerMinute}
+            /min across {data.observers.length} observers. Excludes single-byte paths. Animation is illustrative.
           </small>
           {terrainInfo.data?.enabled && (
             <small title={terrainInfo.data.attribution ?? undefined}>
-              Terrain: AWS Terrain Tiles (Mapzen Joerd); Europe: EU-DEM (Copernicus, EU).
+              {terrainInfo.data.attribution}
             </small>
           )}
         </div>

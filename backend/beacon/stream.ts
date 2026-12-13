@@ -54,6 +54,7 @@ export function startBeaconStream(
   let socket: WebSocket | undefined
   let pingTimer: ReturnType<typeof setInterval> | undefined
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+  let watchdog: ReturnType<typeof setTimeout> | undefined
 
   const set = (v: StreamDetails['connection']) => {
     if (connection !== v) {
@@ -68,7 +69,7 @@ export function startBeaconStream(
     if (stopping) return
     reconnectAttempt += 1
     const backoff = Math.min(MAX_RECONNECT_MS, BASE_RECONNECT_MS * 2 ** (reconnectAttempt - 1))
-    const delay = backoff * (0.75 + Math.random() * 0.5)
+    const delay = Math.min(MAX_RECONNECT_MS, backoff * (0.75 + Math.random() * 0.5))
     set('offline')
     reconnectTimer = setTimeout(() => {
       if (stopping) return
@@ -112,18 +113,24 @@ export function startBeaconStream(
     }
     socket = ws
     const onOpen = () => {
-      reconnectAttempt = 0
+      if (socket !== ws || stopping) return
       send({v: 1, type: 'configure', id: 'cfg-1', resolvePath: true, includeObserverKey: true})
       send({
         v: 1,
         type: 'subscribe',
         id: 'sub-1',
-        scope: {iatas, events: ['packetObservation', 'observerStatus', 'nodeUpdate']},
+        scope: {...(iatas.length ? {iatas} : {}), events: ['packetObservation', 'observerStatus', 'nodeUpdate']},
       })
       clearInterval(pingTimer)
       pingTimer = setInterval(() => send({v: 1, type: 'ping', id: 'ping-1'}), PING_INTERVAL_MS)
     }
     const onMessage = (e: MessageEvent) => {
+      if (socket !== ws || stopping) return
+      if (String(e.data).length > 2 * 1024 * 1024) {
+        noteRejected('too-large')
+        ws.close()
+        return
+      }
       let msg: {type?: string; event?: string; data?: unknown} | null
       try {
         msg = JSON.parse(String(e.data)) as {type?: string; event?: string; data?: unknown}
@@ -135,7 +142,10 @@ export function startBeaconStream(
         noteRejected('schema')
         return
       }
+      clearTimeout(watchdog)
+      watchdog = setTimeout(() => ws.close(), 75000)
       if (msg.type === 'subscribed') {
+        reconnectAttempt = 0
         subscribed = true
         set('connected')
         return
@@ -147,13 +157,19 @@ export function startBeaconStream(
       // hello/pong/lagged and future types need no action.
     }
     const onDown = () => {
+      if (socket !== ws) return
+      socket = undefined
       subscribed = false
       clearInterval(pingTimer)
-      if (socket === ws) {
-        socket = undefined
-        scheduleReconnect()
+      clearTimeout(watchdog)
+      try {
+        ws.close()
+      } catch {
+        // Already disconnected.
       }
+      scheduleReconnect()
     }
+    watchdog = setTimeout(() => ws.close(), 20000)
     ws.addEventListener('open', onOpen)
     ws.addEventListener('message', onMessage as (e: Event) => void)
     ws.addEventListener('close', onDown)
@@ -166,6 +182,7 @@ export function startBeaconStream(
     stopping = true
     clearTimeout(reconnectTimer)
     clearInterval(pingTimer)
+    clearTimeout(watchdog)
     try {
       socket?.close()
     } catch {

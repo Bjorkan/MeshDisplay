@@ -66,6 +66,7 @@ export function createBeaconClient(config: BeaconClientConfig) {
   // Coalesce concurrent identical GETs so overlapping poll loops and the UI
   // never multiply upstream load.
   const inflight = new Map<string, Promise<unknown>>()
+  let retryNotBefore = 0
 
   function url(path: string, params: Record<string, string | number | undefined>): string {
     const query = new URLSearchParams()
@@ -107,6 +108,9 @@ export function createBeaconClient(config: BeaconClientConfig) {
     const existing = inflight.get(key)
     if (existing) return existing as Promise<T>
     const task = (async () => {
+      if (Date.now() < retryNotBefore) {
+        throw new BeaconHttpError(429, Math.ceil((retryNotBefore - Date.now()) / 1000), 'Beacon rate limit cooldown')
+      }
       let response: Response
       try {
         response = await fetchFn(url(path, params), {
@@ -123,7 +127,10 @@ export function createBeaconClient(config: BeaconClientConfig) {
         throw e
       }
       if (response.status === 429) {
-        const retryAfter = Number(response.headers.get('Retry-After'))
+        const raw = response.headers.get('Retry-After')
+        const seconds = raw === null ? NaN : Number(raw)
+        const retryAfter = Number.isFinite(seconds) ? Math.max(0, seconds) : raw ? Math.max(0, (Date.parse(raw) - Date.now()) / 1000) : NaN
+        retryNotBefore = Date.now() + (Number.isFinite(retryAfter) ? retryAfter : 5) * 1000
         throw new BeaconHttpError(
           429,
           Number.isFinite(retryAfter) ? retryAfter : null,

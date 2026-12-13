@@ -1,6 +1,6 @@
 # MeshDisplay
 
-A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party and Beacon. Bun, TypeScript, TanStack Start/Router/Query, React Three Fiber, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
+A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party; powered by a configured Beacon instance. Bun, TypeScript, TanStack Start/Router/Query, React Three Fiber, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
 
 ## Development preview
 
@@ -21,10 +21,10 @@ For development: `bun install`, then `bun run backend` and `bun run dev` in two 
 MeshDisplay ingests from a MeshCore Beacon instance (default `https://beacon.meshat.se`) over public HTTPS REST and WebSocket. It never publishes, never transmits, and needs no API key for public endpoints.
 
 - **REST bootstrap and polling:** `/nodes` (with `?neighbors=true` for neighbor pairs), `/observers/directory`, `/packets?since=` and per-packet details. Polls are paginated, bounded, coalesced and rate-limit aware (`429` honors `Retry-After`).
-- **Live stream:** `/ws` with `configure` (resolved paths + observer keys) and `subscribe` (site IATAs, packet/observer/node events), ping every 30 s, exponential-backoff reconnect with automatic resubscribe. Reconnects recover through the next periodic poll (time-based), so no gap handling is lost when the socket drops.
+- **Live stream:** `/ws` with `configure` (resolved paths + observer keys) and `subscribe` (site IATAs, packet/observer/node events), ping every 30 s, exponential-backoff reconnect with automatic resubscribe. Reconnects recover through serialized, paginated REST polling with a persistent time watermark. Recovery is bounded by upstream retention; delayed data outside the overlap window is not guaranteed.
 - **Identity:** nodes and observers are keyed by full Ed25519 public key; Beacon UUIDs are resolved through the observer directory, per-node associations and on-demand detail fetches. Observers without known positions are anchored to their associated node radio when Beacon reports the association.
 - **Links:** a drawn link always has an identified sender — the packet origin key or a single high-confidence resolved source. Ambiguous, multi-candidate or missing attribution yields a node pulse, never a link. One-byte path hashes (`hashSize ≤ 1` with a remaining path) are dropped at ingest as too easy to misinterpret; zero-hop receptions carry no path and are unaffected.
-- **Dedup:** observations are unique by `(packetHash, observer, heardAt)`. Exact redeliveries and out-of-order duplicates collapse; verbatim repeats at a new timestamp and different observers' hearings are stored as distinct observations.
+- **Dedup:** observations are unique by `(packetHash, observer, heardAt)`. Exact redeliveries and out-of-order duplicates collapse; later detail responses enrich existing observations; verbatim repeats at a new timestamp and different observers' hearings are stored as distinct observations.
 - **Health:** `/healthz` exposes connection state, subscription state, reconnect attempts, queue depth, dropped counters, DB write latency and per-reason rejection counts. Nothing logs payloads, keys or identifying radio details.
 
 ## Product roadmap
@@ -40,7 +40,7 @@ See [the full product vision and implementation roadmap](docs/ROADMAP.md) for mi
 - Camera tours and event focus; configurable quality presets.
 - Verified Beacon compatibility and live integration, release images, long-running soak tests.
 
-CI exercises protocol fixtures, build, type check and container startup. A separate required-to-pass live Beacon job runs on pushes to dev/main, pull requests and manual dispatch, independently of the frontend build. It starts the real Bun backend with a fresh SQLite database, connects to Meshat's public Beacon instance (https://beacon.meshat.se, no key needed for public endpoints), subscribes the live WebSocket, waits up to five minutes for a fresh packet observation, verifies its SQLite persistence and API representation, and checks WebSocket notifications. It never publishes anything or logs packet contents, keys or identifying radio details. A Beacon outage or absence of valid live traffic fails this integration job; it does not silently skip. The production Beacon instance remains configurable and is not changed by CI.
+CI exercises Beacon contract fixtures, build, type check and container startup. A separate required-to-pass live Beacon job runs on pushes to dev/main, pull requests and manual dispatch, independently of the frontend build. It starts the real Bun backend with a fresh SQLite database, connects to Meshat's public Beacon instance (https://beacon.meshat.se, no key needed for public endpoints), subscribes the live WebSocket, waits up to five minutes for a fresh packet observation, verifies its SQLite persistence and API representation, and checks WebSocket notifications. It never publishes anything or logs packet contents, keys or identifying radio details. A Beacon outage or absence of valid live traffic fails this integration job; it does not silently skip. The production Beacon instance remains configurable and is not changed by CI.
 
 ## UI screenshots
 

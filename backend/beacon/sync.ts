@@ -1,6 +1,9 @@
 import {config} from '../config'
 import {
   insertObservations,
+  knownNode,
+  readPollWatermark,
+  savePollWatermark,
   nodeRow,
   observerRow,
   packetRow,
@@ -134,24 +137,30 @@ export function adaptNodeUpdate(u: {
   lat?: number | null
   lng?: number | null
   lastSeen?: number | null
+  lastAdvertAt?: number | null
 }): NodeRow | null {
-  if (!u.publicKey || !FULL_KEY.test(u.publicKey) || typeof u.lastSeen !== 'number') return null
-  return nodeRow({
-    id: u.id ?? u.nodeId ?? u.publicKey,
+  if (!u.publicKey || !FULL_KEY.test(u.publicKey)) return null
+  const previous = knownNode(u.publicKey.toLowerCase())
+  const seen = u.lastSeen ?? Date.now()
+  const row = nodeRow({
+    id: u.id ?? u.nodeId ?? previous?.uuid ?? u.publicKey,
     publicKey: u.publicKey,
-    name: u.name ?? '',
+    name: u.name ?? previous?.name ?? '',
     nodeType: u.nodeType ?? 0,
     nodeTypeName: u.nodeTypeName ?? '',
-    lat: u.lat ?? null,
-    lng: u.lng ?? null,
-    lastSeen: u.lastSeen,
-    lastAdvertAt: null,
-    firstSeen: u.lastSeen,
+    lat: u.lat === undefined ? previous?.lat : u.lat,
+    lng: u.lng === undefined ? previous?.lon : u.lng,
+    lastSeen: seen,
+    lastAdvertAt: u.lastAdvertAt ?? (previous ? previous.advertTs * 1000 : seen),
+    firstSeen: seen,
     iatas: [],
     isObserver: false,
     knownNeighborCount: 0,
     stale: false,
   })
+  if (u.nodeType == null && !u.nodeTypeName && previous) row.kind = previous.kind
+  if (!u.id && !u.nodeId && !previous?.uuid) row.uuid = null
+  return row
 }
 
 export type BeaconDetails = {
@@ -176,7 +185,7 @@ function parseIatas(raw: string): string[] {
 }
 
 function classifyError(e: unknown): 'http' | 'timeout' | 'too-large' | 'schema' {
-  if (e instanceof BeaconHttpError) return 'http'
+  if (e instanceof BeaconHttpError) return e.status === 0 ? 'timeout' : 'http'
   if (e instanceof Error && (e.name === 'TimeoutError' || /timed out|timeout/i.test(e.message)))
     return 'timeout'
   if (e instanceof Error && e.name === 'BeaconBodyTooLargeError') return 'too-large'
@@ -212,6 +221,8 @@ export function startBeaconSync(
   }
 
   const iatas = parseIatas(config.BEACON_IATAS)
+  const checkpointKey = JSON.stringify([config.BEACON_URL, [...iatas].sort()])
+  lastPollAt = readPollWatermark(checkpointKey)
   const client = createBeaconClient({
     baseUrl: config.BEACON_URL,
     apiKey: config.BEACON_API_KEY || undefined,
@@ -223,6 +234,7 @@ export function startBeaconSync(
   const observerKeys = new Map<string, string>()
   const nodeKeys = new Map<string, string>()
   const pendingObserverEvents: {uuid: string; resolve: (key: string) => void}[] = []
+  const resolving = new Map<string, Promise<string | null>>()
 
   const queue: ObservationRow[] = []
   let consecutiveDbFailures = 0
@@ -267,8 +279,12 @@ export function startBeaconSync(
       observerKeys.set(uuid, known)
       return known
     }
-    try {
+    const pending = resolving.get(uuid)
+    if (pending) return pending
+    const task = (async () => {
+      try {
       const detail = await client.getObserver(uuid)
+      if (stopping) return null
       const key = detail.publicKey.toLowerCase()
       observerKeys.set(uuid, key)
       upsertObservers([observerRow(detail)])
@@ -283,12 +299,31 @@ export function startBeaconSync(
     } catch (e) {
       noteRejected(classifyError(e))
       return null
+      } finally {
+        for (let i = pendingObserverEvents.length - 1; i >= 0; i--) {
+          if (pendingObserverEvents[i]!.uuid === uuid) {
+            pendingObserverEvents.splice(i, 1)
+            noteDroppedQueue()
+          }
+        }
+      }
+    })()
+    resolving.set(uuid, task)
+    try {
+      return await task
+    } finally {
+      resolving.delete(uuid)
     }
   }
 
   function handleWsObservation(
     e: Parameters<Parameters<typeof startBeaconStream>[2]['onPacketObservation']>[0],
   ) {
+    if (stopping) return
+    if (!isUsableObservation(e.observation.pathLength.hopCount, e.observation.pathLength.hashSize)) {
+      noteRejected('path-hash')
+      return
+    }
     const uuid = e.observation.observerId
     const key =
       e.observation.observerPublicKey && FULL_KEY.test(e.observation.observerPublicKey)
@@ -311,6 +346,16 @@ export function startBeaconSync(
         ])
       }
       enqueue(row)
+      upsertPackets([packetRow({
+        packetHash: row.packetHash,
+        payloadType: e.packet.payloadType,
+        payloadTypeName: e.packet.payloadTypeName,
+        routeType: e.packet.routeType,
+        routeTypeName: e.packet.routeTypeName,
+        firstHeardAt: row.time,
+        lastHeardAt: row.time,
+        observationCount: e.packet.observationCount,
+      }, [row.observerId])])
       return
     }
     // Unresolvable observer (or dropped path hash): resolve async, else drop.
@@ -349,7 +394,7 @@ export function startBeaconSync(
       }
       // Neighbor pairs from the opt-in neighborIds (no N+1 detail fetches).
       for (const n of nodes) {
-        if (!n.neighborIds?.length) continue
+        if (!n.neighborIds) continue
         const self = n.publicKey.toLowerCase()
         const peers: {id: string; time: number; snr: number | null}[] = []
         for (const peerUuid of n.neighborIds) {
@@ -359,7 +404,7 @@ export function startBeaconSync(
             peers.push({id: peer, time: n.lastSeen, snr: null})
           }
         }
-        if (peers.length) replaceNeighbors(self, peers)
+        replaceNeighbors(self, peers)
       }
       const observers = await client.collectObserverDirectory({
         iatas: iatas.length ? iatas.join(',') : undefined,
@@ -372,14 +417,6 @@ export function startBeaconSync(
           status: o.status === 'online' ? 'online' : o.status === 'offline' ? 'offline' : 'unknown',
         })),
       )
-      const since = Date.now() - 10 * 60000
-      const packets = await client.listPackets({
-        iatas: iatas.length ? iatas.join(',') : undefined,
-        since,
-        limit: 200,
-      })
-      upsertPackets(packets.items.map((p) => packetRow(p)))
-      await ingestDetails(packets.items)
       onChange()
     } catch (e) {
       noteRejected(classifyError(e))
@@ -394,25 +431,18 @@ export function startBeaconSync(
     )
     for (const s of ordered) {
       if (stopping) return
-      let detail
-      try {
-        detail = await client.getPacketDetail(s.packetHash)
-      } catch (e) {
-        throw e
-      }
+      const detail = await client.getPacketDetail(s.packetHash)
+      if (stopping) return
       const route = s.routeType === 2 || s.routeType === 3 ? 'D' : 'F'
       const rows: ObservationRow[] = []
       for (const o of detail.observations) {
         let key = observerKeys.get(o.observerId) ?? resolveObserverKey(o.observerId)
         if (!key) {
-          try {
-            const d = await client.getObserver(o.observerId)
-            key = d.publicKey.toLowerCase()
-            observerKeys.set(o.observerId, key)
-            upsertObservers([observerRow(d)])
-          } catch (e) {
-            throw e
-          }
+          const d = await client.getObserver(o.observerId)
+          if (stopping) return
+          key = d.publicKey.toLowerCase()
+          observerKeys.set(o.observerId, key)
+          upsertObservers([observerRow(d)])
         }
         const row = adaptDetailObservation(
           s.packetHash,
@@ -423,6 +453,7 @@ export function startBeaconSync(
           o,
         )
         if (row) rows.push(row)
+        else noteRejected('path-hash')
       }
       if (rows.length) {
         insertObservations(rows)
@@ -433,11 +464,6 @@ export function startBeaconSync(
           ),
         ])
       }
-      if (detail.originPubkey && FULL_KEY.test(detail.originPubkey)) {
-        // Origin discovered: ensure the node exists even before /nodes refresh.
-        const exists = resolveNodeUuid(detail.originPubkey)
-        void exists
-      }
     }
     onChange()
   }
@@ -445,9 +471,9 @@ export function startBeaconSync(
   async function poll() {
     if (stopping || polling || Date.now() < notBefore) return
     polling = true
-    const since = (lastPollAt ?? Date.now() - 600000) - 30000
+    const since = Math.max(Date.now() - config.RETENTION_DAYS * 86400000, (lastPollAt ?? Date.now() - 600000) - 30000)
     try {
-      const until = Date.now()
+      const until = Math.min(Date.now(), since + 15 * 60000)
       let cursor: string | undefined
       do {
         const res = await client.listPackets({
@@ -464,7 +490,10 @@ export function startBeaconSync(
         }
         cursor = res.hasMore ? res.nextPageCursor ?? undefined : undefined
       } while (cursor && !stopping)
-      if (!stopping) lastPollAt = until
+      if (!stopping) {
+        savePollWatermark(checkpointKey, until)
+        lastPollAt = until
+      }
     } catch (e) {
       if (e instanceof BeaconHttpError && e.status === 429) {
         notBefore = Date.now() + (e.retryAfterSec ?? 5) * 1000

@@ -124,7 +124,7 @@ const wsObservationSchema = z.object({
   pathLength: pathLengthSchema.default({raw: '', hashSize: 1, hopCount: 0}),
   propagationTimeMs: z.number().default(0),
   resolvedSource: resolvedHopSchema.nullable().optional(),
-  resolvedPath: z.unknown().nullable().optional(),
+  resolvedPath: z.array(resolvedHopSchema).nullable().optional(),
 })
 
 export const beaconPacketObservationSchema = z.object({
@@ -140,7 +140,7 @@ export const beaconObserverStatusSchema = z.object({
   iata: z.string().nullable().optional(),
   online: z.boolean().default(true),
   radio: z.string().nullable().optional(),
-  scopes: z.array(z.string()).default([]),
+  scopes: z.array(z.string()).nullable().default([]),
   uptimeSeconds: z.number().nullable().optional(),
   lastStatusAt: z.number().nullable().optional(),
 })

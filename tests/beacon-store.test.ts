@@ -13,7 +13,7 @@ import {join} from 'node:path'
 import {expect, test} from 'bun:test'
 import {parseSnapshot, SNAPSHOT_VERSION} from '../src/shared/api'
 import {offsetKm, withinRadius, wrapLongitudeDelta} from '../src/shared/geo'
-import type {BeaconNode, BeaconObserver, BeaconPacketSummary} from '../backend/beacon/types'
+import {beaconPacketObservationSchema, type BeaconNode, type BeaconObserver, type BeaconPacketSummary} from '../backend/beacon/types'
 
 // Isolated database for this file. backend/* reads env at import time, so
 // the storage and sync modules are imported dynamically after the env is set
@@ -139,6 +139,7 @@ test('observer uuid map resolves for event attribution', () => {
   const byId = new Map(snapshot('connected').observers.map((o) => [o.id, o.presence]))
   expect(byId.get(obsA)).toBe('live')
   expect(byId.get(obsB)).toBe('offline')
+  expect(parseSnapshot(JSON.parse(JSON.stringify(snapshot('connected')))).observers).toHaveLength(2)
 })
 
 test('observations deduplicate exactly, repeats an hour later are distinct', () => {
@@ -226,6 +227,30 @@ test('only attributed receptions become links; ambiguity never links', () => {
   const inferred = links.find((l) => l.from === R2 && l.to === obsA)
   expect(inferred?.confidence).toBe('inferred')
   expect(links.some((l) => l.id === '2003')).toBe(false)
+})
+
+test('REST enrichment preserves one observation and adds attribution', () => {
+  const row = {
+    serverId: null,
+    packetHash: '1234567890abcdef',
+    time: Date.now(),
+    observerId: obsA,
+    kind: 4,
+    route: 'F',
+    hops: 0,
+    rssi: -90,
+    snr: null,
+    senderId: null,
+    lastHop: null,
+    resolvedSource: null,
+    resolvedConfidence: null,
+  }
+  expect(insertObservations([row])).toBe(1)
+  expect(insertObservations([{...row, serverId: 9999, senderId: R1, snr: 8}])).toBe(0)
+  expect(insertObservations([row])).toBe(0)
+  const recent = snapshot('connected').recent.filter((r) => r.packetHash === row.packetHash)
+  expect(recent).toHaveLength(1)
+  expect(recent[0]).toMatchObject({senderId: R1, snr: 8})
 })
 
 test('neighbor pairs become neighbor-report links only when both ends are site-local', () => {
@@ -362,6 +387,14 @@ test('ws observation adapter attributes senders and drops 1-byte paths', () => {
     lastHop: 'bbcc',
   })
   expect(kept.serverId).toBeNull()
+  const resolved = beaconPacketObservationSchema.parse({
+    ...base,
+    observation: {
+      ...base.observation,
+      resolvedSource: {confidence: 'high', nodes: [{id: 'node', publicKey: R1}]},
+    },
+  })
+  expect(adaptWsObservation(resolved, obsA)?.senderId).toBe(R1)
 })
 
 test('detail observation adapter prefers origin key over resolution', () => {
