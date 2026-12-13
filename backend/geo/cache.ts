@@ -1,154 +1,107 @@
-import {mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
-import {join} from 'node:path'
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import {join, relative} from 'node:path'
 
-/**
- * Bounded on-disk cache for upstream geographic tiles.
- *
- * Layout: <dir>/<host>/<z>/<x>/<y>.png plus a sibling .meta.json with the
- * upstream ETag and fetch time. Negative entries (upstream 404) are cached
- * briefly so missing tiles do not hammer the provider. Eviction is oldest
- * first whenever the byte budget is exceeded; negative entries store only a
- * small meta file but carry a weight so a flood of dead tiles triggers a
- * sweep too. Size is tracked as a running estimate and the recursive walk
- * runs only when the estimate exceeds the budget, keeping tile serving off
- * the event-loop hot path.
- */
 export type TileCache = {
   get(key: string): {data: Buffer; etag: string | null; negative: boolean} | null
   put(key: string, data: Buffer | null, etag: string | null): void
 }
 
 const META_SUFFIX = '.meta.json'
-const NEGATIVE_WEIGHT = 512
-
 type Meta = {etag: string | null; fetchedAt: number; negative: boolean}
+type Entry = {bytes: number; touched: number}
 
+/** Disk-backed LRU; budget includes both payload and metadata bytes. */
 export function createTileCache(dir: string, maxBytes: number, negativeTtlMs = 3600000): TileCache {
   mkdirSync(dir, {recursive: true})
   const pathFor = (key: string) => join(dir, key + '.png')
   const metaFor = (key: string) => join(dir, key + META_SUFFIX)
+  const entries = new Map<string, Entry>()
+  let total = 0
 
-  function readMeta(key: string): Meta | null {
-    try {
-      return JSON.parse(readFileSync(metaFor(key), 'utf8')) as Meta
-    } catch {
-      return null
-    }
+  function remove(key: string) {
+    rmSync(pathFor(key), {force: true})
+    rmSync(metaFor(key), {force: true})
+    total -= entries.get(key)?.bytes ?? 0
+    entries.delete(key)
   }
 
-  function measure(): number {
-    let total = 0
-    const walk = (d: string) => {
-      for (const name of readdirSync(d, {withFileTypes: true})) {
-        const p = join(d, name.name)
-        if (name.isDirectory()) walk(p)
-        else if (!name.isFile()) continue
-        else if (p.endsWith(META_SUFFIX)) total += NEGATIVE_WEIGHT
-        else {
-          try {
-            total += statSync(p).size
-          } catch {
-            // Raced deletion; ignore.
-          }
-        }
+  function register(key: string) {
+    const meta = statSync(metaFor(key))
+    const bytes = meta.size + (statSync(pathFor(key), {throwIfNoEntry: false})?.size ?? 0)
+    total -= entries.get(key)?.bytes ?? 0
+    entries.delete(key)
+    entries.set(key, {bytes, touched: meta.mtimeMs})
+    total += bytes
+  }
+
+  function scan(d: string) {
+    for (const entry of readdirSync(d, {withFileTypes: true})) {
+      const p = join(d, entry.name)
+      if (entry.isDirectory()) scan(p)
+      else if (entry.isFile() && p.endsWith(META_SUFFIX)) {
+        register(relative(dir, p).slice(0, -META_SUFFIX.length))
+      } else if (entry.isFile() && p.endsWith('.png')) {
+        const key = relative(dir, p).slice(0, -4)
+        if (!statSync(metaFor(key), {throwIfNoEntry: false})) rmSync(p, {force: true})
       }
     }
-    try {
-      walk(dir)
-    } catch {
-      // Unreadable cache; treat as empty and let puts rebuild the estimate.
-    }
-    return total
   }
-
-  // Running estimate; reset to the measured total on every eviction walk.
-  let approxBytes = measure()
 
   function evict() {
-    if (approxBytes <= maxBytes) return
-    try {
-      const tiles: {path: string; mtime: number; size: number}[] = []
-      const negatives: {path: string; mtime: number}[] = []
-      const walk = (d: string) => {
-        for (const name of readdirSync(d, {withFileTypes: true})) {
-          const p = join(d, name.name)
-          if (name.isDirectory()) walk(p)
-          else if (!name.isFile()) continue
-          else if (p.endsWith(META_SUFFIX)) {
-            try {
-              const meta = JSON.parse(readFileSync(p, 'utf8')) as {negative?: boolean}
-              if (meta.negative) negatives.push({path: p, mtime: statSync(p).mtimeMs})
-            } catch {
-              // Unreadable meta; ignore.
-            }
-          } else {
-            try {
-              const st = statSync(p)
-              tiles.push({path: p, mtime: st.mtimeMs, size: st.size})
-            } catch {
-              // Raced deletion; ignore.
-            }
-          }
-        }
-      }
-      walk(dir)
-      const total = tiles.reduce((n, e) => n + e.size, 0)
-      if (total <= maxBytes) {
-        approxBytes = total + negatives.length * NEGATIVE_WEIGHT
-        return
-      }
-      tiles.sort((a, b) => a.mtime - b.mtime)
-      let freed = 0
-      for (const e of tiles) {
-        try {
-          rmSync(e.path)
-          rmSync(e.path.slice(0, -'.png'.length) + META_SUFFIX, {force: true})
-        } catch {
-          // Already gone; continue evicting the rest.
-        }
-        freed += e.size
-        if (total - freed <= maxBytes) break
-      }
-      if (total - freed > maxBytes) {
-        negatives.sort((a, b) => a.mtime - b.mtime)
-        for (const e of negatives.slice(0, Math.ceil(negatives.length / 2))) {
-          try {
-            rmSync(e.path)
-          } catch {
-            // Already gone.
-          }
-        }
-      }
-      approxBytes = measure()
-    } catch {
-      // Cache maintenance must never break tile serving.
+    for (const key of entries.keys()) {
+      if (total <= maxBytes) break
+      remove(key)
     }
+  }
+
+  try {
+    scan(dir)
+    const sorted = [...entries].sort((a, b) => a[1].touched - b[1].touched)
+    entries.clear()
+    for (const [key, entry] of sorted) entries.set(key, entry)
+    evict()
+  } catch {
+    // An unavailable cache must not prevent rendering.
   }
 
   return {
-    get(key: string) {
-      const meta = readMeta(key)
-      if (!meta) return null
-      if (meta.negative && Date.now() - meta.fetchedAt > negativeTtlMs) return null
-      if (meta.negative) return {data: Buffer.alloc(0), etag: meta.etag, negative: true}
+    get(key) {
       try {
-        return {data: readFileSync(pathFor(key)), etag: meta.etag, negative: false}
+        const meta = JSON.parse(readFileSync(metaFor(key), 'utf8')) as Meta
+        if (meta.negative && Date.now() - meta.fetchedAt >= negativeTtlMs) {
+          remove(key)
+          return null
+        }
+        const data = meta.negative ? Buffer.alloc(0) : readFileSync(pathFor(key))
+        const now = new Date()
+        utimesSync(metaFor(key), now, now)
+        register(key)
+        return {data, etag: meta.etag, negative: meta.negative}
       } catch {
         return null
       }
     },
-    put(key: string, data: Buffer | null, etag: string | null) {
+    put(key, data, etag) {
       try {
+        remove(key)
         mkdirSync(join(dir, ...key.split('/').slice(0, -1)), {recursive: true})
         if (data) writeFileSync(pathFor(key), data)
         writeFileSync(
           metaFor(key),
           JSON.stringify({etag, fetchedAt: Date.now(), negative: data === null}),
         )
-        approxBytes += data ? data.length : NEGATIVE_WEIGHT
+        register(key)
         evict()
       } catch {
-        // A broken cache degrades to refetching, not to failed requests.
+        // Cache failures degrade to refetching.
       }
     },
   }

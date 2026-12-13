@@ -55,6 +55,7 @@ test('terrain API contracts validate shapes and reject mismatches', () => {
   const grid = {rows: 2, cols: 2, heights: [1, null, 3, 4], zoom: 9, complete: false}
   expect(parseTerrainGrid(grid)).toEqual(grid)
   expect(() => parseTerrainGrid({...grid, heights: [1, 2, 3]})).toThrow()
+  expect(() => parseTerrainGrid({...grid, complete: true})).toThrow()
   expect(parseTerrainHeight({height: 105.5, zoom: 15})).toEqual({height: 105.5, zoom: 15})
   expect(parseTerrainHeight({height: null, zoom: null})).toEqual({height: null, zoom: null})
   expect(() => parseTerrainHeight({height: 1})).toThrow()
@@ -99,6 +100,8 @@ test('terrarium decoding follows the documented encoding exactly', () => {
 test('bilinear sampling interpolates tile interiors and clamps edges', () => {
   const h = {z: 0, x: 0, y: 0, size: 2, heights: new Float32Array([0, 10, 20, 30])}
   expect(sampleTile(h, 0, 0)).toBeCloseTo(15, 10)
+  const north = (Math.atan(Math.sinh(Math.PI / 2)) * 180) / Math.PI
+  expect(sampleTile(h, 0, north)).toBeCloseTo(10, 10)
   expect(sampleTile(h, -180, MAX_MERCATOR_LAT)).toBeCloseTo(0, 10)
   expect(sampleTile(h, 180, -MAX_MERCATOR_LAT)).toBeCloseTo(30, 10)
 })
@@ -160,19 +163,22 @@ test('single-point height prefers detail tiles and falls back to parents', async
 
 test('tile cache stores hits, remembers 404s and evicts oldest first', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'meshdisplay-cache-'))
-  const cache = createTileCache(dir, 64)
+  const cache = createTileCache(dir, 512)
   expect(cache.get('h/1/2/3')).toBeNull()
   cache.put('h/1/2/3', Buffer.from([1, 2, 3, 4]), '"a"')
   expect(cache.get('h/1/2/3')).toMatchObject({etag: '"a"', negative: false})
   expect(cache.get('h/1/2/3')!.data).toEqual(Buffer.from([1, 2, 3, 4]))
   cache.put('h/1/2/4', null, null)
   expect(cache.get('h/1/2/4')).toMatchObject({negative: true})
-  // 64-byte budget: two 32-byte tiles fit, the third evicts the oldest.
-  cache.put('h/2/0/0', Buffer.alloc(32, 1), null)
-  cache.put('h/2/0/1', Buffer.alloc(32, 2), null)
-  cache.put('h/2/0/2', Buffer.alloc(32, 3), null)
+  // Metadata counts towards the budget as well as payloads.
+  cache.put('h/2/0/0', Buffer.alloc(200, 1), null)
+  cache.put('h/2/0/1', Buffer.alloc(200, 2), null)
+  cache.put('h/2/0/2', Buffer.alloc(200, 3), null)
   expect(cache.get('h/2/0/0')).toBeNull()
-  expect(cache.get('h/2/0/2')!.data).toEqual(Buffer.alloc(32, 3))
+  expect(cache.get('h/2/0/2')!.data).toEqual(Buffer.alloc(200, 3))
+  for (let i = 0; i < 100; i++) cache.put('missing/0/0/' + i, null, null)
+  expect(cache.get('missing/0/0/0')).toBeNull()
+  expect(cache.get('missing/0/0/99')?.negative).toBe(true)
 })
 
 test('fetch path uses the cache and records upstream 404s', async () => {

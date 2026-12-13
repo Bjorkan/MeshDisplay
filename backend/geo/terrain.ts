@@ -1,5 +1,6 @@
+import {createHash} from 'node:crypto'
 import {PNG} from 'pngjs'
-import {lonLatToTile, tileToBounds, zoomForBounds, type Bounds} from '../../src/shared/geo'
+import {lonLatToTile, MAX_MERCATOR_LAT, zoomForBounds, type Bounds} from '../../src/shared/geo'
 import {type TileCache} from './cache'
 
 /**
@@ -48,8 +49,11 @@ export type Heights = {
 }
 
 export function decodeTerrarium(png: Buffer): Heights & {width: number; height: number} {
+  if (png.length < 24 || png.readUInt32BE(16) > 1024 || png.readUInt32BE(20) > 1024) {
+    throw new Error('Invalid terrain PNG dimensions')
+  }
   const image = PNG.sync.read(png)
-  if (image.width !== image.height || image.width === 0)
+  if (image.width !== image.height || image.width < 2)
     throw new Error(`Unexpected Terrarium tile size ${image.width}x${image.height}`)
   const heights = new Float32Array(image.width * image.height)
   for (let i = 0; i < image.width * image.height; i++) {
@@ -62,10 +66,8 @@ export function decodeTerrarium(png: Buffer): Heights & {width: number; height: 
 }
 
 function cacheKey(provider: TerrainProvider, z: number, x: number, y: number): string {
-  const host = new URL(
-    provider.urlTemplate.replace('{z}', '0').replace('{x}', '0').replace('{y}', '0'),
-  ).host
-  return `${host}/${z}/${x}/${y}`
+  const providerId = createHash('sha256').update(provider.urlTemplate).digest('hex')
+  return `${providerId}/${z}/${x}/${y}`
 }
 
 function tileUrl(provider: TerrainProvider, z: number, x: number, y: number): string {
@@ -76,7 +78,7 @@ function tileUrl(provider: TerrainProvider, z: number, x: number, y: number): st
 }
 
 /** Fetch one tile: memory of upstream 404s, decoded heights, or null. */
-export async function fetchTerrainTile(
+async function fetchTile(
   deps: TerrainDeps,
   z: number,
   x: number,
@@ -97,7 +99,7 @@ export async function fetchTerrainTile(
   try {
     const response = await fetchFn(tileUrl(deps.provider, z, x, y), {
       signal: AbortSignal.timeout(deps.timeoutMs),
-      headers: cached?.etag ? {'If-None-Match': cached.etag} : {},
+      headers: {},
     })
     if (response.status === 304 && cached && cached.data.length > 0) {
       try {
@@ -112,20 +114,60 @@ export async function fetchTerrainTile(
       return null
     }
     if (!response.ok) return null
-    const data = Buffer.from(await response.arrayBuffer())
-    deps.cache.put(key, data, response.headers.get('etag'))
+    const reader = response.body?.getReader()
+    if (!reader) return null
+    const chunks: Uint8Array[] = []
+    let bytes = 0
+    for (;;) {
+      const {done, value} = await reader.read()
+      if (done) break
+      bytes += value.length
+      if (bytes > 4 * 1024 * 1024) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+    const data = Buffer.concat(chunks)
     const decoded = decodeTerrarium(data)
+    deps.cache.put(key, data, response.headers.get('etag'))
     return {z, x, y, size: decoded.size, heights: decoded.heights}
   } catch {
     return null
   }
 }
 
-/** Bilinear sample of a decoded tile at a WGS84 position. */
+const inflight = new WeakMap<TerrainDeps, Map<string, Promise<Heights | null>>>()
+
+export async function fetchTerrainTile(
+  deps: TerrainDeps,
+  z: number,
+  x: number,
+  y: number,
+): Promise<Heights | null> {
+  let pending = inflight.get(deps)
+  if (!pending) {
+    pending = new Map()
+    inflight.set(deps, pending)
+  }
+  const key = cacheKey(deps.provider, z, x, y)
+  const existing = pending.get(key)
+  if (existing) return existing
+  const task = fetchTile(deps, z, x, y)
+  pending.set(key, task)
+  try {
+    return await task
+  } finally {
+    pending.delete(key)
+  }
+}
+
+/** Bilinear sample of a decoded tile in Web Mercator pixel coordinates. */
 export function sampleTile(h: Heights, lon: number, lat: number): number {
-  const bounds = tileToBounds({z: h.z, x: h.x, y: h.y})
-  const fx = ((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * (h.size - 1)
-  const fy = ((bounds.maxLat - lat) / (bounds.maxLat - bounds.minLat)) * (h.size - 1)
+  const n = 2 ** h.z
+  const phi = (Math.max(-MAX_MERCATOR_LAT, Math.min(MAX_MERCATOR_LAT, lat)) * Math.PI) / 180
+  const fx = (((lon + 180) / 360) * n - h.x) * (h.size - 1)
+  const fy = (((1 - Math.asinh(Math.tan(phi)) / Math.PI) / 2) * n - h.y) * (h.size - 1)
   const x0 = Math.max(0, Math.min(h.size - 2, Math.floor(fx)))
   const y0 = Math.max(0, Math.min(h.size - 2, Math.floor(fy)))
   const tx = Math.max(0, Math.min(1, fx - x0))

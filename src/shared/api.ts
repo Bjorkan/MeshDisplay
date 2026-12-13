@@ -97,8 +97,8 @@ const terrainInfoSchema = z.object({
   maxZoom: z.number(),
 })
 const terrainGridSchema = z.object({
-  rows: z.number(),
-  cols: z.number(),
+  rows: z.number().int().min(0).max(64),
+  cols: z.number().int().min(0).max(64),
   heights: z.array(z.number().nullable()),
   zoom: z.number(),
   complete: z.boolean(),
@@ -118,6 +118,9 @@ export function parseTerrainInfo(payload: unknown): TerrainInfo {
 export function parseTerrainGrid(payload: unknown): TerrainGrid {
   const grid = terrainGridSchema.parse(payload)
   if (grid.rows * grid.cols !== grid.heights.length) throw new Error('Terrain grid shape mismatch')
+  if (grid.complete && (grid.rows < 2 || grid.cols < 2 || grid.heights.includes(null))) {
+    throw new Error('Complete terrain grid has missing samples')
+  }
   return grid
 }
 
