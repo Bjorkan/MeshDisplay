@@ -14,8 +14,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: oven-sh/setup-bun@v2.2.0
         with:
-          bun-version: latest
-      - run: bun install
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
       - run: bun test
       - run: bun run build
       - run: bun run typecheck
@@ -46,8 +46,8 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2.2.0
         with:
-          bun-version: latest
-      - run: bun install
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
       - name: Live Meshat MQTT integration (TLS, SUBACK, RX, SQLite, HTTP, WebSocket)
         run: |
           export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-live.XXXXXX")"
