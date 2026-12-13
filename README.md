@@ -19,6 +19,7 @@ For development: `bun install`, then `bun run backend` and `bun run dev` in two 
 ## MQTT contract
 
 Based on [agessaman/MeshCore observer-firmware](https://github.com/agessaman/MeshCore/tree/observer-firmware):
+
 - [MQTTPayloadBuilder.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/MQTTPayloadBuilder.cpp): packets, status, neighbors payloads.
 - [MQTTTopicRouter.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/MQTTTopicRouter.h): standard topic routing.
 - [Packet.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Packet.h), [Packet.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Packet.cpp), [Mesh.cpp](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/Mesh.cpp) and [AdvertDataHelpers.h](https://github.com/agessaman/MeshCore/blob/observer-firmware/src/helpers/AdvertDataHelpers.h): wire frame and signed advert layout.

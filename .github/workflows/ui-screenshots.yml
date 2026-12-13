@@ -17,8 +17,8 @@ jobs:
     outputs:
       artifact-url: ${{ steps.upload.outputs.artifact-url }}
     env:
-      MQTT_URL: ""
-      PORT: "3000"
+      MQTT_URL: ''
+      PORT: '3000'
       SITE_NAME: MeshDisplay
     steps:
       - uses: actions/checkout@v7.0.1

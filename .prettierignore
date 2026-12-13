@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.output/
+.tanstack/
+data/
+ui-artifacts/
+bun.lock
+src/routeTree.gen.ts

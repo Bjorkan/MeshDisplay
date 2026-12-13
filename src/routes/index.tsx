@@ -1,44 +1,174 @@
-import {createFileRoute,ClientOnly} from '@tanstack/react-router'
-import {useQuery,useQueryClient} from '@tanstack/react-query'
-import {useEffect,useState,lazy,Suspense} from 'react'
+import {useQuery, useQueryClient} from '@tanstack/react-query'
+import {ClientOnly, createFileRoute} from '@tanstack/react-router'
+import {lazy, Suspense, useEffect, useState} from 'react'
 import {z} from 'zod'
 import type {Snapshot} from '../shared/types'
-const Scene=lazy(()=>import('../engine/Scene').then(m=>({default:m.Scene})))
-const search=z.object({kiosk:z.boolean().catch(false),labels:z.boolean().catch(true),traffic:z.boolean().catch(true),orbit:z.boolean().catch(true)})
-export const Route=createFileRoute('/')({validateSearch:(s:Record<string,unknown>)=>search.parse(s),component:()=> <ClientOnly fallback={<main className="loading">Starting MeshDisplay…</main>}><Display/></ClientOnly>})
-const key=['snapshot'] as const
-function Display(){
-  const prefs=Route.useSearch(),navigate=Route.useNavigate(),client=useQueryClient()
-  const [live,setLive]=useState(false)
-  const query=useQuery({queryKey:key,queryFn:async({signal})=>{const r=await fetch('/api/snapshot',{signal});if(!r.ok)throw new Error('Snapshot unavailable');return r.json() as Promise<Snapshot>},refetchInterval:5000,staleTime:500})
-  useEffect(()=>{
-    let socket:WebSocket|undefined,timer:ReturnType<typeof setTimeout>|undefined,stopped=false
-    const connect=()=>{
-      if(stopped)return
-      socket=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/live')
-      socket.onopen=()=>setLive(true)
-      socket.onmessage=()=>void client.invalidateQueries({queryKey:key})
-      socket.onclose=()=>{setLive(false);if(!stopped)timer=setTimeout(connect,3000)}
-      socket.onerror=()=>socket?.close()
+
+const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
+const search = z.object({
+  kiosk: z.boolean().catch(false),
+  labels: z.boolean().catch(true),
+  traffic: z.boolean().catch(true),
+  orbit: z.boolean().catch(true),
+})
+export const Route = createFileRoute('/')({
+  validateSearch: (s: Record<string, unknown>) => search.parse(s),
+  component: () => (
+    <ClientOnly fallback={<main className="loading">Starting MeshDisplay…</main>}>
+      <Display />
+    </ClientOnly>
+  ),
+})
+const key = ['snapshot'] as const
+function Display() {
+  const prefs = Route.useSearch(),
+    navigate = Route.useNavigate(),
+    client = useQueryClient()
+  const [live, setLive] = useState(false)
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async ({signal}) => {
+      const r = await fetch('/api/snapshot', {signal})
+      if (!r.ok) throw new Error('Snapshot unavailable')
+      return r.json() as Promise<Snapshot>
+    },
+    refetchInterval: 5000,
+    staleTime: 500,
+  })
+  useEffect(() => {
+    let socket: WebSocket | undefined,
+      timer: ReturnType<typeof setTimeout> | undefined,
+      stopped = false
+    const connect = () => {
+      if (stopped) return
+      socket = new WebSocket(
+        (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/live',
+      )
+      socket.onopen = () => setLive(true)
+      socket.onmessage = () => void client.invalidateQueries({queryKey: key})
+      socket.onclose = () => {
+        setLive(false)
+        if (!stopped) timer = setTimeout(connect, 3000)
+      }
+      socket.onerror = () => socket?.close()
     }
     connect()
-    return()=>{stopped=true;clearTimeout(timer);socket?.close()}
-  },[client])
-  const data=query.data
-  const toggle=(name:keyof typeof prefs)=>void navigate({search:old=>({...old,[name]:!old[name]}),replace:true})
-  const full=()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void document.documentElement.requestFullscreen?.().catch(()=>{})}
-  if(!data)return <main className="loading">{query.isError?'Waiting for the local server. Retrying…':'Loading network…'}</main>
-  const active=data.observers.filter(o=>o.status==='online'&&data.generatedAt-o.lastSeen<300000).length
-  const labels:Record<number,string>={0:'Request',1:'Response',2:'Text',3:'ACK',4:'Advert',5:'Group text',6:'Group data',8:'Path',9:'Trace'}
-  return <main className="display">
-    <div className="scene"><Suspense fallback={<div className="loading">Loading 3D scene…</div>}><Scene data={data} labels={prefs.labels} traffic={prefs.traffic} orbit={prefs.orbit}/></Suspense></div>
-    <header className="header"><div><div className="eyebrow">MESHCORE NETWORK / LIVE</div><h1>{data.site.name}</h1><div className="muted">{data.site.radiusKm} km radius · geographic grid</div></div>
-      <div className="metrics"><div><strong>{data.nodes.length}</strong><span>Mapped nodes</span></div><div><strong>{active}</strong><span>Active observers*</span></div><div><strong>{data.receptionsPerMinute}</strong><span>Receptions/min*</span></div></div>
-      <div className="connection" data-online={data.broker==='connected'&&live&&!query.isError}>{query.isError?'SERVER OFFLINE':!live?'RECONNECTING':data.broker.toUpperCase()}</div>
-    </header>
-    <aside className="activity"><h2>Radio activity*</h2>{data.recent.length?data.recent.slice(0,7).map(p=><div className="event" key={p.id}><span>{labels[p.kind]??'Type '+p.kind} · {p.route} · {p.hops} hops</span><small>{p.snr===null?'SNR —':p.snr+' dB'} / {p.rssi===null?'RSSI —':p.rssi+' dBm'}</small></div>):<p className="muted">Waiting for observer traffic</p>}</aside>
-    {!data.nodes.length&&<div className="empty">No mapped infrastructure yet.<br/><small>Waiting for signed adverts or configured observer locations.</small></div>}
-    <footer><div className="legend"><span>● Direct advert</span><span>◇ Inferred last hop</span><span>— Neighbor report</span><small>* All subscribed observers; mapped nodes are site-local. Animation is illustrative.</small></div>
-    <div className="controls">{!prefs.kiosk&&(['labels','traffic','orbit'] as const).map(n=><button key={n} onClick={()=>toggle(n)} aria-pressed={prefs[n]}>{n}</button>)}<button onClick={()=>toggle('kiosk')}>{prefs.kiosk?'Exit kiosk':'Kiosk'}</button><button onClick={full}>Fullscreen</button></div></footer>
-  </main>
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      socket?.close()
+    }
+  }, [client])
+  const data = query.data
+  const toggle = (name: keyof typeof prefs) =>
+    void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
+  const full = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    else void document.documentElement.requestFullscreen?.().catch(() => {})
+  }
+  if (!data)
+    return (
+      <main className="loading">
+        {query.isError ? 'Waiting for the local server. Retrying…' : 'Loading network…'}
+      </main>
+    )
+  const active = data.observers.filter(
+    (o) => o.status === 'online' && data.generatedAt - o.lastSeen < 300000,
+  ).length
+  const labels: Record<number, string> = {
+    0: 'Request',
+    1: 'Response',
+    2: 'Text',
+    3: 'ACK',
+    4: 'Advert',
+    5: 'Group text',
+    6: 'Group data',
+    8: 'Path',
+    9: 'Trace',
+  }
+  return (
+    <main className="display">
+      <div className="scene">
+        <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
+          <Scene data={data} labels={prefs.labels} traffic={prefs.traffic} orbit={prefs.orbit} />
+        </Suspense>
+      </div>
+      <header className="header">
+        <div>
+          <div className="eyebrow">MESHCORE NETWORK / LIVE</div>
+          <h1>{data.site.name}</h1>
+          <div className="muted">{data.site.radiusKm} km radius · geographic grid</div>
+        </div>
+        <div className="metrics">
+          <div>
+            <strong>{data.nodes.length}</strong>
+            <span>Mapped nodes</span>
+          </div>
+          <div>
+            <strong>{active}</strong>
+            <span>Active observers*</span>
+          </div>
+          <div>
+            <strong>{data.receptionsPerMinute}</strong>
+            <span>Receptions/min*</span>
+          </div>
+        </div>
+        <div
+          className="connection"
+          data-online={data.broker === 'connected' && live && !query.isError}
+        >
+          {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.broker.toUpperCase()}
+        </div>
+      </header>
+      <aside className="activity">
+        <h2>Radio activity*</h2>
+        {data.recent.length ? (
+          data.recent.slice(0, 7).map((p) => (
+            <div className="event" key={p.id}>
+              <span>
+                {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
+              </span>
+              <small>
+                {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}
+                {p.rssi === null ? 'RSSI —' : p.rssi + ' dBm'}
+              </small>
+            </div>
+          ))
+        ) : (
+          <p className="muted">Waiting for observer traffic</p>
+        )}
+      </aside>
+      {!data.nodes.length && (
+        <div className="empty">
+          No mapped infrastructure yet.
+          <br />
+          <small>Waiting for signed adverts or configured observer locations.</small>
+        </div>
+      )}
+      <footer>
+        <div className="legend">
+          <span>● Direct advert</span>
+          <span>◇ Inferred last hop</span>
+          <span>— Neighbor report</span>
+          <small>
+            * All subscribed observers; mapped nodes are site-local. Animation is illustrative.
+          </small>
+        </div>
+        <div className="controls">
+          {!prefs.kiosk &&
+            (['labels', 'traffic', 'orbit'] as const).map((n) => (
+              <button type="button" key={n} onClick={() => toggle(n)} aria-pressed={prefs[n]}>
+                {n}
+              </button>
+            ))}
+          <button type="button" onClick={() => toggle('kiosk')}>
+            {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
+          </button>
+          <button type="button" onClick={full}>
+            Fullscreen
+          </button>
+        </div>
+      </footer>
+    </main>
+  )
 }

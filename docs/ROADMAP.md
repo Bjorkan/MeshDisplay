@@ -32,20 +32,20 @@ The reference is the visual quality and presentation of RFParty View, including 
 
 ## 2. Architectural constraints (decided)
 
-| Area | Decision |
-|---|---|
-| Distribution | One Docker container, one application port, one persistent volume |
-| Runtime | Bun-first, TypeScript end-to-end; one long-lived production server process |
-| Framework | TanStack Start and Router, React, Vite |
-| Data architecture | TanStack Query, DB, Store, Pacer, Form, Table and Virtual where they provide measurable value |
-| 3D | Three.js, React Three Fiber, Drei where useful; imperative hot render loops |
-| Persistence | Embedded SQLite via bun:sqlite, WAL; migrations and typed data access; Drizzle if useful |
-| MQTT | Subscribe only to one external broker, default filter meshcore/# |
-| Realtime | Native Bun WebSocket and HTTP snapshot/recovery API |
-| Geography | OSM/OpenFreeMap vector data, AWS Terrain Tiles or documented compatible sources, configurable providers |
-| Weather | Optional Open-Meteo data with caching and attribution |
-| Deployment | No required additional containers, database servers or reverse proxies |
-| CI | Bun tests, production build, typecheck, single-container smoke test, live MQTT and Playwright screenshot artifacts |
+| Area              | Decision                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Distribution      | One Docker container, one application port, one persistent volume                                                  |
+| Runtime           | Bun-first, TypeScript end-to-end; one long-lived production server process                                         |
+| Framework         | TanStack Start and Router, React, Vite                                                                             |
+| Data architecture | TanStack Query, DB, Store, Pacer, Form, Table and Virtual where they provide measurable value                      |
+| 3D                | Three.js, React Three Fiber, Drei where useful; imperative hot render loops                                        |
+| Persistence       | Embedded SQLite via bun:sqlite, WAL; migrations and typed data access; Drizzle if useful                           |
+| MQTT              | Subscribe only to one external broker, default filter meshcore/#                                                   |
+| Realtime          | Native Bun WebSocket and HTTP snapshot/recovery API                                                                |
+| Geography         | OSM/OpenFreeMap vector data, AWS Terrain Tiles or documented compatible sources, configurable providers            |
+| Weather           | Optional Open-Meteo data with caching and attribution                                                              |
+| Deployment        | No required additional containers, database servers or reverse proxies                                             |
+| CI                | Bun tests, production build, typecheck, single-container smoke test, live MQTT and Playwright screenshot artifacts |
 
 Keep the runtime on Bun. Node.js is acceptable for GitHub Actions and browser-testing tooling only. Prefer stable compatible dependencies; evaluate pre-release TanStack packages behind clear integration boundaries and pin tested versions. Avoid adding libraries merely to satisfy the list.
 
@@ -55,17 +55,17 @@ A single container is a deployment constraint, not a requirement to execute CPU-
 
 Baseline inspected from the repository, not inferred from the desired architecture.
 
-| Area | Existing prototype | Missing for a polished release |
-|---|---|---|
-| MQTT | MQTT.js TLS, configurable subscriber, reconnection, real Meshat CI | Diagnostics, robust backpressure, protocol compatibility matrix, stale/retained handling tests |
-| Protocol | Frame parsing, signed Ed25519 ADVERT decoding, per-observer short-window deduplication | Wider real-world fixtures, route semantics, collision-aware resolution, logical packet correlation |
-| Database | SQLite/WAL, node/observer/reception/neighbor storage, pruning | Migrations, indexing/profile, aggregates, backup/restore, bounded growth |
-| API | Snapshot and WebSocket invalidation messages | Versioned typed deltas, sequence/recovery, scoped subscriptions, stable health metrics |
-| UI | One route, basic header/activity/footer, toggles, projected HTML labels, orbit and kiosk mode | Visual system, station focus, site setup, responsive layouts, accessibility, diagnostics |
-| 3D | Flat geographic grid, simple towers, repeating arcs | Actual terrain, land cover, buildings, roads, water, vegetation, atmosphere, cinematic camera |
-| TanStack | Start, Router, Query | DB, Store, Pacer, Form, Table, Virtual integration |
-| Operations | Dockerfile, Compose, health endpoint | Release images, first-run flow, secure administration, cache budgets, upgrades, soak testing |
-| QA | Protocol tests, live broker integration, CI and browser screenshots | Deterministic full pipeline fixtures, geographic/visual regression, fault injection, long-running performance tests |
+| Area       | Existing prototype                                                                            | Missing for a polished release                                                                                      |
+| ---------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| MQTT       | MQTT.js TLS, configurable subscriber, reconnection, real Meshat CI                            | Diagnostics, robust backpressure, protocol compatibility matrix, stale/retained handling tests                      |
+| Protocol   | Frame parsing, signed Ed25519 ADVERT decoding, per-observer short-window deduplication        | Wider real-world fixtures, route semantics, collision-aware resolution, logical packet correlation                  |
+| Database   | SQLite/WAL, node/observer/reception/neighbor storage, pruning                                 | Migrations, indexing/profile, aggregates, backup/restore, bounded growth                                            |
+| API        | Snapshot and WebSocket invalidation messages                                                  | Versioned typed deltas, sequence/recovery, scoped subscriptions, stable health metrics                              |
+| UI         | One route, basic header/activity/footer, toggles, projected HTML labels, orbit and kiosk mode | Visual system, station focus, site setup, responsive layouts, accessibility, diagnostics                            |
+| 3D         | Flat geographic grid, simple towers, repeating arcs                                           | Actual terrain, land cover, buildings, roads, water, vegetation, atmosphere, cinematic camera                       |
+| TanStack   | Start, Router, Query                                                                          | DB, Store, Pacer, Form, Table, Virtual integration                                                                  |
+| Operations | Dockerfile, Compose, health endpoint                                                          | Release images, first-run flow, secure administration, cache budgets, upgrades, soak testing                        |
+| QA         | Protocol tests, live broker integration, CI and browser screenshots                           | Deterministic full pipeline fixtures, geographic/visual regression, fault injection, long-running performance tests |
 
 The existing snapshot is capped to 500 mapped nodes, 100 recent receptions and a limited set of rendered links; its counters are broker-wide, not site-local. Link rendering currently repeats a marker along each arc rather than representing one finite event. The current map is an approximation on a flat local grid, not a terrain renderer. These are prototype limitations, not product requirements.
 
@@ -75,16 +75,16 @@ Verified baseline: the earlier corrective commit 52a0dc1 passed CI and all five 
 
 P0 = foundation or release blocker. P1 = essential visual/product polish. P2 = enhancement after the first polished release. A milestone is complete only when its acceptance criteria are demonstrated. Implement vertical slices and review screenshots frequently rather than building all backend features before any geographic experience.
 
-| Milestone | Priority | Deliverable | Depends on |
-|---|---|---|---|
-| M0 | P0 | Reproducible, reliable baseline | Existing prototype |
-| M1 | P0 | Truthful mesh data and resilient event pipeline | M0 |
-| M2 | P0/P1 | Geographic terrain and vector world | M0 |
-| M3 | P1 | Designed scene, vegetation, atmosphere and labels | M2 |
-| M4 | P1 | Real event animations and cinematic camera | M1, M2 |
-| M5 | P0/P1 | Site setup, admin, kiosk and accessibility | M1; iterate alongside M2–M4 |
-| M6 | P0 | Production hardening, QA, packaging and release | M1–M5 |
-| M7 | P2 | Optional advanced features | Polished release |
+| Milestone | Priority | Deliverable                                       | Depends on                  |
+| --------- | -------- | ------------------------------------------------- | --------------------------- |
+| M0        | P0       | Reproducible, reliable baseline                   | Existing prototype          |
+| M1        | P0       | Truthful mesh data and resilient event pipeline   | M0                          |
+| M2        | P0/P1    | Geographic terrain and vector world               | M0                          |
+| M3        | P1       | Designed scene, vegetation, atmosphere and labels | M2                          |
+| M4        | P1       | Real event animations and cinematic camera        | M1, M2                      |
+| M5        | P0/P1    | Site setup, admin, kiosk and accessibility        | M1; iterate alongside M2–M4 |
+| M6        | P0       | Production hardening, QA, packaging and release   | M1–M5                       |
+| M7        | P2       | Optional advanced features                        | Polished release            |
 
 ## 5. M0 — Establish a reliable development baseline
 
@@ -353,17 +353,17 @@ Acceptance: a new club administrator can configure a site and open the kiosk URL
 
 These are proposed initial acceptance targets, not measured current performance. Confirm on actual target hardware before making product claims. Use a representative regional fixture (500 known infrastructure nodes, 50 active visual events, cached regional terrain and city tiles); also benchmark denser city and large-area cases.
 
-| Metric | Proposed target |
-|---|---|
-| Display | 1920 × 1080 at 30 FPS sustained on an Intel N100-class mini-PC with low/medium quality; 60 FPS target on a capable desktop GPU |
-| Frame time | p95 <= 33 ms at 30 FPS on agreed kiosk hardware |
-| Initial usable UI | <= 3 s warm start on local network |
-| Warm world load | <= 5 s to useful regional scene; cold load measured separately and progressive |
-| Fresh reception to visible activity | p95 <= 1 s under normal tested traffic, excluding intentionally scheduled camera transitions |
-| Snapshot/API latency | p95 <= 200 ms under representative local load |
-| Ingestion load | benchmark 100 reports/s sustained and 500/s bursts as initial synthetic targets, adjust against observed traffic |
-| Stability | 72-hour minimum kiosk soak without manual recovery or sustained unbounded memory growth |
-| Storage | configured retention and cache budgets enforced; predictable disk growth |
+| Metric                              | Proposed target                                                                                                                |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Display                             | 1920 × 1080 at 30 FPS sustained on an Intel N100-class mini-PC with low/medium quality; 60 FPS target on a capable desktop GPU |
+| Frame time                          | p95 <= 33 ms at 30 FPS on agreed kiosk hardware                                                                                |
+| Initial usable UI                   | <= 3 s warm start on local network                                                                                             |
+| Warm world load                     | <= 5 s to useful regional scene; cold load measured separately and progressive                                                 |
+| Fresh reception to visible activity | p95 <= 1 s under normal tested traffic, excluding intentionally scheduled camera transitions                                   |
+| Snapshot/API latency                | p95 <= 200 ms under representative local load                                                                                  |
+| Ingestion load                      | benchmark 100 reports/s sustained and 500/s bursts as initial synthetic targets, adjust against observed traffic               |
+| Stability                           | 72-hour minimum kiosk soak without manual recovery or sustained unbounded memory growth                                        |
+| Storage                             | configured retention and cache budgets enforced; predictable disk growth                                                       |
 
 - [ ] Profile CPU, GPU, draw calls, triangles, texture memory, JavaScript heap, DOM labels, event-loop lag and database latency.
 - [ ] Use device pixel ratio caps, shadow budgets, LOD, culling, mesh instancing, shared materials and geometry disposal.

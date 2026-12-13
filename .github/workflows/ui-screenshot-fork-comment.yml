@@ -1,7 +1,7 @@
 name: UI screenshots PR comment (forks)
 on:
   workflow_run:
-    workflows: ["UI screenshots"]
+    workflows: ['UI screenshots']
     types: [completed]
 permissions:
   contents: read
