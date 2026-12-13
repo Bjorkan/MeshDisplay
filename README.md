@@ -4,7 +4,7 @@ A single-container, self-hosted MeshCore observer display for clubs and public s
 
 ## Development preview
 
-This is an initial implementation, not a production release. The geographic scene currently uses a flat local grid, not real terrain, roads or buildings. No simulated nodes or traffic are injected.
+This is an initial implementation, not a production release. With `TERRAIN_ENABLED=true` (the default) the scene renders real Terrarium elevation with terrain-anchored stations, falling back to the flat local grid when tiles are unavailable; roads, buildings and vegetation are not yet rendered. No simulated nodes or traffic are injected. Click a station or its label for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for terrain terms and attribution.
 
 ```sh
 cp .env.example .env
@@ -40,11 +40,11 @@ See [the full product vision and implementation roadmap](docs/ROADMAP.md) for mi
 
 ## Next milestones
 
-- Real terrain tiles and OSM vector layers with attribution and caching.
+- OSM vector layers (water, land cover, roads, buildings) with geographic attribution and caching; terrain LOD and vegetation.
 - TanStack DB live collections and Pacer integration after validating streaming semantics.
-- TanStack Form-based configuration, Table/Virtual diagnostics.
-- Site-local traffic metrics, robust path resolution, replay, configurable cameras.
-- Verified subscriber auth and live broker compatibility, lockfile, release images, long-running tests.
+- TanStack Form-based configuration, Table/Virtual diagnostics, path inspector.
+- Camera tours and event focus; replay/demo mode; configurable quality presets.
+- Verified subscriber auth and live broker compatibility, release images, long-running soak tests.
 
 CI exercises protocol fixtures, build, type check and container startup. A separate required-to-pass live MQTT job runs on pushes to dev/main, pull requests and manual dispatch, independently of the frontend build. It starts the real Bun backend with a fresh SQLite database, connects to Meshat's public subscriber endpoint (mqtts://mqtt.meshat.se:8883, public username/password msh/msh), requires successful TLS authentication and subscription, waits up to five minutes for a fresh decoded RX packet after WebSocket readiness, verifies its API representation and SQLite persistence, and checks WebSocket notifications. It never publishes MQTT messages or logs packet contents. A broker outage, subscription rejection or absence of valid live traffic fails this integration job; it does not silently skip. Production MQTT settings remain configurable and are not changed by CI.
 
