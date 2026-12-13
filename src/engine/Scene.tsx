@@ -3,6 +3,7 @@ import {Canvas} from '@react-three/fiber'
 import {useMemo, useRef} from 'react'
 import * as THREE from 'three'
 import {position, sampleGridHeight, TERRAIN_EXAGGERATION} from './geo/projection'
+import {CameraDirector, useCameraDirector} from './camera/Director'
 import {LabelProjection, NodeLabelLayer} from './labels/Labels'
 import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
@@ -55,10 +56,8 @@ export function Scene({
     [data.nodes, data.site, groundY],
   )
   const elements = useRef(new Map<string, HTMLElement>())
+  const director = useCameraDirector()
   const selectedPoint = selectedId ? points.get(selectedId) : undefined
-  const controlsTarget: [number, number, number] = selectedPoint
-    ? [selectedPoint.x, selectedPoint.y, selectedPoint.z]
-    : [0, 0, 0]
   return (
     <div className="world">
       <Canvas
@@ -99,13 +98,22 @@ export function Scene({
             return a && b ? <Arc key={l.id} a={a} b={b} link={l} /> : null
           })}
         <OrbitControls
-          autoRotate={orbit}
+          ref={(c) => {
+            director.controls.current = c
+          }}
+          onStart={director.onStart}
+          autoRotate={false}
           autoRotateSpeed={0.22}
           enableDamping
-          target={controlsTarget}
           minDistance={2}
           maxDistance={r * 3}
           maxPolarAngle={Math.PI / 2 - 0.05}
+        />
+        <CameraDirector
+          director={director}
+          focus={selectedPoint ?? null}
+          orbit={orbit}
+          siteRadiusKm={r}
         />
         {labels && <LabelProjection points={points} elements={elements.current} />}
       </Canvas>
