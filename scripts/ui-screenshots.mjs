@@ -141,7 +141,9 @@ try {
     await page.route('**/api/terrain/grid?*', (route) => {
       attempts++
       if (attempts <= 2) {
-        return route.fulfill({json: {rows: 2, cols: 2, heights: [null, null, null, null], zoom: 9, complete: false}})
+        return route.fulfill({
+          json: {rows: 2, cols: 2, heights: [null, null, null, null], zoom: 9, complete: false},
+        })
       }
       return route.continue()
     })

@@ -119,7 +119,10 @@ export function startBeaconStream(
         v: 1,
         type: 'subscribe',
         id: 'sub-1',
-        scope: {...(iatas.length ? {iatas} : {}), events: ['packetObservation', 'observerStatus', 'nodeUpdate']},
+        scope: {
+          ...(iatas.length ? {iatas} : {}),
+          events: ['packetObservation', 'observerStatus', 'nodeUpdate'],
+        },
       })
       clearInterval(pingTimer)
       pingTimer = setInterval(() => send({v: 1, type: 'ping', id: 'ping-1'}), PING_INTERVAL_MS)

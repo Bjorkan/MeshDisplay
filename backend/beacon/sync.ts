@@ -326,7 +326,9 @@ export function startBeaconSync(
     e: Parameters<Parameters<typeof startBeaconStream>[2]['onPacketObservation']>[0],
   ) {
     if (stopping) return
-    if (!isUsableObservation(e.observation.pathLength.hopCount, e.observation.pathLength.hashSize)) {
+    if (
+      !isUsableObservation(e.observation.pathLength.hopCount, e.observation.pathLength.hashSize)
+    ) {
       noteRejected('path-hash')
       return
     }
@@ -352,16 +354,21 @@ export function startBeaconSync(
         ])
       }
       enqueue(row)
-      upsertPackets([packetRow({
-        packetHash: row.packetHash,
-        payloadType: e.packet.payloadType,
-        payloadTypeName: e.packet.payloadTypeName,
-        routeType: e.packet.routeType,
-        routeTypeName: e.packet.routeTypeName,
-        firstHeardAt: row.time,
-        lastHeardAt: row.time,
-        observationCount: e.packet.observationCount,
-      }, [row.observerId])])
+      upsertPackets([
+        packetRow(
+          {
+            packetHash: row.packetHash,
+            payloadType: e.packet.payloadType,
+            payloadTypeName: e.packet.payloadTypeName,
+            routeType: e.packet.routeType,
+            routeTypeName: e.packet.routeTypeName,
+            firstHeardAt: row.time,
+            lastHeardAt: row.time,
+            observationCount: e.packet.observationCount,
+          },
+          [row.observerId],
+        ),
+      ])
       return
     }
     // Unresolvable observer (or dropped path hash): resolve async, else drop.
@@ -479,7 +486,10 @@ export function startBeaconSync(
   async function poll() {
     if (stopping || polling || Date.now() < notBefore) return
     polling = true
-    const since = Math.max(Date.now() - config.RETENTION_DAYS * 86400000, (lastPollAt ?? Date.now() - 600000) - 30000)
+    const since = Math.max(
+      Date.now() - config.RETENTION_DAYS * 86400000,
+      (lastPollAt ?? Date.now() - 600000) - 30000,
+    )
     try {
       const until = Math.min(Date.now(), since + 15 * 60000)
       let cursor: string | undefined
@@ -496,7 +506,7 @@ export function startBeaconSync(
         if (res.hasMore && (!res.nextPageCursor || res.nextPageCursor === cursor)) {
           throw new Error('Beacon pagination did not advance')
         }
-        cursor = res.hasMore ? res.nextPageCursor ?? undefined : undefined
+        cursor = res.hasMore ? (res.nextPageCursor ?? undefined) : undefined
       } while (cursor && !stopping)
       if (!stopping) {
         savePollWatermark(checkpointKey, until)

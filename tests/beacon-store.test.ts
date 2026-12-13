@@ -13,7 +13,12 @@ import {join} from 'node:path'
 import {expect, test} from 'bun:test'
 import {parseSnapshot, SNAPSHOT_VERSION} from '../src/shared/api'
 import {offsetKm, withinRadius, wrapLongitudeDelta} from '../src/shared/geo'
-import {beaconPacketObservationSchema, type BeaconNode, type BeaconObserver, type BeaconPacketSummary} from '../backend/beacon/types'
+import {
+  beaconPacketObservationSchema,
+  type BeaconNode,
+  type BeaconObserver,
+  type BeaconPacketSummary,
+} from '../backend/beacon/types'
 
 // Isolated database for this file. backend/* reads env at import time, so
 // the storage and sync modules are imported dynamically after the env is set

@@ -92,7 +92,9 @@ try {
           s.observers.some((o) => o.id === p.observerId),
       )
       if (!candidates.length || updates <= baselineUpdates) return false
-      const db = new Database(join(process.env.DATA_DIR ?? './data', 'meshdisplay.db'), {readonly: true})
+      const db = new Database(join(process.env.DATA_DIR ?? './data', 'meshdisplay.db'), {
+        readonly: true,
+      })
       try {
         const query = db.query<{live: number}, [number]>('SELECT live FROM observations WHERE id=?')
         const p = candidates.find((candidate) => query.get(candidate.id)?.live === 1)

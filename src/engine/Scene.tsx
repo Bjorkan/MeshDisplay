@@ -98,7 +98,16 @@ export function Scene({
               b = points.get(l.to)
             return a && b ? <Arc key={l.id} a={a} b={b} link={l} /> : null
           })}
-        {traffic && data.recent.filter((event) => !event.senderId && data.generatedAt - event.time < 5000 && points.has(event.observerId)).slice(0, 30).map((event) => <Pulse key={event.id} point={points.get(event.observerId)!} />)}
+        {traffic &&
+          data.recent
+            .filter(
+              (event) =>
+                !event.senderId &&
+                data.generatedAt - event.time < 5000 &&
+                points.has(event.observerId),
+            )
+            .slice(0, 30)
+            .map((event) => <Pulse key={event.id} point={points.get(event.observerId)!} />)}
         <OrbitControls
           ref={(c) => {
             director.controls.current = c

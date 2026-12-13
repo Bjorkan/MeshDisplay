@@ -32,19 +32,19 @@ The reference is the visual quality and presentation of RFParty View, including 
 
 ## 2. Architectural constraints (decided)
 
-| Area              | Decision                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Distribution      | One Docker container, one application port, one persistent volume                                                  |
-| Runtime           | Bun-first, TypeScript end-to-end; one long-lived production server process                                         |
-| Framework         | TanStack Start and Router, React, Vite                                                                             |
-| Data architecture | TanStack Query, DB, Store, Pacer, Form, Table and Virtual where they provide measurable value                      |
-| 3D                | Three.js, React Three Fiber, Drei where useful; imperative hot render loops                                        |
-| Persistence       | Embedded SQLite via bun:sqlite, WAL; migrations and typed data access; Drizzle if useful                           |
-| Network source | One external read-only Beacon instance (REST + WebSocket) |
-| Realtime          | Native Bun WebSocket and HTTP snapshot/recovery API                                                                |
-| Geography         | OSM/OpenFreeMap vector data, AWS Terrain Tiles or documented compatible sources, configurable providers            |
-| Weather           | Optional Open-Meteo data with caching and attribution                                                              |
-| Deployment        | No required additional containers, database servers or reverse proxies                                             |
+| Area              | Decision                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Distribution      | One Docker container, one application port, one persistent volume                                                    |
+| Runtime           | Bun-first, TypeScript end-to-end; one long-lived production server process                                           |
+| Framework         | TanStack Start and Router, React, Vite                                                                               |
+| Data architecture | TanStack Query, DB, Store, Pacer, Form, Table and Virtual where they provide measurable value                        |
+| 3D                | Three.js, React Three Fiber, Drei where useful; imperative hot render loops                                          |
+| Persistence       | Embedded SQLite via bun:sqlite, WAL; migrations and typed data access; Drizzle if useful                             |
+| Network source    | One external read-only Beacon instance (REST + WebSocket)                                                            |
+| Realtime          | Native Bun WebSocket and HTTP snapshot/recovery API                                                                  |
+| Geography         | OSM/OpenFreeMap vector data, AWS Terrain Tiles or documented compatible sources, configurable providers              |
+| Weather           | Optional Open-Meteo data with caching and attribution                                                                |
+| Deployment        | No required additional containers, database servers or reverse proxies                                               |
 | CI                | Bun tests, production build, typecheck, single-container smoke test, live Beacon and Playwright screenshot artifacts |
 
 Keep the runtime on Bun. Node.js is acceptable for GitHub Actions and browser-testing tooling only. Prefer stable compatible dependencies; evaluate pre-release TanStack packages behind clear integration boundaries and pin tested versions. Avoid adding libraries merely to satisfy the list.
@@ -57,7 +57,7 @@ Baseline inspected from the repository, not inferred from the desired architectu
 
 | Area       | Existing prototype                                                                            | Missing for a polished release                                                                                      |
 | ---------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Beacon | REST bootstrap, live WebSocket, SQLite, real Meshat CI | Recovery, path semantics, compatibility, diagnostics |
+| Beacon     | REST bootstrap, live WebSocket, SQLite, real Meshat CI                                        | Recovery, path semantics, compatibility, diagnostics                                                                |
 | Protocol   | Frame parsing, signed Ed25519 ADVERT decoding, per-observer short-window deduplication        | Wider real-world fixtures, route semantics, collision-aware resolution, logical packet correlation                  |
 | Database   | SQLite/WAL, node/observer/reception/neighbor storage, pruning                                 | Migrations, indexing/profile, aggregates, backup/restore, bounded growth                                            |
 | API        | Snapshot and WebSocket invalidation messages                                                  | Versioned typed deltas, sequence/recovery, scoped subscriptions, stable health metrics                              |

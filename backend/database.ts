@@ -32,7 +32,12 @@ CREATE INDEX IF NOT EXISTS neighbors_time ON neighbors(time);
 CREATE TABLE IF NOT EXISTS observer_nodes(observerUuid TEXT PRIMARY KEY,nodeId TEXT NOT NULL,time INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_state(key TEXT PRIMARY KEY,value INTEGER NOT NULL);`)
 
-if (!db.query<{name: string}, []>('PRAGMA table_info(observations)').all().some((c) => c.name === 'live')) {
+if (
+  !db
+    .query<{name: string}, []>('PRAGMA table_info(observations)')
+    .all()
+    .some((c) => c.name === 'live')
+) {
   db.exec('ALTER TABLE observations ADD COLUMN live INTEGER NOT NULL DEFAULT 0')
 }
 
@@ -107,7 +112,11 @@ export function nodeRow(n: BeaconNode): NodeRow {
   const lon = typeof n.lng === 'number' ? n.lng : null
   // A zero coordinate pair means "no fix", never a mapped position.
   const known =
-    lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0)
+    lat !== null &&
+    lon !== null &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lon) <= 180 &&
+    !(lat === 0 && lon === 0)
   return {
     id: n.publicKey.toLowerCase(),
     uuid: n.id,
@@ -265,7 +274,10 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
       r.live ? 1 : 0,
     )
     if (!exists) inserted++
-    db.query('UPDATE observers SET lastSeen=max(lastSeen,?) WHERE publicKey=?').run(r.time, r.observerId)
+    db.query('UPDATE observers SET lastSeen=max(lastSeen,?) WHERE publicKey=?').run(
+      r.time,
+      r.observerId,
+    )
   }
   noteFlushed(rows.length, performance.now() - start, Date.now())
   return inserted
@@ -312,12 +324,16 @@ export function resolveNodeUuid(uuid: string): string | null {
 }
 
 export function readPollWatermark(key: string): number | null {
-  return db.query<{value: number}, [string]>('SELECT value FROM sync_state WHERE key=?').get(key)
-    ?.value ?? null
+  return (
+    db.query<{value: number}, [string]>('SELECT value FROM sync_state WHERE key=?').get(key)
+      ?.value ?? null
+  )
 }
 
 export function savePollWatermark(key: string, value: number) {
-  db.query('INSERT INTO sync_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=max(value,excluded.value)').run(key, value)
+  db.query(
+    'INSERT INTO sync_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=max(value,excluded.value)',
+  ).run(key, value)
 }
 
 export function knownNode(id: string): NodeRow | null {
@@ -452,7 +468,9 @@ export function snapshot(source: Snapshot['source']): Snapshot {
       ?.time ?? null
   // Site-local counters consider only observers whose merged position falls
   // inside the configured radius; everything else stays global.
-  const localObserverIds = [...new Set(observers.filter((o) => localIds.has(o.id)).map((o) => o.id))]
+  const localObserverIds = [
+    ...new Set(observers.filter((o) => localIds.has(o.id)).map((o) => o.id)),
+  ]
   let siteReceptionsPerMinute = 0
   if (localObserverIds.length > 0) {
     const placeholders = localObserverIds.map(() => '?').join(',')

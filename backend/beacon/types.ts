@@ -101,7 +101,11 @@ const resolvedHopSchema = z.object({
 })
 
 const wsPacketSchema = z.object({
-  originPubkey: z.string().regex(/^[0-9a-f]{64}$/i).nullable().optional(),
+  originPubkey: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i)
+    .nullable()
+    .optional(),
   payloadType: z.number(),
   payloadTypeName: z.string().default(''),
   routeType: z.number(),

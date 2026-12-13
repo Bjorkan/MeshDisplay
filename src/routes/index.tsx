@@ -223,7 +223,8 @@ function Display() {
           <span>— Neighbor report</span>
           <small>
             * Site-local within {data.site.radiusKm} km. Upstream: {data.receptionsPerMinute}
-            /min across {data.observers.length} observers. Excludes single-byte paths. Animation is illustrative.
+            /min across {data.observers.length} observers. Excludes single-byte paths. Animation is
+            illustrative.
           </small>
           {terrainInfo.data?.enabled && (
             <small title={terrainInfo.data.attribution ?? undefined}>

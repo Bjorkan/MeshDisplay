@@ -109,7 +109,11 @@ export function createBeaconClient(config: BeaconClientConfig) {
     if (existing) return existing as Promise<T>
     const task = (async () => {
       if (Date.now() < retryNotBefore) {
-        throw new BeaconHttpError(429, Math.ceil((retryNotBefore - Date.now()) / 1000), 'Beacon rate limit cooldown')
+        throw new BeaconHttpError(
+          429,
+          Math.ceil((retryNotBefore - Date.now()) / 1000),
+          'Beacon rate limit cooldown',
+        )
       }
       let response: Response
       try {
@@ -129,7 +133,11 @@ export function createBeaconClient(config: BeaconClientConfig) {
       if (response.status === 429) {
         const raw = response.headers.get('Retry-After')
         const seconds = raw === null ? NaN : Number(raw)
-        const retryAfter = Number.isFinite(seconds) ? Math.max(0, seconds) : raw ? Math.max(0, (Date.parse(raw) - Date.now()) / 1000) : NaN
+        const retryAfter = Number.isFinite(seconds)
+          ? Math.max(0, seconds)
+          : raw
+            ? Math.max(0, (Date.parse(raw) - Date.now()) / 1000)
+            : NaN
         retryNotBefore = Date.now() + (Number.isFinite(retryAfter) ? retryAfter : 5) * 1000
         throw new BeaconHttpError(
           429,
