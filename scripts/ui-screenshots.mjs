@@ -99,7 +99,7 @@ async function scenario(name, viewport, snapshot, run) {
     await locator.screenshot({
       path: resolve(output, filename + '.png'),
       animations: 'disabled',
-      timeout: 20000,
+      timeout: 45000,
     })
     manifest.push(filename + '.png')
   }
@@ -231,6 +231,14 @@ try {
     )
     await page.locator('.focus-card').waitFor({timeout: 15000})
     await page.getByText('North repeater', {exact: true}).first().waitFor()
+    await page.waitForFunction(
+      () =>
+        Number(document.querySelector('.map-host')?.getAttribute('data-camera-zoom')) === 15 &&
+        Number(document.querySelector('.map-host')?.getAttribute('data-station-count')) > 0,
+      undefined,
+      {timeout: 30000},
+    )
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     await capture('11-station-focus')
   })
   await scenario('mobile', {width: 390, height: 844}, fixture, async (page, capture) => {

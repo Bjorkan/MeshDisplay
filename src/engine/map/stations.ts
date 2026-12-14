@@ -4,6 +4,7 @@ import {terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
 import {DEM} from './style'
 import {localFrame} from '../geo/mapFrame'
+import {symbolHeight} from './symbolHeight'
 import type {MapConfig} from '../../shared/mapConfig'
 
 export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean}
@@ -28,6 +29,8 @@ export function stationLayer(
   scene.add(sun)
   const mastGeometry = new THREE.BoxGeometry(0.22, 1, 0.22)
   const capGeometry = new THREE.BoxGeometry(0.48, 0.24, 0.48)
+  const baseGeometry = new THREE.BoxGeometry(0.62, 0.12, 0.62)
+  const armGeometry = new THREE.BoxGeometry(0.75, 0.08, 0.12)
   const pulseGeometry = new THREE.SphereGeometry(0.12, 8, 6)
   const mastMaterial = new THREE.MeshStandardMaterial({color: '#c4bcb0', flatShading: true})
   const normalMaterial = new THREE.MeshBasicMaterial({color: '#66e5ff'})
@@ -71,11 +74,7 @@ export function stationLayer(
     const zoom = map.getZoom()
     const bounds = map.getBounds()
     const available = config.terrainEnabled && terrainAvailable() && !!map.getSource(DEM)
-    const size = THREE.MathUtils.clamp(
-      (32 * 156543.03 * Math.cos((site.lat * Math.PI) / 180)) / 2 ** zoom,
-      20,
-      1800,
-    )
+    const size = symbolHeight(zoom, site.lat)
     const anchors = data.nodes.slice(0, 500).flatMap((node) => {
       if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
         return []
@@ -134,7 +133,14 @@ export function stationLayer(
             : normalMaterial,
       )
       cap.position.y = 1
-      group.add(mast, cap)
+      const base = new THREE.Mesh(baseGeometry, mastMaterial)
+      base.position.y = 0.06
+      const arm = new THREE.Mesh(armGeometry, mastMaterial)
+      arm.position.y = 0.72
+      const cross = new THREE.Mesh(armGeometry, mastMaterial)
+      cross.position.y = 0.72
+      cross.rotation.y = Math.PI / 2
+      group.add(base, mast, arm, cross, cap)
       objects.add(group)
       tops.set(node.id, group.position.clone().add(new THREE.Vector3(0, scale, 0)))
     }
@@ -216,6 +222,8 @@ export function stationLayer(
       for (const resource of [
         mastGeometry,
         capGeometry,
+        baseGeometry,
+        armGeometry,
         pulseGeometry,
         mastMaterial,
         normalMaterial,

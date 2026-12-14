@@ -109,6 +109,9 @@ export function Scene(props: Props) {
       updateStatus()
     })
     map.on('idle', updateStatus)
+    map.on('moveend', () => {
+      map.getContainer().dataset.cameraZoom = String(map.getZoom())
+    })
     map.on('style.load', () => {
       if (disposed) return
       map.addLayer(
@@ -203,7 +206,9 @@ export function Scene(props: Props) {
     if (!map || !loaded || !selectedId) return
     const node = latest.current.data.nodes.find((item) => item.id === selectedId)
     if (node?.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return
-    map.easeTo({center: [node.lon, node.lat], zoom: 15, pitch: 65, duration: 1800})
+    const target = {center: [node.lon, node.lat] as [number, number], zoom: 15, pitch: 65}
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) map.jumpTo(target)
+    else map.easeTo({...target, duration: 1800})
   }, [selectedId, loaded])
 
   useEffect(() => {

@@ -34,22 +34,22 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
     layers: [
       {id: 'ground', type: 'background', paint: {'background-color': '#a7bc86'}},
       {
-        id: 'relief',
-        type: 'hillshade',
-        source: RELIEF,
-        paint: {
-          'hillshade-exaggeration': 0.65,
-          'hillshade-shadow-color': '#485b44',
-          'hillshade-highlight-color': '#e6e5bc',
-        },
-      },
-      {
         id: 'forest',
         type: 'fill',
         source: VECTOR,
         'source-layer': 'landcover',
         filter: ['==', ['get', 'class'], 'wood'],
         paint: {'fill-color': '#527b54', 'fill-opacity': 0.9},
+      },
+      {
+        id: 'relief',
+        type: 'hillshade',
+        source: RELIEF,
+        paint: {
+          'hillshade-exaggeration': 0.85,
+          'hillshade-shadow-color': '#304833',
+          'hillshade-highlight-color': '#f4ecd0',
+        },
       },
       {
         id: 'water',

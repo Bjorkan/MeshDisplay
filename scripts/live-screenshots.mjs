@@ -22,7 +22,12 @@ try {
     const diagnostics = []
     page.on('console', (message) => {
       if (message.type() === 'warning' || message.type() === 'error') {
-        diagnostics.push(message.text().replace(/https?:\/\/\S+/g, '[URL]').slice(0, 300))
+        diagnostics.push(
+          message
+            .text()
+            .replace(/https?:\/\/\S+/g, '[URL]')
+            .slice(0, 300),
+        )
       }
     })
     page.on('pageerror', (error) => errors.push(error.message))
@@ -51,7 +56,8 @@ try {
             const host = document.querySelector('.map-host')
             return (
               Number(host?.getAttribute('data-station-count')) > 0 &&
-              host?.getAttribute('data-center-elevation') !== 'unavailable'
+              Number.isFinite(Number(host?.getAttribute('data-center-elevation'))) &&
+              Number(host?.getAttribute('data-center-elevation')) !== 0
             )
           },
           undefined,
@@ -61,7 +67,8 @@ try {
       await page.waitForTimeout(5000)
       await page.screenshot({path: output + '/' + name + '.png', timeout: 20000})
       assert.deepEqual(errors, [], 'Browser errors')
-      results.push({name, status: 'success', diagnostics})
+      const rendering = await map.evaluate((host) => ({...host.dataset})).catch(() => null)
+      results.push({name, status: 'success', rendering, diagnostics})
     } catch (error) {
       failed = true
       results.push({name, status: 'failure', error: String(error), diagnostics})
