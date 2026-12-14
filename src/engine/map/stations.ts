@@ -26,8 +26,8 @@ export function stationLayer(
   const sun = new THREE.DirectionalLight('#fff0d4', 2)
   sun.position.set(-1, 3, 2)
   scene.add(sun)
-  const mastGeometry = new THREE.BoxGeometry(0.13, 1, 0.13)
-  const capGeometry = new THREE.BoxGeometry(0.35, 0.2, 0.35)
+  const mastGeometry = new THREE.BoxGeometry(0.22, 1, 0.22)
+  const capGeometry = new THREE.BoxGeometry(0.48, 0.24, 0.48)
   const pulseGeometry = new THREE.SphereGeometry(0.12, 8, 6)
   const mastMaterial = new THREE.MeshStandardMaterial({color: '#c4bcb0', flatShading: true})
   const normalMaterial = new THREE.MeshBasicMaterial({color: '#66e5ff'})
@@ -39,11 +39,11 @@ export function stationLayer(
       transparent: true,
       opacity: 0.9,
     }),
-    inferred: new THREE.LineBasicMaterial({color: '#ffd08a', transparent: true, opacity: 0.75}),
+    inferred: new THREE.LineBasicMaterial({color: '#ffd08a', transparent: true, opacity: 0.9}),
     'neighbor-report': new THREE.LineBasicMaterial({
       color: '#a5b2b5',
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.65,
     }),
   }
   let map: LibreMap | undefined
@@ -72,7 +72,7 @@ export function stationLayer(
     const bounds = map.getBounds()
     const available = config.terrainEnabled && terrainAvailable() && map.isSourceLoaded(DEM)
     const size = THREE.MathUtils.clamp(
-      (22 * 156543.03 * Math.cos((site.lat * Math.PI) / 180)) / 2 ** zoom,
+      (32 * 156543.03 * Math.cos((site.lat * Math.PI) / 180)) / 2 ** zoom,
       20,
       1800,
     )
