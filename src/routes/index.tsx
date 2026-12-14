@@ -189,7 +189,8 @@ function Display() {
           data.recent.slice(0, 7).map((p) => (
             <div className="event" key={p.id}>
               <span>
-                {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
+                {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} ·{' '}
+                {p.hopsKnown === false ? 'unknown hop count' : `${p.hops} hops`}
               </span>
               <small>
                 {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}

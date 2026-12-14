@@ -1,7 +1,10 @@
+import {relationshipEvidence, type RelationshipEvidence} from '../../shared/radio'
 import type {Link} from '../../shared/types'
 
 export type ScoredLink = {
-  link: Link
+  link: RelationshipEvidence
+  /** Directed records for this pair, including repeated receptions and neighbor lists. */
+  evidence: RelationshipEvidence[]
   /** True when the link touches the selected station. */
   focused: boolean
   /** How many raw relations this grouped link represents. */
@@ -10,7 +13,7 @@ export type ScoredLink = {
 
 export type LinkSelection = {
   visible: ScoredLink[]
-  /** Relations grouped away (same node pair) or cut by the budget. */
+  /** Distinct pairs omitted by the render budget. */
   hiddenCount: number
 }
 
@@ -32,20 +35,22 @@ export function selectLinks(
   selectedId: string | undefined,
   budget = 80,
 ): LinkSelection {
-  const latest = new Map<string, {link: Link; multiplicity: number}>()
+  const latest = new Map<string, {link: RelationshipEvidence; evidence: RelationshipEvidence[]}>()
   for (const link of links) {
     const key = pairKey(link.from, link.to)
     const existing = latest.get(key)
-    if (!existing) latest.set(key, {link, multiplicity: 1})
+    const evidence = relationshipEvidence(link)
+    if (!existing) latest.set(key, {link: evidence, evidence: [evidence]})
     else {
-      existing.multiplicity += 1
-      if (link.time >= existing.link.time) existing.link = link
+      existing.evidence.push(evidence)
+      if (link.time >= existing.link.time) existing.link = evidence
     }
   }
-  const scored: ScoredLink[] = [...latest.values()].map(({link, multiplicity}) => ({
+  const scored: ScoredLink[] = [...latest.values()].map(({link, evidence}) => ({
+    evidence,
     link,
     focused: selectedId !== undefined && (link.from === selectedId || link.to === selectedId),
-    multiplicity,
+    multiplicity: evidence.length,
   }))
   scored.sort((a, b) => {
     if (a.focused !== b.focused) return a.focused ? -1 : 1

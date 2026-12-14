@@ -36,12 +36,14 @@ const observerSchema = z.object({
   presence: z.enum(['live', 'recent', 'stale', 'offline', 'unknown']),
 })
 const receptionSchema = z.object({
+  live: z.boolean().optional(),
   id: z.number(),
   observerId: z.string(),
   time: z.number(),
   kind: z.number(),
   route: z.string(),
   hops: z.number(),
+  hopsKnown: z.boolean().optional(),
   rssi: z.number().nullable(),
   snr: z.number().nullable(),
   senderId: z.string().nullable(),

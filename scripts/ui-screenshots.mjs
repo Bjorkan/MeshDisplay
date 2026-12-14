@@ -169,6 +169,9 @@ async function scenario(name, viewport, snapshot, run) {
   } catch (e) {
     failures++
     console.error('FAIL:', name, e, 'URL:', page.url(), 'Page errors:', errors)
+    if (name.startsWith('geography-')) {
+      console.error('Geography at failure:', await page.evaluate(() => window.meshDisplayVisualSample?.() ?? null))
+    }
     try {
       await writeFile(resolve(output, 'failed-' + name + '.html'), await page.content())
     } catch {
@@ -204,8 +207,79 @@ async function ready(page, path, title) {
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   )
 }
+// Compare complete render frames. A successful tile response alone cannot establish
+// that the corresponding layer produced geometry or that projected labels are placed.
+async function waitForGeography(page) {
+  const result = await page.waitForFunction(
+    () => {
+      const sample = window.meshDisplayVisualSample?.()
+      if (!sample || !sample.terrainReady || !sample.layersSettled) return false
+      const vectorReady = ['water', 'buildings', 'roads', 'vegetation'].every(
+        (name) => sample.layers[name]?.features > 0 && sample.layers[name]?.meshes > 0,
+      )
+      const labels = [...document.querySelectorAll('.node-label')]
+      const labelsReady =
+        labels.length > 0 &&
+        labels.every(
+          (el) =>
+            el.style.visibility === 'hidden' ||
+            (el.style.visibility === 'visible' && el.style.transform),
+        )
+      const previous = window.__qaCamera
+      if (previous?.frame === sample.frame) return false
+      const cameraFrames =
+        previous && sample.camera.every((v, i) => Math.abs(v - previous.camera[i]) < 1e-8)
+          ? previous.cameraFrames + 1
+          : 1
+      window.__qaCamera = {frame: sample.frame, camera: sample.camera, cameraFrames}
+      const cameraSettled = cameraFrames >= 3
+      if (!vectorReady || !labelsReady || !cameraSettled || sample.error) return false
+      return {...sample, cameraSettled, labelsReady, vectorReady}
+    },
+    undefined,
+    {timeout: 45000},
+  )
+  return result.jsonValue()
+}
+
+async function geographicScenarios(metadataUrl) {
+  const response = await fetch(metadataUrl)
+  assert(response.ok, 'Fixture metadata unavailable')
+  const {version, seed, origin} = await response.json()
+  assert.equal(version, 'qa-neighborhood-v1')
+  for (const [view, radiusKm, sky] of [
+    ['region', 8, 'day'],
+    ['station', 1, 'dusk'],
+  ]) {
+    const node = {...nodes[2], ...origin, name: 'QA reference station'}
+    const snapshot = {
+      ...fixture,
+      site: {...origin, name: 'Synthetic geography · ' + version, radiusKm},
+      nodes: [node],
+      observers: [],
+      links: [],
+      recent: [],
+      receptionsPerMinute: 0,
+      lastPacket: null,
+      siteStats: {nodes: 1, liveObservers: 0, receptionsPerMinute: 0},
+    }
+    await scenario('geography-' + view, desktop, snapshot, async (page, capture) => {
+      const selected = view === 'station' ? '&selected=' + node.id : ''
+      await ready(
+        page,
+        '/?orbit=false&traffic=false&labels=true&quality=medium&sky=' + sky + selected,
+        snapshot.site.name,
+      )
+      const sample = await waitForGeography(page)
+      const name = 'geography-' + view
+      await capture(name)
+      Object.assign(captures[name + '.png'], {fixtureVersion: version, seed, origin, ...sample})
+    })
+  }
+}
 const desktop = {width: 1920, height: 1080}
 try {
+  if (process.env.UI_GEO_FIXTURE_URL) await geographicScenarios(process.env.UI_GEO_FIXTURE_URL)
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
     // Geographic readiness contract: while elevation tiles AND the legacy
     // grid both fail, the flat fallback shows; once tiles recover, the

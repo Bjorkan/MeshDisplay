@@ -445,3 +445,34 @@ test('shared geography: offsets, radius and antimeridian wrap', () => {
   const dateline = {lat: 0, lon: 179.9, radiusKm: 50}
   expect(withinRadius({lat: 0, lon: -179.9}, dateline)).toBe(true)
 })
+
+test('snapshot v2 separates streamed receptions from REST and preserves unknown path length', () => {
+  const packet = {
+    packetHash: '12ab12ab12ab12ab',
+    packet: {payloadType: 4, routeType: 1, originPubkey: R1},
+    observation: {observerId: 'fixture', heardAt: Date.now()},
+  }
+  const parsed = beaconPacketObservationSchema.parse(packet)
+  const row = adaptWsObservation(parsed, obsA)!
+  expect(row.hops).toBe(-1)
+  expect(insertObservations([{...row, live: false}])).toBe(1)
+  const read = () =>
+    parseSnapshot(snapshot('connected')).recent.find((r) => r.packetHash === row.packetHash)!
+  const rest = read()
+  expect(rest).toMatchObject({live: false, hopsKnown: false})
+  expect(snapshot('connected').links.find((l) => l.id === String(rest.id))?.confidence).toBe(
+    'inferred',
+  )
+  expect(insertObservations([row])).toBe(0)
+  expect(read()).toMatchObject({id: rest.id, live: true, hopsKnown: false})
+  expect(insertObservations([{...row, live: false, hops: 0}])).toBe(0)
+  expect(read()).toMatchObject({id: rest.id, live: true, hopsKnown: true, hops: 0})
+  expect(snapshot('connected').links.find((l) => l.id === String(rest.id))?.confidence).toBe(
+    'direct-advert',
+  )
+
+  const legacy = {...snapshot('connected'), recent: [{...rest}]}
+  delete legacy.recent[0]!.live
+  delete legacy.recent[0]!.hopsKnown
+  expect(parseSnapshot(legacy).recent[0]!.live).toBeUndefined()
+})

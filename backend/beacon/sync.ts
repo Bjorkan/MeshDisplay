@@ -61,8 +61,12 @@ export function lastHopFromPath(pathBytes: string, hashSize: number): string | n
  * matches hundreds of keys and any attribution from it is a guess.
  * Zero-hop receptions carry no path and are unaffected.
  */
-export function isUsableObservation(hopCount: number, hashSize: number): boolean {
-  return hopCount <= 0 || hashSize > 1
+export function isUsableObservation(
+  hopCount: number | undefined,
+  hashSize: number,
+  pathBytes = '',
+): boolean {
+  return hashSize > 1 || ((hopCount ?? 0) === 0 && pathBytes.length === 0)
 }
 
 export function adaptWsObservation(
@@ -71,7 +75,7 @@ export function adaptWsObservation(
 ): ObservationRow | null {
   const hops = e.observation.pathLength.hopCount
   const hashSize = e.observation.pathLength.hashSize
-  if (!isUsableObservation(hops, hashSize)) return null
+  if (!isUsableObservation(hops, hashSize, e.observation.pathBytes)) return null
   const resolved = e.observation.resolvedSource
   const senderId = e.packet.originPubkey?.toLowerCase() ?? singleHighSource(resolved)
   return {
@@ -81,7 +85,7 @@ export function adaptWsObservation(
     observerId: observerPublicKey.toLowerCase(),
     kind: e.packet.payloadType,
     route: e.packet.routeType === 2 || e.packet.routeType === 3 ? 'D' : 'F',
-    hops,
+    hops: hops ?? -1,
     rssi: e.observation.rssi ?? null,
     snr: e.observation.snr ?? null,
     senderId,
@@ -102,7 +106,7 @@ export function adaptDetailObservation(
 ): ObservationRow | null {
   const hops = o.pathLength.hopCount
   const hashSize = o.pathLength.hashSize
-  if (!isUsableObservation(hops, hashSize)) return null
+  if (!isUsableObservation(hops, hashSize, o.pathBytes)) return null
   const senderId =
     originPubkey && FULL_KEY.test(originPubkey)
       ? originPubkey.toLowerCase()
@@ -120,7 +124,7 @@ export function adaptDetailObservation(
     observerId: observerPublicKey.toLowerCase(),
     kind,
     route,
-    hops,
+    hops: hops ?? -1,
     rssi: o.rssi ?? null,
     snr: o.snr ?? null,
     senderId,
@@ -327,7 +331,11 @@ export function startBeaconSync(
   ) {
     if (stopping) return
     if (
-      !isUsableObservation(e.observation.pathLength.hopCount, e.observation.pathLength.hashSize)
+      !isUsableObservation(
+        e.observation.pathLength.hopCount,
+        e.observation.pathLength.hashSize,
+        e.observation.pathBytes,
+      )
     ) {
       noteRejected('path-hash')
       return

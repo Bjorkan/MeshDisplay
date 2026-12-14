@@ -83,7 +83,7 @@ export type BeaconPacketPage = z.infer<typeof packetPageSchema>
 const pathLengthSchema = z.object({
   raw: z.string().default(''),
   hashSize: z.number().default(1),
-  hopCount: z.number().default(0),
+  hopCount: z.number().int().nonnegative().optional(),
 })
 
 const resolvedNodeSchema = z.object({
@@ -125,7 +125,7 @@ const wsObservationSchema = z.object({
   snr: z.number().nullable().optional(),
   sourceBroker: z.string().nullable().optional(),
   pathBytes: z.string().default(''),
-  pathLength: pathLengthSchema.default({raw: '', hashSize: 1, hopCount: 0}),
+  pathLength: pathLengthSchema.default({raw: '', hashSize: 1}),
   propagationTimeMs: z.number().default(0),
   resolvedSource: resolvedHopSchema.nullable().optional(),
   resolvedPath: z.array(resolvedHopSchema).nullable().optional(),
@@ -180,7 +180,7 @@ const detailObservationSchema = z.object({
   rssi: z.number().nullable().optional(),
   snr: z.number().nullable().optional(),
   pathBytes: z.string().default(''),
-  pathLength: pathLengthSchema.default({raw: '', hashSize: 1, hopCount: 0}),
+  pathLength: pathLengthSchema.default({raw: '', hashSize: 1}),
   resolvedSource: resolvedHopSchema.nullable().optional(),
   resolvedDestination: resolvedHopSchema.nullable().optional(),
   resolvedPath: z.array(resolvedHopSchema).nullable().optional(),

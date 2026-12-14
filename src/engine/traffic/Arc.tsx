@@ -2,7 +2,7 @@ import {Line} from '@react-three/drei'
 import {useFrame} from '@react-three/fiber'
 import {useMemo, useRef} from 'react'
 import * as THREE from 'three'
-import type {Link} from '../../shared/types'
+import {eventProgress, type LiveVisualEvent, type RelationshipEvidence} from '../../shared/radio'
 
 /**
  * Illustrative arc between two stations. An arc shows that a relationship
@@ -13,12 +13,14 @@ export function Arc({
   a,
   b,
   link,
+  event,
   focused,
   selectionActive,
 }: {
   a: THREE.Vector3
   b: THREE.Vector3
-  link: Link
+  link: RelationshipEvidence
+  event?: Extract<LiveVisualEvent, {kind: 'link-marker'}>
   /** This arc touches the selected station. */
   focused: boolean
   /** A station is selected, so unfocused arcs step back. */
@@ -39,12 +41,11 @@ export function Arc({
   )
   const points = useMemo(() => curve.getPoints(32), [curve]),
     marker = useRef<THREE.Mesh>(null)
-  const elapsed = useRef(0)
-  useFrame((_, delta) => {
-    elapsed.current += delta
-    if (!marker.current) return
-    marker.current.visible = elapsed.current <= 3.5
-    marker.current.position.copy(curve.getPoint(Math.min(1, elapsed.current / 3.5)))
+  useFrame(() => {
+    if (!marker.current || !event) return
+    const t = eventProgress(event, Date.now())
+    marker.current.visible = t !== null
+    if (t !== null) marker.current.position.copy(curve.getPoint(t))
   })
   const neighbor = link.confidence === 'neighbor-report'
   const dimmed = selectionActive && !focused
@@ -60,8 +61,8 @@ export function Arc({
         transparent
         opacity={neighbor ? 0.3 : dimmed ? 0.22 : 0.85}
       />
-      {!neighbor && (!selectionActive || focused) && (
-        <mesh ref={marker}>
+      {event && (!selectionActive || focused) && (
+        <mesh ref={marker} visible={false}>
           <sphereGeometry args={[0.13, 8, 6]} />
           <meshBasicMaterial color="#fff" />
         </mesh>

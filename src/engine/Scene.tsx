@@ -14,9 +14,11 @@ import {emitterY} from './nodes/anchors'
 import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
 import {GeographicTerrain, groundYForNode, useGeographicWorld} from './terrain/GeographicWorld'
+import {VisualTestProbe} from './terrain/VisualTestProbe'
 import {useTerrainGrid} from './terrain/useTerrain'
 import {Arc} from './traffic/Arc'
 import {Pulse} from './traffic/Pulse'
+import {liveEvents, markerFor} from '../shared/radio'
 import {selectLinks} from './traffic/linkSelection'
 import type {Snapshot} from '../shared/types'
 
@@ -87,6 +89,10 @@ export function Scene({
   const linkSelection = useMemo(
     () => selectLinks(data.links, selectedId, 80),
     [data.links, selectedId],
+  )
+  const events = useMemo(
+    () => liveEvents(data.recent, data.generatedAt),
+    [data.recent, data.generatedAt],
   )
   const relatedIds = useMemo(() => {
     const set = new Set<string>()
@@ -173,6 +179,7 @@ export function Scene({
         onPointerMissed={() => onSelect(null)}
         fallback={<div className="loading">WebGL unavailable</div>}
       >
+        {import.meta.env.MODE === 'visual-test' && <VisualTestProbe geo={geo} />}
         <fog attach="fog" args={[preset.fog, r * 1.6, r * 4.6]} />
         <Sky preset={preset} siteRadiusKm={r} shadows={shadowsOn} />
         {geo.map ? (
@@ -208,21 +215,19 @@ export function Scene({
                 a={a}
                 b={b}
                 link={link}
+                event={markerFor(link, events.markers)}
                 focused={focused}
                 selectionActive={selectedId !== undefined}
               />
             ) : null
           })}
         {traffic &&
-          data.recent
-            .filter(
-              (event) =>
-                !event.senderId &&
-                data.generatedAt - event.time < 5000 &&
-                points.has(event.observerId),
-            )
+          events.pulses
+            .filter((event) => points.has(event.observerId))
             .slice(0, 30)
-            .map((event) => <Pulse key={event.id} point={points.get(event.observerId)!} />)}
+            .map((event) => (
+              <Pulse key={event.receptionId} event={event} point={points.get(event.observerId)!} />
+            ))}
         <OrbitControls
           ref={(c) => {
             director.controls.current = c

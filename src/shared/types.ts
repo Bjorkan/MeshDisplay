@@ -24,11 +24,15 @@ export type Observer = {
   presence: Presence
 }
 export type Reception = {
+  /** True when this observation was received on Beacon's live stream. */
+  live?: boolean
   id: number
   observerId: string
   time: number
   kind: number
   route: string
+  /** Snapshot v2 keeps a numeric hop count; false means the count was unavailable. */
+  hopsKnown?: boolean
   hops: number
   rssi: number | null
   snr: number | null
@@ -44,10 +48,8 @@ export type Link = {
   confidence: 'inferred' | 'direct-advert' | 'neighbor-report'
 }
 /**
- * One logical radio packet correlated across observers. Receptions that
- * share an explicit packet hash within a 30 s bucket are one packet seen
- * several times; hash-less receptions stay uncorrelated singles. Never a
- * claim that every hop was observed.
+ * One Beacon packet summary keyed by its explicit hash in the local retention
+ * window. The observer list records who received the packet, in no route order.
  */
 export type LogicalPacket = {
   id: string

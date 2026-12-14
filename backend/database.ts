@@ -10,6 +10,7 @@ import type {
   Reception,
   Snapshot,
 } from '../src/shared/types'
+import {receptionRelation} from '../src/shared/radio'
 import {SNAPSHOT_VERSION} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {config, observerPositions, site} from './config'
@@ -60,6 +61,7 @@ const insertObservation = db.query(
   `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(packetHash,observerId,time) DO UPDATE SET
    serverId=coalesce(observations.serverId,excluded.serverId),
+   hops=CASE WHEN observations.hops<0 THEN excluded.hops ELSE observations.hops END,
    rssi=coalesce(observations.rssi,excluded.rssi),snr=coalesce(observations.snr,excluded.snr),
    senderId=CASE WHEN observations.resolvedConfidence='conflict' THEN NULL WHEN observations.senderId IS NULL THEN excluded.senderId WHEN excluded.senderId IS NULL OR observations.senderId=excluded.senderId THEN observations.senderId ELSE NULL END,
    lastHop=coalesce(observations.lastHop,excluded.lastHop),
@@ -413,31 +415,22 @@ export function snapshot(source: Snapshot['source']): Snapshot {
   const nodes = localNodes.slice(0, 500),
     ids = new Set(nodes.map((n) => n.id))
   const recent = db
-    .query<Reception, [number]>(
-      'SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash FROM observations WHERE time>=? ORDER BY time DESC,id DESC LIMIT 100',
+    .query<Omit<Reception, 'live'> & {live: number}, [number, number]>(
+      'SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash,live FROM observations WHERE time BETWEEN ? AND ? ORDER BY time DESC,id DESC LIMIT 100',
     )
-    .all(now - 60000)
+    .all(now - 60000, now)
+    .map((r) => ({...r, hops: Math.max(0, r.hops), hopsKnown: r.hops >= 0, live: r.live === 1}))
   const links: Link[] = []
   for (const r of recent) {
-    if (!ids.has(r.observerId) || now - r.time > 15000) continue
-    // Every drawn link has an identified sender. The sender comes from the
-    // packet's origin key or a single high-confidence resolved source; an
-    // ambiguous or missing attribution shows as a node pulse, never a link.
-    if (r.senderId && r.senderId !== r.observerId && ids.has(r.senderId)) {
-      links.push({
-        id: String(r.id),
-        from: r.senderId,
-        to: r.observerId,
-        time: r.time,
-        confidence: r.kind === 4 && r.hops === 0 ? 'direct-advert' : 'inferred',
-      })
-    }
+    if (now - r.time > 15000) continue
+    const link = receptionRelation(r, ids)
+    if (link) links.push(link)
   }
   for (const n of db
-    .query<{observerId: string; peerId: string; time: number}, [number]>(
-      'SELECT observerId,peerId,time FROM neighbors WHERE time>=? ORDER BY time DESC LIMIT 200',
+    .query<{observerId: string; peerId: string; time: number}, [number, number]>(
+      'SELECT observerId,peerId,time FROM neighbors WHERE time BETWEEN ? AND ? ORDER BY time DESC LIMIT 200',
     )
-    .all(now - 300000)) {
+    .all(now - 300000, now)) {
     if (n.observerId !== n.peerId && ids.has(n.observerId) && ids.has(n.peerId))
       links.push({
         id: 'nb:' + n.observerId + ':' + n.peerId,
