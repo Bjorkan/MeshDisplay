@@ -192,7 +192,9 @@ export async function resolveVectorTemplate(args: {
     maxZoom,
     // The display renders plain text. Keep its configured credit for HTML-only attribution.
     attribution:
-      typeof body.attribution === 'string' && body.attribution.trim() && !/[<>]/.test(body.attribution)
+      typeof body.attribution === 'string' &&
+      body.attribution.trim() &&
+      !/[<>]/.test(body.attribution)
         ? body.attribution.trim()
         : args.attributionFallback,
   }
