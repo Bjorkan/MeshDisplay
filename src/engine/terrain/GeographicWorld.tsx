@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
-import {Map} from 'three-map-terrain'
+import {Map, Vegetation, VectorTiles, Water, type MapLayer} from 'three-map-terrain'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
 
@@ -19,6 +19,10 @@ const TILE_SEGMENTS = 64
 const N_TILES = 3
 const SKIRT_M = 150
 const EXAGGERATION = 3
+/** OpenMapTiles schema, as served by the same-origin vector proxy. */
+const VECTOR_MAX_ZOOM = 14
+const VECTOR_ATTRIBUTION_FALLBACK =
+  '© OpenMapTiles © OpenStreetMap contributors. Tiles: OpenFreeMap.'
 
 /**
  * PR1 adapter: hosts the pinned `three-map-terrain` engine behind the
@@ -65,8 +69,10 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     setError(null)
     setProgress(0)
     if (info.data?.enabled !== true) return
+    const vectorsOn = info.data?.vectorEnabled === true
     let cancelled = false
     let active: Map | null = null
+    let layers: MapLayer[] = []
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     const timer = setTimeout(() => {
       try {
@@ -90,7 +96,35 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
           },
           material: {color: '#2c4436', lights: true, fog: true},
         })
+        if (vectorsOn) {
+          const shared = new VectorTiles({
+            url: '/api/vectors/tiles/{z}/{x}/{y}.pbf',
+            schema: 'openmaptiles',
+            maxZoom: VECTOR_MAX_ZOOM,
+            attribution: info.data?.vectorAttribution ?? VECTOR_ATTRIBUTION_FALLBACK,
+          })
+          const water = new Water({
+            source: {tiles: shared},
+            material: {color: '#536678'},
+            minZoom: zoom,
+          })
+          const vegetation = new Vegetation({
+            source: {tiles: shared},
+            avoid: [water],
+            clearance: 4,
+            spacing: (z) => (z < 12 ? 18 : 9),
+            treeHeights: [6, 14],
+            bushHeights: [1, 3],
+            maxPerTile: 6000,
+            highlightColor: '#63e1ff',
+            maxDistance: (part) => (part === 'trunks' ? 1500 : 4000),
+            minZoom: zoom,
+          })
+          layers = [water, vegetation]
+          for (const layer of layers) active.addLayer(layer)
+        }
         if (disposed.current || cancelled) {
+          for (const layer of layers) active.removeLayer(layer)
           active.clean()
           return
         }
@@ -98,8 +132,9 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
         setProgress(0.1)
         void active
           .init(() => {
-            if (!cancelled) setProgress(0.7)
+            if (!cancelled) setProgress(0.5)
           })
+          .then(() => active!.whenReady())
           .then(() => {
             if (cancelled || disposed.current) return
             setProgress(1)
@@ -122,13 +157,18 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
       cancelled = true
       clearTimeout(timer)
       if (retryTimer) clearTimeout(retryTimer)
-      if (active) active.clean()
+      if (active) {
+        for (const layer of layers) active.removeLayer(layer)
+        active.clean()
+      }
       setMap(null)
     }
   }, [
     info.data?.enabled,
     info.data?.maxZoom,
     info.data?.attribution,
+    info.data?.vectorEnabled,
+    info.data?.vectorAttribution,
     site.lat,
     site.lon,
     zoom,

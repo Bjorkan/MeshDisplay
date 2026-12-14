@@ -229,6 +229,9 @@ function Display() {
           {terrainInfo.data?.enabled && (
             <small title={terrainInfo.data.attribution ?? undefined}>
               {terrainInfo.data.attribution}
+              {terrainInfo.data.vectorEnabled && terrainInfo.data.vectorAttribution
+                ? ` · Vectors: ${terrainInfo.data.vectorAttribution}`
+                : null}
             </small>
           )}
         </div>

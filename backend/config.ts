@@ -15,6 +15,10 @@ const schema = z.object({
     .string()
     .default('true')
     .transform((v) => !['', '0', 'false', 'no'].includes(v.toLowerCase())),
+  VECTOR_TILEJSON_URL: z.string().default('https://tiles.openfreemap.org/planet'),
+  VECTOR_URL: z.string().default(''),
+  VECTOR_CACHE_MB: num(500, 16, 4096).pipe(z.number().int()),
+  VECTOR_TIMEOUT_MS: num(10000, 1000, 60000).pipe(z.number().int()),
   TERRAIN_ATTRIBUTION: z.string().default(''),
   TERRAIN_ENABLED: z
     .string()

@@ -40,8 +40,30 @@ redistribution; the notes below record what was actually confirmed.
   scene falls back to the flat grid. A warmed cache keeps the last usable
   landscape through a provider outage. Offline CI uses a local synthetic Terrarium tile source through the production backend, including an incomplete-grid recovery scenario. Real-provider compatibility is verified separately.
 
+## Vectors: OpenFreeMap / OpenMapTiles (MVT)
+
+- **TileJSON:** `https://tiles.openfreemap.org/planet` (discovered at server
+  startup; the advertised `tiles[0]` template carries a versioned planet-build
+  segment, e.g. `.../planet/20261122_124456_pt/{z}/{x}/{y}.pbf`, which changes
+  on every rebuild — never hard-code the template). Override with
+  `VECTOR_URL` when a pinned template is required. Verified 2026-12-14.
+- **Dataset / version:** OpenMapTiles schema, maxzoom 14. Layers used:
+  `water`, `waterway` (lakes, rivers, coastline), woods/scrub vegetation,
+  `building` (PR3), `transportation` (PR3). `render_height`/`render_min_height`
+  where present, otherwise explicit configured estimates — never presented as
+  measurements.
+- **Licence / attribution:** map data © OpenMapTiles © OpenStreetMap
+  contributors (ODbL). Surfaced in the UI via `/api/terrain/info`
+  (`vectorAttribution`) next to the terrain credit.
+- **Access terms:** openfreemap.org/tos (verified 2026-12-14) — free as-is
+  service, no automated bulk collection. MeshDisplay proxies tiles on demand
+  for display through the same bounded on-disk LRU cache pattern as terrain
+  (`/data/cache/vectors`, per-provider keys, negative caching, no bulk
+  download or redistribution). A TileJSON/provider outage degrades to
+  terrain without vector layers, never a failed boot.
+- **Fallback:** missing tiles hide water/vegetation locally via ancestor
+  fallback inside the engine; failed vector fetches are nulls with `NO_STORE`.
+
 ## Planned (not yet sourced)
 
-- **Vector land cover / roads / buildings:** OpenFreeMap / OpenFreeMapTiles,
-  terms and layer selection to be recorded here before integration (M2.2).
 - **Weather:** Open-Meteo, caching and attribution TBD (M3).

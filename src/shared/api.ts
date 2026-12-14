@@ -96,6 +96,7 @@ const terrainInfoSchema = z.object({
   attribution: z.string().nullable(),
   maxZoom: z.number().int().min(0).max(22),
   vectorEnabled: z.boolean().optional(),
+  vectorAttribution: z.string().nullable().optional(),
 })
 const terrainGridSchema = z.object({
   rows: z.number().int().min(0).max(64),

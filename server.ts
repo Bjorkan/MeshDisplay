@@ -3,6 +3,12 @@ import {config} from './backend/config'
 import {closeDatabase, prune} from './backend/database'
 import {createTileCache} from './backend/geo/cache'
 import {DEFAULT_TERRAIN_PROVIDER, type TerrainDeps} from './backend/geo/terrain'
+import {
+  DEFAULT_VECTOR_PROVIDER,
+  DEFAULT_VECTOR_TILEJSON_URL,
+  resolveVectorTemplate,
+  type VectorDeps,
+} from './backend/geo/vector'
 import {createHttpHandler} from './backend/http'
 import {startBeaconSync} from './backend/beacon/sync'
 
@@ -47,6 +53,32 @@ const terrain: TerrainDeps | null = config.TERRAIN_ENABLED
       }
     })()
   : null
+// Vector tiles are optional: a TileJSON or template failure degrades to
+// terrain without water/vegetation layers, never a failed boot.
+const vector: VectorDeps | null = config.VECTOR_ENABLED
+  ? await (async (): Promise<VectorDeps | null> => {
+      try {
+        const provider = await resolveVectorTemplate({
+          tilejsonUrl: config.VECTOR_TILEJSON_URL || DEFAULT_VECTOR_TILEJSON_URL,
+          override: config.VECTOR_URL,
+          maxZoomFallback: DEFAULT_VECTOR_PROVIDER.maxZoom,
+          attributionFallback: DEFAULT_VECTOR_PROVIDER.attribution,
+          timeoutMs: config.VECTOR_TIMEOUT_MS,
+        })
+        return {
+          provider,
+          cache: createTileCache(
+            join(config.DATA_DIR, 'cache', 'vectors'),
+            config.VECTOR_CACHE_MB * 1024 * 1024,
+          ),
+          timeoutMs: config.VECTOR_TIMEOUT_MS,
+        }
+      } catch (e) {
+        console.error('Vector tiles disabled:', e instanceof Error ? e.message : e)
+        return null
+      }
+    })()
+  : null
 const http = createHttpHandler({
   apiOnly,
   root,
@@ -54,7 +86,7 @@ const http = createHttpHandler({
   sourceState: () => beacon.state(),
   detailsState: () => beacon.details(),
   terrain,
-  vectorEnabled: config.VECTOR_ENABLED,
+  vector,
 })
 prune()
 const server = Bun.serve({
