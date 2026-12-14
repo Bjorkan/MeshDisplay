@@ -89,7 +89,18 @@ async function scenario(name, viewport, snapshot, run) {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   if (snapshot) {
-    await page.clock.setFixedTime(fixtureTime)
+    // Keep native requestAnimationFrame and timers; a fake frame scheduler
+    // can replay missed frames under software rendering and skew the probe.
+    await page.addInitScript((time) => {
+      const NativeDate = globalThis.Date
+      globalThis.Date = new Proxy(NativeDate, {
+        apply: () => new NativeDate(time).toString(),
+        construct: (target, args, newTarget) =>
+          Reflect.construct(target, args.length ? args : [time], newTarget),
+        get: (target, key, receiver) =>
+          key === 'now' ? () => time : Reflect.get(target, key, receiver),
+      })
+    }, now)
     await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
   }
   await page.addInitScript(() => {
