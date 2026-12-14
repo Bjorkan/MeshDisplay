@@ -25,3 +25,8 @@ export function coverageState(loaded: number, expected: number, centre: boolean)
   if (!centre || loaded <= 0 || expected <= 0) return 'error'
   return loaded >= expected ? 'ready' : 'partial'
 }
+
+/** Retry only missing tiles; never evict usable terrain to recover a hole. */
+export function missingTiles<T extends {loaded: boolean; attached: boolean}>(tiles: T[]): T[] {
+  return tiles.filter((tile) => !tile.loaded || !tile.attached)
+}

@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {coverageState, hasUsableGround, terrainRenderSource} from '../src/engine/terrain/readiness'
+import {coverageState, hasUsableGround, missingTiles, terrainRenderSource} from '../src/engine/terrain/readiness'
 
 test('zero or failed ground coverage is not usable even after init resolves', () => {
   expect(hasUsableGround(() => undefined)).toBe(false)
@@ -32,4 +32,12 @@ test('partial initial coverage is not reported as complete', () => {
   expect(coverageState(1, 9, true)).toBe('partial')
   expect(coverageState(8, 9, true)).toBe('partial')
   expect(coverageState(9, 9, true)).toBe('ready')
+})
+
+test('partial recovery preserves every attached loaded tile', () => {
+  const good = {loaded: true, attached: true}
+  const failed = {loaded: false, attached: false}
+  const detached = {loaded: true, attached: false}
+  expect(missingTiles([good, failed, detached])).toEqual([failed, detached])
+  expect(missingTiles([good])).toEqual([])
 })

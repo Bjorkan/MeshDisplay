@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {Map} from 'three-map-terrain'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
-import {coverageState, hasUsableGround} from './readiness'
+import {coverageState, hasUsableGround, missingTiles} from './readiness'
 import {terrainWorldOffset, type TileFrame} from '../geo/worldFrame'
 
 export type GeographicStatus = {
@@ -157,6 +157,36 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
             setCoverage(coverageState(loaded, expected, true))
             setProgress(Math.min(1, loaded / expected))
             setReady(true)
+            // Keep the published map while retrying failed initial tiles in place.
+            function recover() {
+              if (cancelled || failed) return
+              const missing = missingTiles(
+                Object.values(candidate.tileCache).map((tile) => ({
+                  tile,
+                  loaded: tile.loaded,
+                  attached: tile.mesh.parent === candidate.terrain,
+                })),
+              )
+              if (!missing.length) return
+              void Promise.allSettled(
+                missing.map(({tile}) => {
+                  candidate.removeTileSegment(tile.x, tile.y)
+                  return candidate.addTileSegment(tile.x, tile.y)
+                }),
+              ).then(() => {
+                if (cancelled || failed) return
+                const count = Object.values(candidate.tileCache).filter(
+                  (tile) => tile.loaded && tile.mesh.parent === candidate.terrain,
+                ).length
+                setCoverage(coverageState(count, expected, true))
+                setProgress(Math.min(1, count / expected))
+                // Publish a new status even if the number of loaded tiles is unchanged:
+                // seam stitching may have changed existing station ground anchors.
+                setPublished({map: candidate, frameKey})
+                if (count < expected) retryTimer = setTimeout(recover, RETRY_DELAY_MS)
+              })
+            }
+            if (loaded < expected) retryTimer = setTimeout(recover, RETRY_DELAY_MS)
           })
           .catch((e) => fail(e instanceof Error ? e.message : 'Terrain failed to load'))
       } catch (e) {
