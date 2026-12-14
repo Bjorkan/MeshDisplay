@@ -68,6 +68,7 @@ test('TileJSON discovery prefers an explicit override and validates templates', 
         JSON.stringify({
           tiles: ['https://tiles.openfreemap.org/planet/20261122_124456_pt/{z}/{x}/{y}.pbf'],
           maxzoom: 14,
+          attribution: 'Synthetic QA geography',
         }),
         {status: 200},
       ),
@@ -75,6 +76,7 @@ test('TileJSON discovery prefers an explicit override and validates templates', 
   })
   expect(discovered.tileTemplate).toContain('{z}/{x}/{y}.pbf')
   expect(discovered.maxZoom).toBe(14)
+  expect(discovered.attribution).toBe('Synthetic QA geography')
 
   await expect(
     resolveVectorTemplate({
