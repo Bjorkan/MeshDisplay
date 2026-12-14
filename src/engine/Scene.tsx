@@ -14,6 +14,7 @@ import {GeographicTerrain, groundYForNode, useGeographicWorld} from './terrain/G
 import {useTerrainGrid} from './terrain/useTerrain'
 import {Arc} from './traffic/Arc'
 import {Pulse} from './traffic/Pulse'
+import {selectLinks} from './traffic/linkSelection'
 import type {Snapshot} from '../shared/types'
 
 /**
@@ -75,6 +76,10 @@ export function Scene({
   const elements = useRef(new Map<string, HTMLElement>())
   const director = useCameraDirector()
   const selectedPoint = selectedId ? points.get(selectedId) : undefined
+  const linkSelection = useMemo(
+    () => selectLinks(data.links, selectedId, 80),
+    [data.links, selectedId],
+  )
   // data-terrain keeps the established contract ('ready' vs 'fallback') so
   // existing visual regression waits stay valid; data-geo exposes the new
   // tile-engine lifecycle separately.
@@ -87,6 +92,7 @@ export function Scene({
       data-geo={geoState}
       data-geo-zoom={geo.zoom}
       data-geo-progress={geo.progress.toFixed(2)}
+      data-hidden-links={linkSelection.hiddenCount}
     >
       <Canvas
         camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.02, far: r * 12}}
@@ -121,10 +127,19 @@ export function Scene({
           />
         ))}
         {traffic &&
-          data.links.slice(0, 60).map((l) => {
-            const a = points.get(l.from),
-              b = points.get(l.to)
-            return a && b ? <Arc key={l.id} a={a} b={b} link={l} /> : null
+          linkSelection.visible.map(({link, focused}) => {
+            const a = points.get(link.from),
+              b = points.get(link.to)
+            return a && b ? (
+              <Arc
+                key={link.id}
+                a={a}
+                b={b}
+                link={link}
+                focused={focused}
+                selectionActive={selectedId !== undefined}
+              />
+            ) : null
           })}
         {traffic &&
           data.recent

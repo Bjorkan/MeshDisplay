@@ -9,7 +9,21 @@ import type {Link} from '../../shared/types'
  * was observed; it is NOT a measured RF trajectory (docs/ROADMAP.md 9.1).
  * The marker travels once; neighbor evidence is static.
  */
-export function Arc({a, b, link}: {a: THREE.Vector3; b: THREE.Vector3; link: Link}) {
+export function Arc({
+  a,
+  b,
+  link,
+  focused,
+  selectionActive,
+}: {
+  a: THREE.Vector3
+  b: THREE.Vector3
+  link: Link
+  /** This arc touches the selected station. */
+  focused: boolean
+  /** A station is selected, so unfocused arcs step back. */
+  selectionActive: boolean
+}) {
   const curve = useMemo(
     () =>
       new THREE.QuadraticBezierCurve3(
@@ -33,19 +47,20 @@ export function Arc({a, b, link}: {a: THREE.Vector3; b: THREE.Vector3; link: Lin
     marker.current.position.copy(curve.getPoint(Math.min(1, elapsed.current / 3.5)))
   })
   const neighbor = link.confidence === 'neighbor-report'
+  const dimmed = selectionActive && !focused
   return (
     <group>
       <Line
         points={points}
         color={neighbor ? '#93a9b5' : link.confidence === 'inferred' ? '#ffc679' : '#63e1ff'}
-        lineWidth={1.5}
+        lineWidth={focused ? 2 : 1.5}
         dashed={link.confidence !== 'direct-advert'}
         dashSize={0.5}
         gapSize={0.4}
         transparent
-        opacity={neighbor ? 0.35 : 0.85}
+        opacity={neighbor ? 0.3 : dimmed ? 0.22 : 0.85}
       />
-      {!neighbor && (
+      {!neighbor && (!selectionActive || focused) && (
         <mesh ref={marker}>
           <sphereGeometry args={[0.13, 8, 6]} />
           <meshBasicMaterial color="#fff" />
