@@ -10,8 +10,7 @@ export function stationFeatures(nodes: Node[], selectedId?: string) {
   return {
     type: 'FeatureCollection' as const,
     features: nodes.slice(0, 500).flatMap((node) => {
-      if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat))
-        return []
+      if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return []
       return [
         {
           type: 'Feature' as const,
