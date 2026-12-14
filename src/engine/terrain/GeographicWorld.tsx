@@ -1,5 +1,15 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
-import {Map, Vegetation, VectorTiles, Water, type MapLayer} from 'three-map-terrain'
+import {
+  Buildings,
+  Map,
+  ROAD_KINDS,
+  ROAD_WIDTHS,
+  Roads,
+  Vegetation,
+  VectorTiles,
+  Water,
+  type MapLayer,
+} from 'three-map-terrain'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
 
@@ -108,9 +118,28 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
             material: {color: '#536678'},
             minZoom: zoom,
           })
+          const roads = new Roads({
+            source: {tiles: shared},
+            kinds: ROAD_KINDS,
+            widths: ROAD_WIDTHS,
+            bridges: true,
+            highlightColor: '#63e1ff',
+            minZoom: zoom,
+          })
+          const buildings = new Buildings({
+            source: {tiles: shared},
+            edges: true,
+            clip: true,
+            featureColors: false,
+            highlightColor: '#63e1ff',
+            // Documented estimate for footprints without height data
+            // (Swedish detached houses): labelled as estimate, never measured.
+            defaultHeight: 8,
+            minZoom: zoom,
+          })
           const vegetation = new Vegetation({
             source: {tiles: shared},
-            avoid: [water],
+            avoid: [water, roads, buildings],
             clearance: 4,
             spacing: (z) => (z < 12 ? 18 : 9),
             treeHeights: [6, 14],
@@ -120,7 +149,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
             maxDistance: (part) => (part === 'trunks' ? 1500 : 4000),
             minZoom: zoom,
           })
-          layers = [water, vegetation]
+          layers = [water, roads, buildings, vegetation]
           for (const layer of layers) active.addLayer(layer)
         }
         if (disposed.current || cancelled) {
