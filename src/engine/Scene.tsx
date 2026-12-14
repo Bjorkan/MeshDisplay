@@ -1,4 +1,4 @@
-import {LandmarksLayer, setTheme, WaterLayer, RoofsLayer} from 'maplibre-landmarks'
+import {LandmarksLayer, setTheme, WaterLayer, RoofsLayer, type ModuleLayer} from 'maplibre-landmarks'
 import {createPortal} from 'react-dom'
 import {
   Map as LibreMap,
@@ -91,10 +91,28 @@ export function Scene(props: Props) {
     let disposeWoodland: (() => void) | undefined
     let disposeLabels: (() => void) | undefined
     let disposed = false
+    let contextLost = false
+    const customLayers: ModuleLayer[] = []
+    const addCustom = (layer: ModuleLayer, before?: string) => {
+      map.addLayer(layer, before)
+      customLayers.push(layer)
+    }
+    const disposeLayers = () => {
+      disposeLabels?.()
+      disposeLabels = undefined
+      disposeWoodland?.()
+      disposeWoodland = undefined
+      for (const layer of customLayers.splice(0).reverse()) {
+        if (map.getLayer(layer.id)) map.removeLayer(layer.id)
+        else layer.onRemove(map)
+      }
+      waterLayer = undefined
+      roofsLayer = undefined
+    }
     let sampled = false
     let expired = false
     const updateStatus = () => {
-      if (!mapConfig.terrainEnabled || !map.getSource(DEM)) return
+      if (contextLost || !mapConfig.terrainEnabled || !map.getSource(DEM)) return
       const height = renderedElevation(map, map.getCenter())
       map.getContainer().dataset.centerElevation = height === null ? 'unavailable' : String(height)
       if (height !== null) {
@@ -111,6 +129,7 @@ export function Scene(props: Props) {
       updateStatus()
     }, 12000)
     const retry = window.setInterval(() => {
+      if (contextLost) return
       for (const id of failedMetadata) {
         const source = map.getSource<RasterDEMTileSource | VectorTileSource>(id)
         source?.setUrl(id === VECTOR ? mapConfig.vectorUrl : mapConfig.demUrl)
@@ -184,7 +203,8 @@ export function Scene(props: Props) {
       } else delete host.dataset.nearbyBuildings
     })
     const addLayers = () => {
-      if (disposed || map.getLayer('mesh-stations')) return
+      if (disposed || contextLost || map.getLayer('mesh-stations')) return
+      disposeLayers()
       if (mapConfig.vectorEnabled) {
         waterLayer = new WaterLayer({
           id: 'water-3d',
@@ -194,7 +214,7 @@ export function Scene(props: Props) {
           maxTriangles: 50000,
           waves: 0,
         })
-        map.addLayer(waterLayer, 'roads')
+        addCustom(waterLayer, 'roads')
         roofsLayer = new RoofsLayer({
           id: 'building-roofs',
           source: VECTOR,
@@ -203,10 +223,10 @@ export function Scene(props: Props) {
           minZoom: 15,
           maxBuildings: 500,
         })
-        map.addLayer(roofsLayer)
+        addCustom(roofsLayer)
         disposeWoodland = addWoodland(map, mapConfig.terrainEnabled)
       }
-      map.addLayer(
+      addCustom(
         stationLayer(
           {lat, lon, radiusKm, name: latest.current.data.site.name},
           () => latest.current,
@@ -240,16 +260,41 @@ export function Scene(props: Props) {
             }
           },
         })
-        map.addLayer(layer, 'mesh-stations')
+        addCustom(layer, 'mesh-stations')
       }
       disposeLabels = addStationLabels(map, lat, (id) => {
         latest.current.onSelect(latest.current.selectedId === id ? null : id)
       })
       setTheme(map, 'day', {sky: true})
+      updateStationLabels(
+        map,
+        latest.current.data.nodes,
+        latest.current.selectedId,
+        latest.current.labels,
+      )
       setLoaded(true)
       updateStatus()
     }
     map.on('style.load', addLayers)
+    map.on('webglcontextlost', () => {
+      if (disposed) return
+      contextLost = true
+      setLoaded(false)
+      setStatus('fallback')
+      disposeLayers()
+      setLandmarkCredit('')
+      failedMetadata.clear()
+      failedTiles.clear()
+      sampled = false
+      expired = false
+    })
+    map.on('webglcontextrestored', () => {
+      if (disposed) return
+      contextLost = false
+      // MapLibre restores its style and camera. Only custom modules need reattaching.
+      if (map.isStyleLoaded()) addLayers()
+      else map.once('idle', addLayers)
+    })
 
     setLandmarkCredit('')
     map.addControl(new NavigationControl({showCompass: true}), 'top-right')
@@ -257,11 +302,7 @@ export function Scene(props: Props) {
       disposed = true
       window.clearTimeout(timer)
       window.clearInterval(retry)
-      disposeLabels?.()
-      disposeWoodland?.()
-      for (const id of ['open-landmarks', 'mesh-stations', 'building-roofs', 'water-3d']) {
-        if (map.getLayer(id)) map.removeLayer(id)
-      }
+      disposeLayers()
       map.remove()
       mapRef.current = null
     }
@@ -276,7 +317,7 @@ export function Scene(props: Props) {
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !loaded || !attributionHost) return
+    if (!map || !attributionHost) return
     const credits: string[] = []
     if (mapConfig.terrainEnabled && mapConfig.demUrl === DEFAULT_DEM_URL)
       credits.push('<a href="https://mapterhorn.com/attribution">Mapterhorn elevation</a>')
@@ -289,17 +330,17 @@ export function Scene(props: Props) {
       new AttributionControl({compact: false, customAttribution: credits}),
       attributionHost,
     )
-  }, [loaded, attributionHost, mapConfig])
+  }, [attributionHost, lat, lon, radiusKm, mapConfig])
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !loaded || !props.fullscreenHost) return
+    if (!map || !props.fullscreenHost) return
     return mountFooterControl(
       map,
       new FullscreenControl({container: document.documentElement}),
       props.fullscreenHost,
     )
-  }, [loaded, props.fullscreenHost])
+  }, [props.fullscreenHost, lat, lon, radiusKm, mapConfig])
 
   const selectedNode = data.nodes.find((item) => item.id === selectedId)
   const focusLat = selectedNode?.lat

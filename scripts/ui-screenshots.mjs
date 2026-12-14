@@ -217,6 +217,25 @@ try {
         {timeout: 30000},
       )
       await capture('15-native-woodland')
+      const camera = new URL(page.url()).hash
+      await page.evaluate(() => {
+        const canvas = document.querySelector('.scene canvas')
+        const gl = canvas.getContext('webgl2')
+        const extension = gl.getExtension('WEBGL_lose_context')
+        if (!extension) throw new Error('Expected WEBGL_lose_context in Chromium')
+        window.restoreMeshDisplayContext = () => extension.restoreContext()
+        extension.loseContext()
+      })
+      await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 30000})
+      await page.evaluate(() => window.restoreMeshDisplayContext())
+      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
+      await page.waitForFunction(
+        () => Number(document.querySelector('.map-host')?.dataset.treeCount) >= 5,
+        undefined,
+        {timeout: 30000},
+      )
+      assert.equal(new URL(page.url()).hash, camera, 'Context restoration must retain camera')
+      await capture('18-webgl-restored')
       await page.evaluate(() => (location.hash = 'map=16/57.7808/14.1647/-28/52'))
       await page.waitForFunction(
         () => Number(document.querySelector('.map-host')?.dataset.waterPieces) > 0,

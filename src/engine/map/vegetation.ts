@@ -41,6 +41,9 @@ const spruce: TreeModel = {
  * The library owns all instancing, shaders, LOD, lighting and mesh lifecycle.
  */
 export function addWoodland(map: LibreMap, terrainEnabled: boolean): () => void {
+  // Native style restoration may retain GeoJSON layers but drop custom layers.
+  if (map.getLayer(SOURCE_LAYER)) map.removeLayer(SOURCE_LAYER)
+  if (map.getSource(SOURCE)) map.removeSource(SOURCE)
   map.addSource(SOURCE, {
     type: 'geojson',
     data: {type: 'FeatureCollection', features: []},
@@ -119,6 +122,7 @@ export function addWoodland(map: LibreMap, terrainEnabled: boolean): () => void 
     map.off('idle', update)
     map.off('render', stats)
     if (map.getLayer(TREE_LAYER)) map.removeLayer(TREE_LAYER)
+    else trees.onRemove(map)
     if (map.getLayer(SOURCE_LAYER)) map.removeLayer(SOURCE_LAYER)
     if (map.getSource(SOURCE)) map.removeSource(SOURCE)
   }

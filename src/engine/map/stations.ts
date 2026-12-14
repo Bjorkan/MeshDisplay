@@ -1,5 +1,5 @@
 import {localPosition, ModuleLayer, type LayerModule} from 'maplibre-landmarks'
-import {type CustomLayerInterface, type Map as LibreMap} from 'maplibre-gl'
+import type {Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
@@ -18,7 +18,7 @@ export function stationLayer(
   site: Snapshot['site'],
   read: () => StationView,
   config: MapConfig,
-): CustomLayerInterface {
+): ModuleLayer {
   const frame = localFrame(site.lon, site.lat)
   const root = new THREE.Group()
   const objects = new THREE.Group()

@@ -60,6 +60,8 @@ export function addStationLabels(
   latitude: number,
   onSelect: (id: string) => void,
 ): () => void {
+  if (map.getLayer(LABEL_LAYER)) map.removeLayer(LABEL_LAYER)
+  if (map.getSource(SOURCE)) map.removeSource(SOURCE)
   map.addSource(SOURCE, {type: 'geojson', promoteId: 'nodeId', data: stationFeatures([])})
   map.addLayer(stationLabelStyle(latitude))
   const click = (event: {features?: {properties?: {nodeId?: unknown}}[]}) => {
