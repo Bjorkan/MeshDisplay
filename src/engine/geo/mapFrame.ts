@@ -20,4 +20,3 @@ export function localFrame(lon: number, lat: number) {
     },
   }
 }
-

@@ -41,5 +41,7 @@ test('map config controls optional sources and exaggeration', () => {
   expect(Object.keys(disabled.sources)).toEqual([])
   expect(disabled.layers.map((layer) => layer.id)).toEqual(['ground'])
   expect(() => mapConfigSchema.parse({...config, exaggeration: 0})).toThrow()
-  expect(() => mapConfigSchema.parse({...config, demUrl: 'https://secret:pass@example.com/tiles'})).toThrow()
+  expect(() =>
+    mapConfigSchema.parse({...config, demUrl: 'https://secret:pass@example.com/tiles'}),
+  ).toThrow()
 })

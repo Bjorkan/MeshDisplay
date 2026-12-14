@@ -9,8 +9,13 @@ export const DEFAULT_VECTOR_ATTRIBUTION = 'OpenFreeMap © OpenMapTiles · OpenSt
 export const publicTileJsonUrl = z.string().refine((value) => {
   try {
     const url = new URL(value)
-    return ['https:', 'http:'].includes(url.protocol) &&
-      !url.username && !url.password && !url.search && !url.hash
+    return (
+      ['https:', 'http:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
+    )
   } catch {
     return false
   }

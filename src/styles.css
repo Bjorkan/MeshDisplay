@@ -266,9 +266,11 @@ button[aria-pressed='true'] {
   will-change: transform;
 }
 
-.map-host {
+.world > .map-host {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   background: #a7bc86;
 }
 .map-station-dot {

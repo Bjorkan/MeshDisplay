@@ -42,7 +42,7 @@ function Display() {
       return mapConfigSchema.parse(await response.json())
     },
     staleTime: Infinity,
-    refetchInterval: (query) => query.state.status === 'error' ? 10000 : false,
+    refetchInterval: (query) => (query.state.status === 'error' ? 10000 : false),
   })
   const query = useQuery({
     queryKey: key,

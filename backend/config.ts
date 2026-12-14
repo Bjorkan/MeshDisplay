@@ -54,9 +54,11 @@ export const mapConfig = mapConfigSchema.parse({
   vectorEnabled: config.VECTOR_ENABLED,
   demUrl: config.MAP_DEM_URL,
   vectorUrl: config.MAP_VECTOR_URL,
-  demAttribution: config.MAP_DEM_ATTRIBUTION ||
+  demAttribution:
+    config.MAP_DEM_ATTRIBUTION ||
     (config.MAP_DEM_URL === DEFAULT_DEM_URL ? DEFAULT_DEM_ATTRIBUTION : ''),
-  vectorAttribution: config.MAP_VECTOR_ATTRIBUTION ||
+  vectorAttribution:
+    config.MAP_VECTOR_ATTRIBUTION ||
     (config.MAP_VECTOR_URL === DEFAULT_VECTOR_URL ? DEFAULT_VECTOR_ATTRIBUTION : ''),
   exaggeration: config.MAP_TERRAIN_EXAGGERATION,
 })

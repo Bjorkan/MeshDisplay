@@ -1,10 +1,14 @@
-import {Map as LibreMap, Marker, NavigationControl} from 'maplibre-gl'
+import {Map as LibreMap, Marker, NavigationControl, setWorkerUrl} from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {useEffect, useRef, useState} from 'react'
 import {validMapCoordinate} from './geo/mapElevation'
 import {DEM, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
+
+// MapLibre v6 needs an explicit bundled worker URL in Vite.
+setWorkerUrl(workerUrl)
 
 type Props = StationView & {
   mapConfig: MapConfig
@@ -23,7 +27,9 @@ export function Scene(props: Props) {
   const latest = useRef(props)
   latest.current = props
   const markers = useRef(new Map<string, {marker: Marker; button: HTMLButtonElement}>())
-  const [status, setStatus] = useState<TerrainStatus>(mapConfig.terrainEnabled ? 'loading' : 'disabled')
+  const [status, setStatus] = useState<TerrainStatus>(
+    mapConfig.terrainEnabled ? 'loading' : 'disabled',
+  )
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -54,6 +60,7 @@ export function Scene(props: Props) {
     }
     mapRef.current = map
     let demContent = false
+    const loggedErrors = new Set<string>()
     let demError = false
     let vectorError = false
     let disposed = false
@@ -69,7 +76,8 @@ export function Scene(props: Props) {
       const height = map.queryTerrainElevation(map.getCenter())
       const hasHeight = height !== null && Number.isFinite(height) && height !== 0
       if (demError) setStatus(demContent ? 'degraded' : 'fallback')
-      else if (demContent && hasHeight && map.isSourceLoaded(DEM)) {
+      else if (hasHeight && map.isSourceLoaded(DEM)) {
+        if (!hadTerrain) map.triggerRepaint()
         hadTerrain = true
         setStatus(vectorError ? 'degraded' : 'ready')
       } else if (demContent) setStatus('partial')
@@ -84,20 +92,25 @@ export function Scene(props: Props) {
     })
     map.on('error', (event) => {
       const source = (event as {sourceId?: string}).sourceId
+      const category = source ?? 'map'
+      if (!loggedErrors.has(category)) {
+        loggedErrors.add(category)
+        console.warn('Map display error', category, event.error.message.replace(/https?:\/\/\S+/g, '[provider URL]').slice(0, 240))
+      }
       if (source === DEM) demError = true
       else if (source === VECTOR) vectorError = true
       else if (!map.isStyleLoaded()) setStatus('fallback')
       updateStatus()
     })
     map.on('idle', updateStatus)
-    map.on('load', () => {
+    map.on('style.load', () => {
       if (disposed) return
       map.addLayer(
         stationLayer(
           {lat, lon, radiusKm, name: latest.current.data.site.name},
           () => latest.current,
           mapConfig,
-          () => demContent && !demError,
+          () => hadTerrain && !demError,
         ),
       )
       setLoaded(true)
@@ -177,17 +190,23 @@ export function Scene(props: Props) {
         Terrain: {status}
       </div>
       <div className="map-credits">
-        {mapConfig.terrainEnabled && (mapConfig.demUrl === DEFAULT_DEM_URL ? (
-          <a href="https://mapterhorn.com/attribution">{mapConfig.demAttribution}</a>
-        ) : mapConfig.demAttribution)}
+        {mapConfig.terrainEnabled &&
+          (mapConfig.demUrl === DEFAULT_DEM_URL ? (
+            <a href="https://mapterhorn.com/attribution">{mapConfig.demAttribution}</a>
+          ) : (
+            mapConfig.demAttribution
+          ))}
         {mapConfig.terrainEnabled && mapConfig.vectorEnabled && ' · '}
-        {mapConfig.vectorEnabled && (mapConfig.vectorUrl === DEFAULT_VECTOR_URL ? (
-          <>
-            <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
-            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·{' '}
-            <a href="https://openmaptiles.org/">OpenMapTiles</a>
-          </>
-        ) : mapConfig.vectorAttribution)}
+        {mapConfig.vectorEnabled &&
+          (mapConfig.vectorUrl === DEFAULT_VECTOR_URL ? (
+            <>
+              <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
+              <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·{' '}
+              <a href="https://openmaptiles.org/">OpenMapTiles</a>
+            </>
+          ) : (
+            mapConfig.vectorAttribution
+          ))}
       </div>
     </div>
   )
