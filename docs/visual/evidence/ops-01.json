@@ -1,0 +1,298 @@
+{
+  "screenshots": [
+    "12-terrain-fallback.png",
+    "13-terrain-recovered.png",
+    "01-desktop-overview.png",
+    "02-header.png",
+    "03-radio-activity.png",
+    "04-controls.png",
+    "05-layers-hidden.png",
+    "14-dusk-overview.png",
+    "15-low-quality.png",
+    "06-kiosk-tv.png",
+    "07-kiosk-idle.png",
+    "11-station-focus.png",
+    "16-dusk-station-focus.png",
+    "08-mobile.png",
+    "09-empty-real-backend.png",
+    "10-source-offline.png"
+  ],
+  "failures": 0,
+  "browser": "160.0.8195.19",
+  "fixtureTime": "2026-01-15T15:00:00.000Z",
+  "captures": {
+    "12-terrain-fallback.png": {
+      "url": "/?orbit=false&kiosk=false&labels=true&traffic=true&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "fallback",
+      "geography": "loading",
+      "tileZoom": "9",
+      "tileProgress": "0.10",
+      "webgl2DrawsPerFrame": [54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54, 54]
+    },
+    "13-terrain-recovered.png": {
+      "url": "/?orbit=false&kiosk=false&labels=true&traffic=true&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [40, 40, 40, 40, 40, 40, 40, 44, 44, 56, 56, 56]
+    },
+    "01-desktop-overview.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70]
+    },
+    "02-header.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [70, 70, 60, 60, 60, 60, 60, 60, 60, 56, 56, 56]
+    },
+    "03-radio-activity.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56]
+    },
+    "04-controls.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56]
+    },
+    "05-layers-hidden.png": {
+      "url": "/?orbit=false&labels=false&traffic=false&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56]
+    },
+    "14-dusk-overview.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=dusk&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [72, 72, 72, 72, 72, 72, 72, 72, 72, 72, 72, 72]
+    },
+    "15-low-quality.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&quality=low&sky=day",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [69, 69, 69, 69, 69, 69, 69, 69, 69, 69, 69, 69]
+    },
+    "06-kiosk-tv.png": {
+      "url": "/?kiosk=true&orbit=false&labels=true&traffic=true&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70]
+    },
+    "07-kiosk-idle.png": {
+      "url": "/?kiosk=true&orbit=false&labels=true&traffic=true&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56, 56]
+    },
+    "11-station-focus.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&selected=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1&sky=day&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18]
+    },
+    "16-dusk-station-focus.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=dusk&selected=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1&quality=medium",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [1920, 1080],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+    },
+    "08-mobile.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "connected",
+      "nodes": 6,
+      "canvasPixels": [390, 844],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [46, 46, 46, 46, 46, 46, 46, 46, 46, 46, 46, 46]
+    },
+    "09-empty-real-backend.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "local-backend",
+      "sourceState": null,
+      "nodes": null,
+      "canvasPixels": [1280, 720],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 19]
+    },
+    "10-source-offline.png": {
+      "url": "/?orbit=false&labels=true&traffic=true&kiosk=false&sky=day&quality=medium",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "deviceScaleFactor": 1,
+      "dataOrigin": "synthetic-snapshot",
+      "sourceState": "offline",
+      "nodes": 6,
+      "canvasPixels": [1280, 720],
+      "terrain": "ready",
+      "geography": "ready",
+      "tileZoom": "9",
+      "tileProgress": "1.00",
+      "webgl2DrawsPerFrame": [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70]
+    }
+  },
+  "fixture": "Synthetic browser API responses except the empty real-backend scenario"
+}
