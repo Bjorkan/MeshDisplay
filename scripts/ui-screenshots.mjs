@@ -6,7 +6,10 @@ import {chromium} from 'playwright'
 const output = resolve(process.env.UI_ARTIFACT_DIR || 'ui-artifacts')
 const base = process.env.UI_BASE_URL || 'http://127.0.0.1:3000'
 await mkdir(output, {recursive: true})
-const now = Date.now()
+// Freeze the wall clock for mocked snapshots, but leave timers and animation
+// frames live so tile retry, camera state and idle controls still run.
+const fixtureTime = new Date('2026-01-15T15:00:00.000Z')
+const now = fixtureTime.getTime()
 const ids = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6'].map((p) => p.repeat(32))
 const nodes = [
   ['North repeater', 'repeater', 57.94, 14.06],
@@ -70,9 +73,11 @@ const fixture = {
 }
 const browser = await chromium.launch({
   headless: true,
+  ...(process.env.UI_CHROMIUM_PATH ? {executablePath: process.env.UI_CHROMIUM_PATH} : {}),
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
 const manifest = []
+const captures = {}
 let failures = 0
 async function scenario(name, viewport, snapshot, run) {
   const context = await browser.newContext({
@@ -83,14 +88,68 @@ async function scenario(name, viewport, snapshot, run) {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
+  if (snapshot) {
+    await page.clock.setFixedTime(fixtureTime)
+    await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
+  }
+  await page.addInitScript(() => {
+    // Capture-only probe; count core WebGL2 draw entry points, not Three.js
+    // renderer.info or triangles. Ignore frames without submitted draws.
+    if (typeof WebGL2RenderingContext === 'undefined') return
+    const frames = []
+    let draws = 0
+    const proto = WebGL2RenderingContext.prototype
+    for (const name of [
+      'drawArrays',
+      'drawElements',
+      'drawArraysInstanced',
+      'drawElementsInstanced',
+    ]) {
+      const original = proto[name]
+      proto[name] = function (...args) {
+        draws++
+        return original.apply(this, args)
+      }
+    }
+    function sample() {
+      if (draws) {
+        frames.push(draws)
+        if (frames.length > 12) frames.shift()
+      }
+      draws = 0
+      requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+    window.__meshdisplayScreenshotFrames = frames
+  })
   const capture = async (filename, locator = page) => {
+    const scene = await page.evaluate(() => {
+      const world = document.querySelector('.world')
+      const canvas = world?.querySelector('canvas')
+      return {
+        canvasPixels: canvas ? [canvas.width, canvas.height] : null,
+        terrain: world?.dataset.terrain ?? null,
+        geography: world?.dataset.geo ?? null,
+        tileZoom: world?.dataset.geoZoom ?? null,
+        tileProgress: world?.dataset.geoProgress ?? null,
+        webgl2DrawsPerFrame: [...(window.__meshdisplayScreenshotFrames ?? [])],
+      }
+    })
     await locator.screenshot({
       path: resolve(output, filename + '.png'),
       animations: 'disabled',
       timeout: 20000,
     })
     manifest.push(filename + '.png')
+    captures[filename + '.png'] = {
+      url: new URL(page.url()).pathname + new URL(page.url()).search,
+      viewport,
+      deviceScaleFactor: 1,
+      dataOrigin: snapshot ? 'synthetic-snapshot' : 'local-backend',
+      sourceState: snapshot?.source ?? null,
+      nodes: snapshot?.nodes.length ?? null,
+      ...scene,
+    }
   }
   try {
     await run(page, capture)
@@ -258,6 +317,9 @@ try {
       {
         screenshots: manifest,
         failures,
+        browser: browser.version(),
+        fixtureTime: fixtureTime.toISOString(),
+        captures,
         fixture: 'Synthetic browser API responses except the empty real-backend scenario',
       },
       null,
