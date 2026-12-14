@@ -5,6 +5,7 @@ import {useEffect, useRef, useState} from 'react'
 import {validMapCoordinate} from './geo/mapElevation'
 import {DEM, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
+import {visibleLabels} from './map/labels'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
@@ -166,6 +167,34 @@ export function Scene(props: Props) {
       markers.current.delete(id)
     }
     map.triggerRepaint()
+
+    let frame = 0
+    const layout = () => {
+      frame = 0
+      const candidates = Array.from(markers.current, ([id, {button}]) => {
+        const {left, top, right, bottom} = button.getBoundingClientRect()
+        return {id, left, top, right, bottom, priority: id === selectedId ? 1 : 0}
+      })
+      const shown = labels
+        ? visibleLabels(candidates, map.getContainer().getBoundingClientRect())
+        : new Set(markers.current.keys())
+      for (const [id, {button}] of markers.current) {
+        button.style.visibility = shown.has(id) ? '' : 'hidden'
+      }
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(layout)
+    }
+    map.on('move', schedule)
+    map.on('resize', schedule)
+    map.on('idle', schedule)
+    schedule()
+    return () => {
+      cancelAnimationFrame(frame)
+      map.off('move', schedule)
+      map.off('resize', schedule)
+      map.off('idle', schedule)
+    }
   }, [data, labels, selectedId, loaded, traffic])
 
   useEffect(() => {
