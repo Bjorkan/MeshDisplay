@@ -76,8 +76,9 @@ export function Scene(props: Props) {
       if (!map.getSource(DEM) || !map.getTerrain()) return
       const height = map.queryTerrainElevation(map.getCenter())
       const hasHeight = height !== null && Number.isFinite(height) && height !== 0
+      map.getContainer().dataset.centerElevation = hasHeight ? String(height) : 'unavailable'
       if (demError) setStatus(demContent ? 'degraded' : 'fallback')
-      else if (hasHeight && map.isSourceLoaded(DEM)) {
+      else if (hasHeight) {
         if (!hadTerrain) map.triggerRepaint()
         hadTerrain = true
         setStatus(vectorError ? 'degraded' : 'ready')
@@ -115,7 +116,7 @@ export function Scene(props: Props) {
           {lat, lon, radiusKm, name: latest.current.data.site.name},
           () => latest.current,
           mapConfig,
-          () => hadTerrain && !demError,
+          () => demContent,
         ),
       )
       setLoaded(true)
