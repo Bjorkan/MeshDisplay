@@ -137,21 +137,28 @@ async function ready(page, path, title) {
 const desktop = {width: 1920, height: 1080}
 try {
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
-    let attempts = 0
-    await page.route('**/api/terrain/grid?*', (route) => {
-      attempts++
-      if (attempts <= 2) {
-        return route.fulfill({
-          json: {rows: 2, cols: 2, heights: [null, null, null, null], zoom: 9, complete: false},
-        })
-      }
+    // Geographic readiness contract: while elevation tiles AND the legacy
+    // grid both fail, the flat fallback shows; once tiles recover, the
+    // tile engine (not the grid) drives data-terrain to ready.
+    let tilesBlocked = true
+    let tileAttempts = 0
+    await page.route('**/api/terrain/tiles/*', (route) => {
+      tileAttempts++
+      if (tilesBlocked) return route.fulfill({status: 503})
       return route.continue()
     })
+    await page.route('**/api/terrain/grid?*', (route) =>
+      route.fulfill({
+        json: {rows: 2, cols: 2, heights: [null, null, null, null], zoom: 9, complete: false},
+      }),
+    )
     await ready(page, '/?orbit=false', fixture.site.name)
     await page.locator('.world[data-terrain="fallback"]').waitFor()
     await capture('12-terrain-fallback')
-    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 35000})
-    assert(attempts >= 3, 'Terrain should recover after the failed initial retry')
+    tilesBlocked = false
+    await page.locator('.world[data-geo="ready"]').waitFor({timeout: 45000})
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 15000})
+    assert(tileAttempts >= 2, 'Tile engine should have retried after the outage')
     await capture('13-terrain-recovered')
   })
   await scenario('desktop', desktop, fixture, async (page, capture) => {

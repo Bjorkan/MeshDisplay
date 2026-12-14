@@ -54,6 +54,11 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
   const metersPerUnit = useMemo(() => tileWidthMeters(site.lat, zoom) / TILE_SIZE, [site.lat, zoom])
   const scaleK = metersPerUnit * LEGACY_UNITS_PER_METER
 
+  // A failed provider (or a blocked tile route in tests) must not wedge
+  // the world: retry on a slow cadence until tiles load, mirroring the
+  // legacy grid query's 15 s refetch. Cleanup cancels pending retries.
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     disposed.current = false
     setReady(false)
@@ -62,6 +67,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     if (info.data?.enabled !== true) return
     let cancelled = false
     let active: Map | null = null
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
     const timer = setTimeout(() => {
       try {
         active = new Map({
@@ -102,6 +108,11 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
           .catch((e) => {
             if (cancelled) return
             setError(e instanceof Error ? e.message : 'Terrain failed to load')
+            // Provider outage: try again in 10 s. The flat fallback stays
+            // visible meanwhile; a recovered provider heals without reload.
+            retryTimer = setTimeout(() => {
+              if (!cancelled) setAttempt((n) => n + 1)
+            }, 10000)
           })
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Terrain failed to start')
@@ -110,10 +121,19 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     return () => {
       cancelled = true
       clearTimeout(timer)
+      if (retryTimer) clearTimeout(retryTimer)
       if (active) active.clean()
       setMap(null)
     }
-  }, [info.data?.enabled, info.data?.maxZoom, info.data?.attribution, site.lat, site.lon, zoom])
+  }, [
+    info.data?.enabled,
+    info.data?.maxZoom,
+    info.data?.attribution,
+    site.lat,
+    site.lon,
+    zoom,
+    attempt,
+  ])
 
   useEffect(
     () => () => {

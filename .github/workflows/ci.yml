@@ -16,7 +16,11 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun test
+      # --isolate: each test file gets a fresh module registry. backend/*
+      # initialises config + SQLite at import time, so shared-registry runs
+      # let file execution order decide env — order-dependent green locally,
+      # red in CI. Isolate by construction instead.
+      - run: bun test --isolate
       - name: Check formatting (show diff on failure)
         run: |
           if ! bun run format:check; then
