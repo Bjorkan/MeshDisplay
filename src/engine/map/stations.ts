@@ -70,7 +70,7 @@ export function stationLayer(
     const {data, selectedId, traffic} = read()
     const zoom = map.getZoom()
     const bounds = map.getBounds()
-    const available = config.terrainEnabled && terrainAvailable() && map.isSourceLoaded(DEM)
+    const available = config.terrainEnabled && terrainAvailable() && !!map.getSource(DEM)
     const size = THREE.MathUtils.clamp(
       (32 * 156543.03 * Math.cos((site.lat * Math.PI) / 180)) / 2 ** zoom,
       20,
