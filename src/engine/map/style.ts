@@ -2,6 +2,7 @@ import type {StyleSpecification} from 'maplibre-gl'
 import type {MapConfig} from '../../shared/mapConfig'
 
 export const DEM = 'elevation'
+const RELIEF = 'relief-elevation'
 export const VECTOR = 'landscape'
 
 /** Original miniature-map palette; no satellite imagery or external glyph assets. */
@@ -10,6 +11,13 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
     version: 8,
     sources: {
       [DEM]: {
+        type: 'raster-dem',
+        url: config.demUrl,
+        encoding: 'terrarium',
+        tileSize: 512,
+        attribution: config.demAttribution,
+      },
+      [RELIEF]: {
         type: 'raster-dem',
         url: config.demUrl,
         encoding: 'terrarium',
@@ -28,7 +36,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       {
         id: 'relief',
         type: 'hillshade',
-        source: DEM,
+        source: RELIEF,
         paint: {
           'hillshade-exaggeration': 0.45,
           'hillshade-shadow-color': '#485b44',
@@ -83,7 +91,8 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
   if (!config.terrainEnabled) {
     delete style.terrain
     delete style.sources[DEM]
-    style.layers = style.layers.filter((layer) => !('source' in layer) || layer.source !== DEM)
+    delete style.sources[RELIEF]
+    style.layers = style.layers.filter((layer) => !('source' in layer) || layer.source !== RELIEF)
   }
   if (!config.vectorEnabled) {
     delete style.sources[VECTOR]
