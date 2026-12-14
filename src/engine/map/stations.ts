@@ -5,6 +5,7 @@ import type {Snapshot} from '../../shared/types'
 import {DEM} from './style'
 import {localFrame} from '../geo/mapFrame'
 import {symbolHeight} from './symbolHeight'
+import {miniatureForest} from './vegetation'
 import type {MapConfig} from '../../shared/mapConfig'
 
 export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean}
@@ -23,7 +24,8 @@ export function stationLayer(
   const scene = new THREE.Scene()
   const camera = new THREE.Camera()
   const objects = new THREE.Group()
-  scene.add(objects, new THREE.HemisphereLight('#ffffff', '#647956', 2))
+  const forest = miniatureForest(frame)
+  scene.add(objects, forest.group, new THREE.HemisphereLight('#ffffff', '#647956', 2))
   const sun = new THREE.DirectionalLight('#fff0d4', 2)
   sun.position.set(-1, 3, 2)
   scene.add(sun)
@@ -58,6 +60,9 @@ export function stationLayer(
   const lastGood = new Map<string, {coordinate: string; height: number}>()
   const invalidate = () => {
     dirty = true
+  }
+  const updateForest = () => {
+    if (map && config.vectorEnabled) forest.update(map, config.terrainEnabled)
   }
   let pulses: {mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; time: number}[] = []
   const dynamicGeometries: THREE.BufferGeometry[] = []
@@ -179,6 +184,7 @@ export function stationLayer(
       renderer.autoClear = false
       map.on('move', invalidate)
       map.on('sourcedata', invalidate)
+      map.on('idle', updateForest)
     },
     render(_gl, args) {
       if (!renderer || !map) return
@@ -217,6 +223,8 @@ export function stationLayer(
     onRemove() {
       map?.off('move', invalidate)
       map?.off('sourcedata', invalidate)
+      map?.off('idle', updateForest)
+      forest.dispose()
       lastGood.clear()
       clearObjects()
       for (const resource of [
