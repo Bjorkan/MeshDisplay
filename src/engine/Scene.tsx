@@ -82,6 +82,7 @@ export function Scene({
       data-terrain={terrainState}
       data-geo={geoState}
       data-geo-status={geoStatus}
+      data-geo-coverage={geo.coverage}
       data-terrain-source={source}
       data-geo-zoom={geo.zoom}
       data-geo-progress={geo.progress.toFixed(2)}

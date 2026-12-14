@@ -19,3 +19,9 @@ export type TerrainRenderSource = 'tiles' | 'grid' | 'flat'
 export function terrainRenderSource(usableMap: boolean, usableGrid: boolean): TerrainRenderSource {
   return usableMap ? 'tiles' : usableGrid ? 'grid' : 'flat'
 }
+
+/** Count only loaded tiles actually attached to the rendered terrain group. */
+export function coverageState(loaded: number, expected: number, centre: boolean) {
+  if (!centre || loaded <= 0 || expected <= 0) return 'error'
+  return loaded >= expected ? 'ready' : 'partial'
+}

@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {Map} from 'three-map-terrain'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
-import {hasUsableGround} from './readiness'
+import {coverageState, hasUsableGround} from './readiness'
 import {terrainWorldOffset, type TileFrame} from '../geo/worldFrame'
 
 export type GeographicStatus = {
@@ -15,6 +15,7 @@ export type GeographicStatus = {
   scaleK: number
   zoom: number
   progress: number
+  coverage: 'disabled' | 'loading' | 'partial' | 'ready' | 'error'
 }
 
 const TILE_SIZE = 600
@@ -52,6 +53,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState(0)
+  const [coverage, setCoverage] = useState<GeographicStatus['coverage']>('loading')
   const disposed = useRef(false)
 
   const zoom = useMemo(
@@ -73,6 +75,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     setReady(false)
     setError(null)
     setProgress(0)
+    setCoverage('loading')
     if (info.data?.enabled !== true) return
     let cancelled = false
     let active: Map | null = null
@@ -95,6 +98,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
       setReady(false)
       setProgress(0)
       setError(message)
+      setCoverage('error')
       retryTimer = setTimeout(() => {
         if (!cancelled) setAttempt((n) => n + 1)
       }, RETRY_DELAY_MS)
@@ -146,7 +150,12 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
             }
             clearTimeout(deadline)
             setPublished({map: candidate, frameKey})
-            setProgress(1)
+            const loaded = Object.values(candidate.tileCache).filter(
+              (tile) => tile.loaded && tile.mesh.parent === candidate.terrain,
+            ).length
+            const expected = N_TILES * N_TILES
+            setCoverage(coverageState(loaded, expected, true))
+            setProgress(Math.min(1, loaded / expected))
             setReady(true)
           })
           .catch((e) => fail(e instanceof Error ? e.message : 'Terrain failed to load'))
@@ -188,6 +197,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     scaleK,
     zoom,
     progress,
+    coverage: info.data?.enabled !== true ? 'disabled' : map ? coverage : error ? 'error' : 'loading',
   } as GeographicStatus
 }
 

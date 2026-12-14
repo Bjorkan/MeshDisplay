@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {hasUsableGround, terrainRenderSource} from '../src/engine/terrain/readiness'
+import {coverageState, hasUsableGround, terrainRenderSource} from '../src/engine/terrain/readiness'
 
 test('zero or failed ground coverage is not usable even after init resolves', () => {
   expect(hasUsableGround(() => undefined)).toBe(false)
@@ -24,4 +24,12 @@ test('fallback is selected until the tile map has usable coverage', () => {
   expect(terrainRenderSource(false, true)).toBe('grid')
   expect(terrainRenderSource(true, true)).toBe('tiles')
   expect(terrainRenderSource(true, false)).toBe('tiles')
+})
+
+test('partial initial coverage is not reported as complete', () => {
+  expect(coverageState(0, 9, false)).toBe('error')
+  expect(coverageState(8, 9, false)).toBe('error')
+  expect(coverageState(1, 9, true)).toBe('partial')
+  expect(coverageState(8, 9, true)).toBe('partial')
+  expect(coverageState(9, 9, true)).toBe('ready')
 })
