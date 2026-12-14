@@ -14,6 +14,7 @@ export type GeoPoint = {lon: number; lat: number; heightM: number}
 /** Library-local coordinates are X east, Y north, Z up. World is Y up, km. */
 export type TileFrame = {
   scaleK: number
+  origin: LibraryPoint
   zoom: number
   exaggeration: number
   baseAltitudeM: number
@@ -42,13 +43,20 @@ function finitePoint(p: LibraryPoint) {
   return Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)
 }
 
+const ZERO: LibraryPoint = {x: 0, y: 0, z: 0}
+
 /** Exactly the transform used by the Three.js terrain group. */
-export function libraryToWorld(p: LibraryPoint, scaleK: number): WorldPoint {
-  return [p.x * scaleK, p.z * scaleK, -p.y * scaleK]
+export function libraryToWorld(p: LibraryPoint, scaleK: number, origin = ZERO): WorldPoint {
+  return [(p.x - origin.x) * scaleK, (p.z - origin.z) * scaleK, -(p.y - origin.y) * scaleK]
 }
 
-export function worldToLibrary([x, y, z]: WorldPoint, scaleK: number): LibraryPoint {
-  return {x: x / scaleK, y: -z / scaleK, z: y / scaleK}
+export function worldToLibrary([x, y, z]: WorldPoint, scaleK: number, origin = ZERO): LibraryPoint {
+  return {x: x / scaleK + origin.x, y: -z / scaleK + origin.y, z: y / scaleK + origin.z}
+}
+
+/** Translation applied outside the rotated/scaled terrain primitive. */
+export function terrainWorldOffset(origin: LibraryPoint, scaleK: number): WorldPoint {
+  return libraryToWorld(ZERO, scaleK, origin)
 }
 
 /**
@@ -61,6 +69,7 @@ export function createWorldFrame(site: SiteOrigin, tile: TileFrame | null) {
     !tile ||
     (Number.isFinite(tile.scaleK) &&
       tile.scaleK > 0 &&
+      finitePoint(tile.origin) &&
       Number.isFinite(tile.exaggeration) &&
       tile.exaggeration > 0 &&
       Number.isFinite(tile.baseAltitudeM))
@@ -70,10 +79,10 @@ export function createWorldFrame(site: SiteOrigin, tile: TileFrame | null) {
     if (tile) {
       // The pinned library's antimeridian wrapping is not established by
       // GEO-01. Reject a crossing rather than place an object a world away.
-      if (Math.abs(lon - site.lon) > 180) return null
+      if (lon === 180 || Math.abs(lon - site.lon) > 180) return null
       try {
         const p = tile.position({lon, lat, heightM})
-        return finitePoint(p) ? libraryToWorld(p, tile.scaleK) : null
+        return finitePoint(p) ? libraryToWorld(p, tile.scaleK, tile.origin) : null
       } catch {
         return null
       }
@@ -90,9 +99,9 @@ export function createWorldFrame(site: SiteOrigin, tile: TileFrame | null) {
     if (!point.every(Number.isFinite) || !validScale) return null
     if (tile) {
       try {
-        const p = tile.location(worldToLibrary(point, tile.scaleK))
+        const p = tile.location(worldToLibrary(point, tile.scaleK, tile.origin))
         if (!validGeo(p.lon, p.lat) || !Number.isFinite(p.heightM)) return null
-        if (Math.abs(p.lon - site.lon) > 180) return null
+        if (p.lon === 180 || Math.abs(p.lon - site.lon) > 180) return null
         return p
       } catch {
         return null
@@ -124,7 +133,7 @@ export function createWorldFrame(site: SiteOrigin, tile: TileFrame | null) {
         if (!p || !finitePoint(p)) return null
         const heightAboveBaseM = (p.z * tile.scaleK) / (LEGACY_UNITS_PER_METER * tile.exaggeration)
         return {
-          point: libraryToWorld(p, tile.scaleK),
+          point: libraryToWorld(p, tile.scaleK, tile.origin),
           heightM: heightAboveBaseM + tile.baseAltitudeM,
           source: 'rendered',
           zoom: tile.zoom,

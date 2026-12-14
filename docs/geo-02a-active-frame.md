@@ -3,7 +3,10 @@
 Candidate based on GEO-05a, not final GEO-02 acceptance. The visible tile map
 owns the projection. Its getPosition/getLocation and passive mesh sample are
 adapted to world kilometres with the same X-east, Y-up, Z-south transform as
-the rendered terrain group. Scene computes one anchor per node and supplies
+the rendered terrain group, including an explicit translation to the exact
+site origin. All projection and mesh queries pass loadTile: false, because
+3.5.7 otherwise initiates a request even for an analytic coordinate lookup.
+Scene computes one anchor per node and supplies
 it to station geometry, label/arc endpoints and focus. Unknown coordinates or
 missing tile samples are not placed on invented ground. Flat/grid fallback
 keeps the existing local approximation, and unknown physical elevation is null.

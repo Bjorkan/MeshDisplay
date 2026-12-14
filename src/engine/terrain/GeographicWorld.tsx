@@ -1,10 +1,9 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {Map} from 'three-map-terrain'
-import {Vector3} from 'three'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
 import {hasUsableGround} from './readiness'
-import type {TileFrame} from '../geo/worldFrame'
+import {terrainWorldOffset, type TileFrame} from '../geo/worldFrame'
 
 export type GeographicStatus = {
   /** Published only after usable initial ground coverage is confirmed. */
@@ -43,7 +42,8 @@ const RETRY_DELAY_MS = 10000
  * `map.terrain` in `<group rotation-x={-PI/2} scale={k}>` with
  * `k = metresPerUnit * LEGACY_UNITS_PER_METER`, so a library point
  * (x east, y north, z up) lands at legacy (X east, Y up, Z south) in
- * kilometres. Consumers use `tileFrameForStatus` for this same transform. Vertical therefore
+ * kilometres. A translation puts the exact site at world X/Z zero. Consumers
+ * use `tileFrameForStatus` for this same transform. Vertical therefore
  * stays `(heightM / 1000) * EXAGGERATION`, matching the old grid.
  */
 export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: number}) {
@@ -192,9 +192,14 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
 }
 
 export function GeographicTerrain({status}: {status: GeographicStatus}) {
-  if (!status.map) return null
+  const frame = tileFrameForStatus(status)
+  if (!status.map || !frame) return null
   return (
-    <group rotation-x={-Math.PI / 2} scale={status.scaleK}>
+    <group
+      position={terrainWorldOffset(frame.origin, frame.scaleK)}
+      rotation-x={-Math.PI / 2}
+      scale={frame.scaleK}
+    >
       <primitive object={status.map.terrain} />
     </group>
   )
@@ -234,13 +239,15 @@ export function tileFrameForStatus(status: GeographicStatus): TileFrame | null {
   if (!status.enabled || !status.ready || !map) return null
   return {
     scaleK: status.scaleK,
+    origin: map.getPosition({...map.geoLocation, alt: BASE_ALTITUDE_M}, {loadTile: false}),
     zoom: status.zoom,
     exaggeration: EXAGGERATION,
     baseAltitudeM: BASE_ALTITUDE_M,
-    position: ({lon, lat, heightM}) => map.getPosition({lon, lat, alt: heightM}),
-    location: ({x, y, z}) => {
-      const p = map.getLocation(new Vector3(x, y, z))
-      return {lon: p.lon, lat: p.lat, heightM: p.alt ?? NaN}
+    position: ({lon, lat, heightM}) =>
+      map.getPosition({lon, lat, alt: heightM}, {loadTile: false}),
+    location: (point) => {
+      const p = map.getLocation(point)
+      return {lon: p.lon, lat: p.lat, heightM: p.alt}
     },
     ground: ({lon, lat}) => map.getTerrainPositionSync({lon, lat}, {loadTile: false}),
   }

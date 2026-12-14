@@ -3,28 +3,30 @@ import {
   createWorldFrame,
   libraryToWorld,
   worldToLibrary,
+  terrainWorldOffset,
   type TileFrame,
 } from '../src/engine/geo/worldFrame'
 
 const site = {lon: 14.1618, lat: 57.7826, radiusKm: 50}
 const tile: TileFrame = {
   scaleK: 0.05,
+  origin: {x: 240, y: -180, z: 0},
   zoom: 9,
   exaggeration: 3,
   baseAltitudeM: 0,
   position: ({lon, lat, heightM}) => ({
-    x: (lon - site.lon) * 1200,
-    y: (lat - site.lat) * 2220,
+    x: 240 + (lon - site.lon) * 1200,
+    y: -180 + (lat - site.lat) * 2220,
     z: (heightM * 0.003) / 0.05,
   }),
   location: ({x, y, z}) => ({
-    lon: site.lon + x / 1200,
-    lat: site.lat + y / 2220,
+    lon: site.lon + (x - 240) / 1200,
+    lat: site.lat + (y + 180) / 2220,
     heightM: (z * 0.05) / 0.003,
   }),
   ground: ({lon, lat}) => ({
-    x: (lon - site.lon) * 1200,
-    y: (lat - site.lat) * 2220,
+    x: 240 + (lon - site.lon) * 1200,
+    y: -180 + (lat - site.lat) * 2220,
     z: 12,
   }),
 }
@@ -33,6 +35,10 @@ test('library transform uses exactly the rendered group axes and scale', () => {
   const p = {x: 4, y: 6, z: 8}
   expect(libraryToWorld(p, 0.25)).toEqual([1, 2, -1.5])
   expect(worldToLibrary([1, 2, -1.5], 0.25)).toEqual(p)
+  const origin = {x: 4, y: 6, z: 0}
+  expect(terrainWorldOffset(origin, 0.25)).toEqual([-1, 0, 1.5])
+  expect(libraryToWorld(p, 0.25, origin)[0]).toBe(0)
+  expect(worldToLibrary([0, 2, 0], 0.25, origin)).toEqual(p)
 })
 
 test('tile frame uses engine projection and round-trips true height', () => {
@@ -79,4 +85,5 @@ test('fallback preserves unknown height and supports wrapped longitude', () => {
 test('unsupported tile antimeridian crossing degrades explicitly', () => {
   const frame = createWorldFrame({...site, lon: 179.9}, tile)
   expect(frame.geoToWorld(-179.9, site.lat)).toBeNull()
+  expect(frame.geoToWorld(180, site.lat)).toBeNull()
 })
