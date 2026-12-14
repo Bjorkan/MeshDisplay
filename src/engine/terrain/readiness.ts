@@ -1,0 +1,21 @@
+/**
+ * Initial terrain activation is a local coverage check, not a claim that
+ * every tile or vector layer has loaded. three-map-terrain 3.5.7 can resolve
+ * init() successfully after every elevation request fails (GEO-01).
+ */
+export function hasUsableGround(
+  sample: () => {x: number; y: number; z: number} | null | undefined,
+): boolean {
+  try {
+    const p = sample()
+    return !!p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)
+  } catch {
+    return false
+  }
+}
+
+export type TerrainRenderSource = 'tiles' | 'grid' | 'flat'
+
+export function terrainRenderSource(usableMap: boolean, usableGrid: boolean): TerrainRenderSource {
+  return usableMap ? 'tiles' : usableGrid ? 'grid' : 'flat'
+}

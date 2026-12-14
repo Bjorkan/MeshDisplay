@@ -9,6 +9,7 @@ import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
 import {GeographicTerrain, groundYForNode, useGeographicWorld} from './terrain/GeographicWorld'
 import {useTerrainGrid} from './terrain/useTerrain'
+import {terrainRenderSource} from './terrain/readiness'
 import {Arc} from './traffic/Arc'
 import {Pulse} from './traffic/Pulse'
 import type {Snapshot} from '../shared/types'
@@ -69,13 +70,17 @@ export function Scene({
   // data-terrain keeps the established contract ('ready' vs 'fallback') so
   // existing visual regression waits stay valid; data-geo exposes the new
   // tile-engine lifecycle separately.
-  const terrainState = geo.ready || terrain.grid ? 'ready' : 'fallback'
-  const geoState = !geo.map ? 'disabled' : geo.ready ? 'ready' : 'loading'
+  const source = terrainRenderSource(geo.enabled && geo.ready && geo.map !== null, !!terrain.grid)
+  const terrainState = source === 'flat' ? 'fallback' : 'ready'
+  const geoState = !geo.enabled ? 'disabled' : geo.ready ? 'ready' : 'loading'
+  const geoStatus = geo.enabled && geo.error ? 'error' : geoState
   return (
     <div
       className="world"
       data-terrain={terrainState}
       data-geo={geoState}
+      data-geo-status={geoStatus}
+      data-terrain-source={source}
       data-geo-zoom={geo.zoom}
       data-geo-progress={geo.progress.toFixed(2)}
     >
@@ -89,7 +94,7 @@ export function Scene({
         <fog attach="fog" args={['#101e2b', r * 1.6, r * 4]} />
         <ambientLight intensity={1.1} />
         <directionalLight position={[30, 60, 15]} intensity={2} />
-        {geo.map ? (
+        {source === 'tiles' ? (
           <GeographicTerrain status={geo} />
         ) : terrain.grid ? (
           <TerrainMesh grid={terrain.grid} bounds={terrain.bounds} />

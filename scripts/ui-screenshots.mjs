@@ -154,12 +154,20 @@ try {
       }),
     )
     await ready(page, '/?orbit=false', fixture.site.name)
-    await page.locator('.world[data-terrain="fallback"]').waitFor()
+    // Wait for a real failed initialization, not just the first loading frame.
+    await page
+      .locator('.world[data-geo-status="error"][data-terrain-source="flat"]')
+      .waitFor({timeout: 45000})
+    assert.equal(await page.locator('.world').getAttribute('data-terrain'), 'fallback')
     await capture('12-terrain-fallback')
+    const attemptsBeforeRecovery = tileAttempts
+    assert(attemptsBeforeRecovery > 0, 'Initial outage must exercise the tile route')
     tilesBlocked = false
-    await page.locator('.world[data-geo="ready"]').waitFor({timeout: 45000})
+    await page
+      .locator('.world[data-geo="ready"][data-terrain-source="tiles"]')
+      .waitFor({timeout: 45000})
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 15000})
-    assert(tileAttempts >= 2, 'Tile engine should have retried after the outage')
+    assert(tileAttempts > attemptsBeforeRecovery, 'Tile engine should retry after the outage')
     await capture('13-terrain-recovered')
   })
   await scenario('desktop', desktop, fixture, async (page, capture) => {

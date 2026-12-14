@@ -2,11 +2,13 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {Map} from 'three-map-terrain'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
+import {hasUsableGround} from './readiness'
 
 export type GeographicStatus = {
-  /** Library map instance, or null while loading/disabled/failed. */
+  /** Published only after usable initial ground coverage is confirmed. */
   map: Map | null
   ready: boolean
+  enabled: boolean
   error: string | null
   /** Legacy scene units per library unit (scales library terrain into km space). */
   scaleK: number
@@ -19,6 +21,8 @@ const TILE_SEGMENTS = 64
 const N_TILES = 3
 const SKIRT_M = 150
 const EXAGGERATION = 3
+const INIT_TIMEOUT_MS = 30000
+const RETRY_DELAY_MS = 10000
 
 /**
  * PR1 adapter: hosts the pinned `three-map-terrain` engine behind the
@@ -67,7 +71,30 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     if (info.data?.enabled !== true) return
     let cancelled = false
     let active: Map | null = null
+    let failed = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
+    let deadline: ReturnType<typeof setTimeout> | undefined
+
+    function disposeActive() {
+      const current = active
+      active = null
+      current?.clean()
+    }
+
+    function fail(message: string) {
+      if (cancelled || failed) return
+      failed = true
+      clearTimeout(deadline)
+      disposeActive()
+      setMap(null)
+      setReady(false)
+      setProgress(0)
+      setError(message)
+      retryTimer = setTimeout(() => {
+        if (!cancelled) setAttempt((n) => n + 1)
+      }, RETRY_DELAY_MS)
+    }
+
     const timer = setTimeout(() => {
       try {
         active = new Map({
@@ -91,38 +118,43 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
           material: {color: '#2c4436', lights: true, fog: true},
         })
         if (disposed.current || cancelled) {
-          active.clean()
+          disposeActive()
           return
         }
-        setMap(active)
+        const candidate = active
         setProgress(0.1)
-        void active
+        deadline = setTimeout(() => fail('Terrain initialization timed out'), INIT_TIMEOUT_MS)
+        void candidate
           .init(() => {
-            if (!cancelled) setProgress(0.7)
+            if (!cancelled && !failed) setProgress(0.7)
           })
           .then(() => {
-            if (cancelled || disposed.current) return
+            if (cancelled || disposed.current || failed) return
+            // A resolved init() alone is not proof of usable geometry.
+            if (
+              !hasUsableGround(() =>
+                candidate.getTerrainPositionSync({lat: site.lat, lon: site.lon}, {loadTile: false}),
+              )
+            ) {
+              fail('No usable terrain coverage at site centre')
+              return
+            }
+            clearTimeout(deadline)
+            setMap(candidate)
             setProgress(1)
             setReady(true)
           })
-          .catch((e) => {
-            if (cancelled) return
-            setError(e instanceof Error ? e.message : 'Terrain failed to load')
-            // Provider outage: try again in 10 s. The flat fallback stays
-            // visible meanwhile; a recovered provider heals without reload.
-            retryTimer = setTimeout(() => {
-              if (!cancelled) setAttempt((n) => n + 1)
-            }, 10000)
-          })
+          .catch((e) => fail(e instanceof Error ? e.message : 'Terrain failed to load'))
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Terrain failed to start')
+        fail(e instanceof Error ? e.message : 'Terrain failed to start')
       }
     }, 0)
     return () => {
       cancelled = true
       clearTimeout(timer)
-      if (retryTimer) clearTimeout(retryTimer)
-      if (active) active.clean()
+      clearTimeout(retryTimer)
+      clearTimeout(deadline)
+      disposeActive()
       setMap(null)
     }
   }, [
@@ -142,7 +174,15 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     [],
   )
 
-  return {map, ready, error, scaleK, zoom, progress} as GeographicStatus
+  return {
+    map,
+    ready,
+    enabled: info.data?.enabled === true,
+    error,
+    scaleK,
+    zoom,
+    progress,
+  } as GeographicStatus
 }
 
 export function GeographicTerrain({status}: {status: GeographicStatus}) {
