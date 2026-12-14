@@ -1,10 +1,10 @@
 # MeshDisplay
 
-A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party; powered by a configured Beacon instance. Bun, TypeScript, TanStack Start/Router/Query, React Three Fiber, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
+A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party; powered by a configured Beacon instance. Bun, TypeScript, TanStack Start/Router/Query, MapLibre GL JS, MapLibre Landmarks, Three.js, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
 
 ## Development preview
 
-This is an initial implementation, not a production release. With `TERRAIN_ENABLED=true` (the default) the scene renders real Terrarium elevation with terrain-anchored stations, falling back to the flat local grid when tiles are unavailable; roads, buildings and vegetation are not yet rendered. No simulated nodes or traffic are injected. Click a station or its label for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for terrain terms and attribution.
+This is a development preview. MapLibre loads real elevation and vector tiles directly in the browser; MapLibre Landmarks renders the 3D environment. No simulated nodes or traffic are injected. Select a station for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
 
 ```sh
 cp .env.example .env

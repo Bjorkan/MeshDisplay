@@ -26,7 +26,7 @@ PR #15 targets one geographic/rendering stack: MapLibre GL JS 6.22.0, MapLibre L
 - Keep a small footer mount adapter and custom-layer reattachment hook. MapLibre restores its style/camera; Landmarks manages module/GL resources and injects its own model attribution source into MapLibre's native AttributionControl.
 - Roofs require actual compatible tagged attributes and feature IDs. Ordinary untagged footprints stay native extrusions. No invented measured roof or antenna heights.
 - The depth-probe LabelOcclusion module does not account for elevated station symbols. Do not hide correctly placed labels using a ground-only probe. MapLibre native symbol collisions remain enabled.
-- Legacy backend terrain routes remain for API compatibility only; they are not used by the production map. Removing public endpoints requires a separate compatibility decision.
+- The legacy backend terrain engine and API have been removed at the owner's direction. MapLibre owns DEM requests and caching; old endpoints return HTTP 410.
 
 ## Verification
 

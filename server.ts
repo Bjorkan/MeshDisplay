@@ -1,8 +1,6 @@
-import {join, resolve} from 'node:path'
+import {resolve} from 'node:path'
 import {config, mapConfig} from './backend/config'
 import {closeDatabase, prune} from './backend/database'
-import {createTileCache} from './backend/geo/cache'
-import {DEFAULT_TERRAIN_PROVIDER, type TerrainDeps} from './backend/geo/terrain'
 import {createHttpHandler} from './backend/http'
 import {startBeaconSync} from './backend/beacon/sync'
 
@@ -22,39 +20,12 @@ let dirty = true
 const beacon = startBeaconSync(() => {
   dirty = true
 })
-const terrain: TerrainDeps | null = config.TERRAIN_ENABLED
-  ? (() => {
-      // Fail fast on a malformed template so a typo degrades to flat
-      // terrain at startup, not to per-request 500s.
-      try {
-        const probe = config.TERRAIN_URL.replace('{z}', '0').replace('{x}', '0').replace('{y}', '0')
-        const url = new URL(probe)
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('unsupported protocol')
-      } catch {
-        throw new Error(`Invalid TERRAIN_URL: ${config.TERRAIN_URL}`)
-      }
-      return {
-        provider: {
-          urlTemplate: config.TERRAIN_URL,
-          maxZoom: DEFAULT_TERRAIN_PROVIDER.maxZoom,
-          attribution: config.TERRAIN_ATTRIBUTION || DEFAULT_TERRAIN_PROVIDER.attribution,
-        },
-        cache: createTileCache(
-          join(config.DATA_DIR, 'cache', 'terrain'),
-          config.TERRAIN_CACHE_MB * 1024 * 1024,
-        ),
-        timeoutMs: config.TERRAIN_TIMEOUT_MS,
-      }
-    })()
-  : null
 const http = createHttpHandler({
   apiOnly,
   root,
   tanstackFetch: (req) => handler!.fetch(req),
   sourceState: () => beacon.state(),
   detailsState: () => beacon.details(),
-  terrain,
-  vectorEnabled: config.VECTOR_ENABLED,
   mapConfig,
 })
 prune()

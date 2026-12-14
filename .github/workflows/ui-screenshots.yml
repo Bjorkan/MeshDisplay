@@ -25,8 +25,6 @@ jobs:
       MAP_VECTOR_URL: http://127.0.0.1:3001/vector.json
       MAP_DEM_ATTRIBUTION: Synthetic terrain fixture
       MAP_VECTOR_ATTRIBUTION: Synthetic vector fixture
-      TERRAIN_URL: http://127.0.0.1:3001/{z}/{x}/{y}.png
-      TERRAIN_ATTRIBUTION: Synthetic terrain fixture
       PORT: '3000'
       SITE_NAME: MeshDisplay
     steps:
