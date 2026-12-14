@@ -1,4 +1,4 @@
-import {acquireCore, releaseCore} from 'maplibre-landmarks'
+import {localPosition, ModuleLayer, originAt, type LayerModule} from 'maplibre-landmarks'
 import {type CustomLayerInterface, type Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
@@ -21,14 +21,11 @@ export function stationLayer(
   config: MapConfig,
 ): CustomLayerInterface {
   const frame = localFrame(site.lon, site.lat)
-  const scene = new THREE.Scene()
-  const camera = new THREE.Camera()
+  const siteOrigin = originAt([site.lon, site.lat])
+  const root = new THREE.Group()
   const objects = new THREE.Group()
   const forest = miniatureForest(frame)
-  scene.add(objects, forest.group, new THREE.HemisphereLight('#ffffff', '#647956', 2))
-  const sun = new THREE.DirectionalLight('#fff0d4', 2)
-  sun.position.set(-1, 3, 2)
-  scene.add(sun)
+  root.add(objects, forest.group)
   const models = stationModels()
   const pulseGeometry = new THREE.SphereGeometry(0.1, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
@@ -46,7 +43,6 @@ export function stationLayer(
     }),
   }
   let map: LibreMap | undefined
-  let renderer: THREE.WebGLRenderer | undefined
   let signature = ''
   let lastSample = -Infinity
   let dirty = true
@@ -152,20 +148,23 @@ export function stationLayer(
     map.getContainer().dataset.linkCount = String(linkCount)
   }
 
-  return {
-    id: 'mesh-stations',
-    type: 'custom',
-    renderingMode: '3d',
-    onAdd(instance, gl) {
+  const module: LayerModule = {
+    onAdd({map: instance, scene}) {
       map = instance
-      // The plugin's default core owns one WebGLRenderer for all custom layers on this map.
-      renderer = acquireCore(instance, gl).renderer as THREE.WebGLRenderer
+      scene.add(root)
       map.on('move', invalidate)
       map.on('sourcedata', invalidate)
       map.on('idle', updateForest)
     },
-    render(_gl, args) {
-      if (!renderer || !map) return
+    update() {
+      invalidate()
+      map?.triggerRepaint()
+    },
+    place(origin) {
+      // Retain the proven site-local metric geometry, but let Landmarks own the
+      // camera, current render origin, lighting, renderer state and frame lifecycle.
+      root.position.set(...localPosition(origin, [site.lon, site.lat]))
+      root.scale.setScalar(siteOrigin.scale / origin.scale)
       const now = performance.now()
       const view = read()
       if (
@@ -180,23 +179,16 @@ export function stationLayer(
         dirty = false
         synchronize()
       }
-      camera.projectionMatrix
-        .fromArray(args.defaultProjectionData.mainMatrix)
-        .multiply(frame.transform)
-      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-      let animating = false
+      root.updateMatrixWorld(true)
       for (const {mesh, curve, time} of pulses) {
         const t = (Date.now() - time) / 3500
         mesh.visible = t >= 0 && t <= 1
-        if (mesh.visible) {
-          curve.getPoint(t, mesh.position)
-          animating = true
-        }
+        if (mesh.visible) curve.getPoint(t, mesh.position)
       }
-      renderer.resetState()
-      renderer.setViewport(0, 0, _gl.drawingBufferWidth, _gl.drawingBufferHeight)
-      renderer.render(scene, camera)
-      if (animating || dirty) map.triggerRepaint()
+    },
+    frame() {
+      if (pulses.some(({time}) => Date.now() >= time && Date.now() - time <= 3500)) return true
+      return dirty ? 100 : false
     },
     onRemove() {
       map?.off('move', invalidate)
@@ -208,9 +200,9 @@ export function stationLayer(
       clearObjects()
       for (const resource of [pulseGeometry, selectedMaterial, ...Object.values(linkMaterials)])
         resource.dispose()
-      if (map) releaseCore(map)
-      renderer = undefined
+      root.removeFromParent()
       map = undefined
     },
   }
+  return new ModuleLayer('mesh-stations', module)
 }
