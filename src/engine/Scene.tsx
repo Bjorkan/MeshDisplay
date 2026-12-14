@@ -1,9 +1,16 @@
-import {Map as LibreMap, Marker, NavigationControl, setWorkerUrl} from 'maplibre-gl'
+import {
+  Map as LibreMap,
+  Marker,
+  NavigationControl,
+  type RasterDEMTileSource,
+  type VectorTileSource,
+  setWorkerUrl,
+} from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {useEffect, useRef, useState} from 'react'
-import {validMapCoordinate} from './geo/mapElevation'
-import {DEM, VECTOR, landscapeStyle} from './map/style'
+import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
+import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
 import {visibleLabels} from './map/labels'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
@@ -33,7 +40,6 @@ export function Scene(props: Props) {
   )
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!host.current || !validMapCoordinate(lon, lat)) return
@@ -60,36 +66,36 @@ export function Scene(props: Props) {
       return
     }
     mapRef.current = map
-    let demContent = false
     const loggedErrors = new Set<string>()
-    let demError = false
-    let vectorError = false
+    const failedSources = new Set<string>()
     let disposed = false
-    let hadTerrain = !mapConfig.terrainEnabled
+    let sampled = false
+    let expired = false
+    const updateStatus = () => {
+      if (!mapConfig.terrainEnabled || !map.getSource(DEM)) return
+      const height = renderedElevation(map, map.getCenter())
+      map.getContainer().dataset.centerElevation = height === null ? 'unavailable' : String(height)
+      if (height !== null) {
+        sampled = true
+        setStatus(failedSources.size ? 'degraded' : 'ready')
+      } else if (expired || failedSources.has(DEM)) {
+        setStatus(sampled ? 'degraded' : 'fallback')
+      } else {
+        setStatus(sampled ? 'partial' : 'loading')
+      }
+    }
     const timer = window.setTimeout(() => {
-      if (!disposed && !hadTerrain) setStatus('fallback')
+      expired = true
+      updateStatus()
     }, 12000)
     const retry = window.setInterval(() => {
-      if (!disposed && !hadTerrain) setAttempt((value) => value + 1)
-    }, 20000)
-    const updateStatus = () => {
-      if (!map.getSource(DEM) || !map.getTerrain()) return
-      const height = map.queryTerrainElevation(map.getCenter())
-      const hasHeight = height !== null && Number.isFinite(height) && height !== 0
-      map.getContainer().dataset.centerElevation = hasHeight ? String(height) : 'unavailable'
-      if (demError) setStatus(demContent ? 'degraded' : 'fallback')
-      else if (hasHeight) {
-        if (!hadTerrain) map.triggerRepaint()
-        hadTerrain = true
-        setStatus(vectorError ? 'degraded' : 'ready')
-      } else if (demContent) setStatus('partial')
-    }
-    map.on('sourcedata', (event) => {
-      if (event.sourceId === DEM && event.sourceDataType === 'content') {
-        demContent = true
-        demError = false
+      for (const id of failedSources) {
+        const source = map.getSource<RasterDEMTileSource | VectorTileSource>(id)
+        source?.setUrl(id === VECTOR ? mapConfig.vectorUrl : mapConfig.demUrl)
       }
-      if (event.sourceId === VECTOR && event.sourceDataType === 'content') vectorError = false
+    }, 8000)
+    map.on('sourcedata', (event) => {
+      if (event.tile?.state === 'loaded') failedSources.delete(event.sourceId)
       updateStatus()
     })
     map.on('error', (event) => {
@@ -103,8 +109,7 @@ export function Scene(props: Props) {
           event.error.message.replace(/https?:\/\/\S+/g, '[provider URL]').slice(0, 240),
         )
       }
-      if (source === DEM) demError = true
-      else if (source === VECTOR) vectorError = true
+      if (source === DEM || source === RELIEF || source === VECTOR) failedSources.add(source)
       else if (!map.isStyleLoaded()) setStatus('fallback')
       updateStatus()
     })
@@ -119,7 +124,6 @@ export function Scene(props: Props) {
           {lat, lon, radiusKm, name: latest.current.data.site.name},
           () => latest.current,
           mapConfig,
-          () => demContent,
         ),
       )
       setLoaded(true)
@@ -135,7 +139,7 @@ export function Scene(props: Props) {
       map.remove()
       mapRef.current = null
     }
-  }, [lat, lon, radiusKm, attempt, mapConfig])
+  }, [lat, lon, radiusKm, mapConfig])
 
   useEffect(() => {
     const map = mapRef.current

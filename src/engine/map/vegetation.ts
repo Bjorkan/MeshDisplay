@@ -1,3 +1,4 @@
+import {renderedElevation} from '../geo/mapElevation'
 import type {Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import type {localFrame} from '../geo/mapFrame'
@@ -47,8 +48,8 @@ export function miniatureForest(frame: ReturnType<typeof localFrame>) {
           excluded.some((area) => insideArea(lon, lat, area))
         )
           continue
-        const ground = terrainEnabled ? map.queryTerrainElevation([lon, lat]) : 0
-        if (ground == null || !Number.isFinite(ground) || (terrainEnabled && ground === 0)) continue
+        const ground = terrainEnabled ? renderedElevation(map, [lon, lat]) : 0
+        if (ground === null) continue
         trees.push({lon, lat, height, ground})
         if (trees.length >= LIMIT) break
       }

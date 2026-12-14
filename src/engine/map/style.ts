@@ -2,7 +2,7 @@ import type {StyleSpecification} from 'maplibre-gl'
 import type {MapConfig} from '../../shared/mapConfig'
 
 export const DEM = 'elevation'
-const RELIEF = 'relief-elevation'
+export const RELIEF = 'relief-elevation'
 export const VECTOR = 'landscape'
 
 /** Original miniature-map palette; no satellite imagery or external glyph assets. */

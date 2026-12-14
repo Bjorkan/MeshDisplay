@@ -1,3 +1,17 @@
+import {LngLat, type LngLatLike, type Map as LibreMap} from 'maplibre-gl'
+
+// MapLibre 6.22's numeric sampler also returns zero for unloaded tiles.
+// Use the same DEM coverage lookup as its ground-clamped camera.
+export function renderedElevation(map: LibreMap, point: LngLatLike): number | null {
+  const sample = map.terrain?.getElevationAndDEMStateForLngLat(
+    LngLat.convert(point),
+    Math.max(0, Math.floor(map.getZoom())),
+  )
+  return sample?.demState === 'loaded' && Number.isFinite(sample.elevation)
+    ? sample.elevation
+    : null
+}
+
 /** MapLibre returns exaggerated terrain height in metres. Missing terrain is not sea level. */
 export type TerrainAnchor = {
   groundMeters: number

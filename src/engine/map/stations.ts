@@ -1,8 +1,7 @@
 import {type CustomLayerInterface, type Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
-import {terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
+import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
-import {DEM} from './style'
 import {localFrame} from '../geo/mapFrame'
 import {symbolHeight} from './symbolHeight'
 import {miniatureForest} from './vegetation'
@@ -18,7 +17,6 @@ export function stationLayer(
   site: Snapshot['site'],
   read: () => StationView,
   config: MapConfig,
-  terrainAvailable: () => boolean,
 ): CustomLayerInterface {
   const frame = localFrame(site.lon, site.lat)
   const scene = new THREE.Scene()
@@ -78,7 +76,6 @@ export function stationLayer(
     const {data, selectedId, traffic} = read()
     const zoom = map.getZoom()
     const bounds = map.getBounds()
-    const available = config.terrainEnabled && terrainAvailable() && !!map.getSource(DEM)
     const size = symbolHeight(zoom, site.lat)
     const anchors = data.nodes.slice(0, 500).flatMap((node) => {
       if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
@@ -86,10 +83,10 @@ export function stationLayer(
       const coord: [number, number] = [node.lon, node.lat]
       if (!bounds.contains(coord)) return []
       const coordinate = coord.join(',')
-      const height = available ? map!.queryTerrainElevation(coord) : null
+      const height = config.terrainEnabled ? renderedElevation(map!, coord) : null
       // The public sampler can return an implicit zero for absent tiles.
       // Keep last good data for the exact same coordinate while coverage changes.
-      if (height !== null && Number.isFinite(height) && height !== 0) {
+      if (height !== null) {
         lastGood.set(node.id, {coordinate, height})
       }
       const cached = lastGood.get(node.id)
