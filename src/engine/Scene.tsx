@@ -12,6 +12,7 @@ import {useEffect, useRef, useState} from 'react'
 import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
 import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
+import {cameraRangeAtZoom} from './geo/mapFrame'
 import {visibleLabels} from './map/labels'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
@@ -53,6 +54,7 @@ export function Scene(props: Props) {
         style: landscapeStyle(mapConfig),
         center: [lon, lat],
         zoom: Math.max(5, Math.min(15, Math.log2(20000 / Math.max(1, radiusKm)))),
+        hash: 'map',
         pitch: 55,
         bearing: -25,
         maxPitch: 75,
@@ -113,9 +115,36 @@ export function Scene(props: Props) {
       else if (!map.isStyleLoaded()) setStatus('fallback')
       updateStatus()
     })
-    map.on('idle', updateStatus)
-    map.on('moveend', () => {
-      map.getContainer().dataset.cameraZoom = String(map.getZoom())
+    const updateCamera = () => {
+      const host = map.getContainer()
+      host.dataset.cameraZoom = String(map.getZoom())
+      host.dataset.cameraRange = String(
+        cameraRangeAtZoom(
+          map.getCenter().lat,
+          host.clientHeight,
+          map.getVerticalFieldOfView(),
+          map.getZoom(),
+        ),
+      )
+    }
+    map.on('moveend', updateCamera)
+    map.on('idle', () => {
+      updateStatus()
+      updateCamera()
+      const host = map.getContainer()
+      if (map.getZoom() >= 14 && map.getLayer('building-blocks')) {
+        const x = host.clientWidth / 2
+        const y = host.clientHeight / 2
+        host.dataset.nearbyBuildings = String(
+          map.queryRenderedFeatures(
+            [
+              [x - 100, y - 100],
+              [x + 100, y + 100],
+            ],
+            {layers: ['building-blocks']},
+          ).length,
+        )
+      } else delete host.dataset.nearbyBuildings
     })
     map.on('style.load', () => {
       if (disposed) return
@@ -211,7 +240,15 @@ export function Scene(props: Props) {
     if (!map || !loaded || !selectedId) return
     const node = latest.current.data.nodes.find((item) => item.id === selectedId)
     if (node?.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return
-    const target = {center: [node.lon, node.lat] as [number, number], zoom: 15, pitch: 65}
+    const zoom = Math.log2(
+      cameraRangeAtZoom(
+        node.lat,
+        map.getContainer().clientHeight,
+        map.getVerticalFieldOfView(),
+        0,
+      ) / 240,
+    )
+    const target = {center: [node.lon, node.lat] as [number, number], zoom, pitch: 55}
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) map.jumpTo(target)
     else map.easeTo({...target, duration: 1800})
   }, [selectedId, loaded])

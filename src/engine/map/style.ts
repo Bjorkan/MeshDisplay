@@ -9,6 +9,7 @@ export const VECTOR = 'landscape'
 export function landscapeStyle(config: MapConfig): StyleSpecification {
   const style: StyleSpecification = {
     version: 8,
+    light: {anchor: 'map', position: [1.35, 285, 42], color: '#fff3da', intensity: 0.48},
     sources: {
       [DEM]: {
         type: 'raster-dem',
@@ -34,12 +35,24 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
     layers: [
       {id: 'ground', type: 'background', paint: {'background-color': '#a7bc86'}},
       {
+        id: 'settlements',
+        type: 'fill',
+        source: VECTOR,
+        'source-layer': 'landuse',
+        filter: [
+          'in',
+          ['get', 'class'],
+          ['literal', ['residential', 'industrial', 'commercial', 'retail']],
+        ],
+        paint: {'fill-color': '#c7bfaa', 'fill-opacity': 0.8},
+      },
+      {
         id: 'forest',
         type: 'fill',
         source: VECTOR,
         'source-layer': 'landcover',
         filter: ['==', ['get', 'class'], 'wood'],
-        paint: {'fill-color': '#527b54', 'fill-opacity': 0.9},
+        paint: {'fill-color': '#73916b', 'fill-opacity': 0.9},
       },
       {
         id: 'relief',
@@ -47,7 +60,9 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: RELIEF,
         paint: {
           'hillshade-exaggeration': 0.85,
-          'hillshade-shadow-color': '#304833',
+          'hillshade-illumination-anchor': 'map',
+          'hillshade-illumination-direction': 300,
+          'hillshade-shadow-color': '#384638',
           'hillshade-highlight-color': '#f4ecd0',
         },
       },
@@ -56,7 +71,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         type: 'fill',
         source: VECTOR,
         'source-layer': 'water',
-        paint: {'fill-color': '#478fb6', 'fill-antialias': true},
+        paint: {'fill-color': '#4b98b7', 'fill-antialias': true},
       },
       {
         id: 'shoreline',
@@ -77,7 +92,19 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         filter: [
           'in',
           ['get', 'class'],
-          ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']],
+          [
+            'literal',
+            [
+              'motorway',
+              'trunk',
+              'primary',
+              'secondary',
+              'tertiary',
+              'minor',
+              'service',
+              'residential',
+            ],
+          ],
         ],
         paint: {
           'line-color': '#eee3c5',
@@ -91,7 +118,17 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         'source-layer': 'building',
         minzoom: 13,
         paint: {
-          'fill-extrusion-color': '#e5d9c4',
+          'fill-extrusion-color': [
+            'interpolate',
+            ['linear'],
+            ['coalesce', ['get', 'render_height'], 6],
+            4,
+            '#e5d9bd',
+            12,
+            '#d7ad8d',
+            30,
+            '#c7c3bb',
+          ],
           'fill-extrusion-height': ['max', 0, ['coalesce', ['get', 'render_height'], 6]],
           'fill-extrusion-base': ['max', 0, ['coalesce', ['get', 'render_min_height'], 0]],
           'fill-extrusion-opacity': 1,

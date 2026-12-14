@@ -233,7 +233,8 @@ try {
     await page.getByText('North repeater', {exact: true}).first().waitFor()
     await page.waitForFunction(
       () =>
-        Number(document.querySelector('.map-host')?.getAttribute('data-camera-zoom')) === 15 &&
+        Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) >= 50 &&
+        Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) <= 300 &&
         Number(document.querySelector('.map-host')?.getAttribute('data-station-count')) > 0,
       undefined,
       {timeout: 30000},

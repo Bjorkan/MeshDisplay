@@ -20,3 +20,16 @@ export function localFrame(lon: number, lat: number) {
     },
   }
 }
+
+// Distance along the optical axis, with MapLibre's 512-pixel Mercator world at zoom zero.
+export function cameraRangeAtZoom(
+  latitude: number,
+  viewportHeight: number,
+  fovDegrees: number,
+  zoom: number,
+) {
+  const focalPixels = viewportHeight / (2 * Math.tan((fovDegrees * Math.PI) / 360))
+  const metresPerWorld =
+    1 / MercatorCoordinate.fromLngLat([0, latitude]).meterInMercatorCoordinateUnits()
+  return (focalPixels * metresPerWorld) / (512 * 2 ** zoom)
+}
