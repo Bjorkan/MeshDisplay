@@ -89,22 +89,40 @@ async function scenario(name, viewport, snapshot, run) {
   page.on('pageerror', (e) => errors.push(e.message))
   // No external map traffic or real locations in deterministic visual CI.
   await page.route(terrainURL, (route) =>
-    route.fulfill({headers: cors, json: {
-      tilejson: '2.2.0', tiles: ['https://tiles.mapterhorn.com/fixture/{z}/{x}/{y}.png'],
-      minzoom: 0, maxzoom: 16, attribution: 'Synthetic terrain fixture',
-    }}),
+    route.fulfill({
+      headers: cors,
+      json: {
+        tilejson: '2.2.0',
+        tiles: ['https://tiles.mapterhorn.com/fixture/{z}/{x}/{y}.png'],
+        minzoom: 0,
+        maxzoom: 16,
+        attribution: 'Synthetic terrain fixture',
+      },
+    }),
   )
   await page.route('https://tiles.mapterhorn.com/fixture/**', (route) =>
     route.fulfill({headers: {...cors, 'content-type': 'image/png'}, body: Buffer.from(demTile)}),
   )
   await page.route(vectorURL, (route) =>
-    route.fulfill({headers: cors, json: {
-      tilejson: '2.2.0', tiles: ['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf'],
-      minzoom: 0, maxzoom: 14, vector_layers: ['landcover', 'water', 'transportation', 'building'].map(id => ({id, fields: {}})),
-    }}),
+    route.fulfill({
+      headers: cors,
+      json: {
+        tilejson: '2.2.0',
+        tiles: ['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf'],
+        minzoom: 0,
+        maxzoom: 14,
+        vector_layers: ['landcover', 'water', 'transportation', 'building'].map((id) => ({
+          id,
+          fields: {},
+        })),
+      },
+    }),
   )
   await page.route('https://tiles.openfreemap.org/fixture/**', (route) =>
-    route.fulfill({headers: {...cors, 'content-type': 'application/x-protobuf'}, body: Buffer.alloc(0)}),
+    route.fulfill({
+      headers: {...cors, 'content-type': 'application/x-protobuf'},
+      body: Buffer.alloc(0),
+    }),
   )
   if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
   const capture = async (filename, locator = page) => {

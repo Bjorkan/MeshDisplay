@@ -90,7 +90,13 @@ export function Scene(props: Props) {
     map.on('idle', updateStatus)
     map.on('load', () => {
       if (disposed) return
-      map.addLayer(stationLayer({lat, lon, radiusKm, name: latest.current.data.site.name}, () => latest.current, () => demContent && !demError))
+      map.addLayer(
+        stationLayer(
+          {lat, lon, radiusKm, name: latest.current.data.site.name},
+          () => latest.current,
+          () => demContent && !demError,
+        ),
+      )
       setLoaded(true)
       updateStatus()
     })
@@ -111,7 +117,8 @@ export function Scene(props: Props) {
     if (!map || !loaded) return
     const visible = new Set<string>()
     for (const node of data.nodes.slice(0, 500)) {
-      if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat)) continue
+      if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
+        continue
       visible.add(node.id)
       let entry = markers.current.get(node.id)
       if (!entry) {
@@ -121,7 +128,9 @@ export function Scene(props: Props) {
           event.stopPropagation()
           latest.current.onSelect(latest.current.selectedId === node.id ? null : node.id)
         })
-        const marker = new Marker({element: button, anchor: 'bottom'}).setLngLat([node.lon, node.lat]).addTo(map)
+        const marker = new Marker({element: button, anchor: 'bottom'})
+          .setLngLat([node.lon, node.lat])
+          .addTo(map)
         entry = {marker, button}
         markers.current.set(node.id, entry)
       }
@@ -161,7 +170,9 @@ export function Scene(props: Props) {
       <div ref={host} className="map-host" />
       {failed && <div className="loading">WebGL unavailable</div>}
       {!validMapCoordinate(lon, lat) && <div className="loading">Invalid site coordinates</div>}
-      <div className="map-status" role="status">Terrain: {status}</div>
+      <div className="map-status" role="status">
+        Terrain: {status}
+      </div>
       <div className="map-credits">
         <a href="https://mapterhorn.com/attribution">Mapterhorn</a> ·{' '}
         <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}

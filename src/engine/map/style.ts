@@ -61,7 +61,11 @@ export function landscapeStyle(): StyleSpecification {
         type: 'line',
         source: VECTOR,
         'source-layer': 'transportation',
-        filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']]],
+        filter: [
+          'in',
+          ['get', 'class'],
+          ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']],
+        ],
         paint: {
           'line-color': '#eee3c5',
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.4, 12, 1.8, 17, 5],

@@ -51,9 +51,17 @@ export function stationLayer(
   const observerMaterial = new THREE.MeshBasicMaterial({color: '#ffd08a'})
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
   const linkMaterials = {
-    'direct-advert': new THREE.LineBasicMaterial({color: '#66e5ff', transparent: true, opacity: 0.9}),
+    'direct-advert': new THREE.LineBasicMaterial({
+      color: '#66e5ff',
+      transparent: true,
+      opacity: 0.9,
+    }),
     inferred: new THREE.LineBasicMaterial({color: '#ffd08a', transparent: true, opacity: 0.75}),
-    'neighbor-report': new THREE.LineBasicMaterial({color: '#a5b2b5', transparent: true, opacity: 0.45}),
+    'neighbor-report': new THREE.LineBasicMaterial({
+      color: '#a5b2b5',
+      transparent: true,
+      opacity: 0.45,
+    }),
   }
   let map: LibreMap | undefined
   let renderer: THREE.WebGLRenderer | undefined
@@ -62,7 +70,9 @@ export function stationLayer(
   let dirty = true
   let previous: StationView | undefined
   const lastGood = new Map<string, {coordinate: string; height: number}>()
-  const invalidate = () => { dirty = true }
+  const invalidate = () => {
+    dirty = true
+  }
   let pulses: {mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; time: number}[] = []
   const dynamicGeometries: THREE.BufferGeometry[] = []
 
@@ -78,9 +88,14 @@ export function stationLayer(
     const zoom = map.getZoom()
     const bounds = map.getBounds()
     const available = terrainAvailable() && map.isSourceLoaded(DEM)
-    const size = THREE.MathUtils.clamp(22 * 156543.03 * Math.cos(site.lat * Math.PI / 180) / 2 ** zoom, 20, 1800)
+    const size = THREE.MathUtils.clamp(
+      (22 * 156543.03 * Math.cos((site.lat * Math.PI) / 180)) / 2 ** zoom,
+      20,
+      1800,
+    )
     const anchors = data.nodes.slice(0, 500).flatMap((node) => {
-      if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat)) return []
+      if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
+        return []
       const coord: [number, number] = [node.lon, node.lat]
       if (!bounds.contains(coord)) return []
       const coordinate = coord.join(',')
@@ -91,16 +106,30 @@ export function stationLayer(
         lastGood.set(node.id, {coordinate, height})
       }
       const cached = lastGood.get(node.id)
-      const anchor = terrainAnchor(cached?.coordinate === coordinate ? cached.height : null, EXAGGERATION)
+      const anchor = terrainAnchor(
+        cached?.coordinate === coordinate ? cached.height : null,
+        EXAGGERATION,
+      )
       if (!anchor) return []
       return [{node, anchor, coord}]
     })
     const currentIds = new Set(data.nodes.slice(0, 500).map((node) => node.id))
     for (const id of lastGood.keys()) if (!currentIds.has(id)) lastGood.delete(id)
     const next = JSON.stringify([
-      Math.round(zoom * 8), selectedId, traffic,
-      anchors.map(({node, anchor, coord}) => [node.id, node.kind, coord, anchor.renderedGroundMeters]),
-      traffic ? data.links.slice(0, 60).map((link) => [link.id, link.from, link.to, link.time, link.confidence]) : [],
+      Math.round(zoom * 8),
+      selectedId,
+      traffic,
+      anchors.map(({node, anchor, coord}) => [
+        node.id,
+        node.kind,
+        coord,
+        anchor.renderedGroundMeters,
+      ]),
+      traffic
+        ? data.links
+            .slice(0, 60)
+            .map((link) => [link.id, link.from, link.to, link.time, link.confidence])
+        : [],
     ])
     if (signature === next) return
     signature = next
@@ -115,7 +144,11 @@ export function stationLayer(
       mast.position.y = 0.5
       const cap = new THREE.Mesh(
         capGeometry,
-        node.id === selectedId ? selectedMaterial : node.kind === 'observer' ? observerMaterial : normalMaterial,
+        node.id === selectedId
+          ? selectedMaterial
+          : node.kind === 'observer'
+            ? observerMaterial
+            : normalMaterial,
       )
       cap.position.y = 1
       group.add(mast, cap)
@@ -157,14 +190,21 @@ export function stationLayer(
       if (!renderer || !map) return
       const now = performance.now()
       const view = read()
-      if (previous?.data !== view.data || previous?.selectedId !== view.selectedId || previous?.traffic !== view.traffic) dirty = true
+      if (
+        previous?.data !== view.data ||
+        previous?.selectedId !== view.selectedId ||
+        previous?.traffic !== view.traffic
+      )
+        dirty = true
       previous = view
       if (dirty && now - lastSample >= 100) {
         lastSample = now
         dirty = false
         synchronize()
       }
-      camera.projectionMatrix.fromArray(args.defaultProjectionData.mainMatrix).multiply(frame.transform)
+      camera.projectionMatrix
+        .fromArray(args.defaultProjectionData.mainMatrix)
+        .multiply(frame.transform)
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
       let animating = false
       for (const {mesh, curve, time} of pulses) {
@@ -186,9 +226,16 @@ export function stationLayer(
       lastGood.clear()
       clearObjects()
       for (const resource of [
-        mastGeometry, capGeometry, pulseGeometry, mastMaterial, normalMaterial,
-        observerMaterial, selectedMaterial, ...Object.values(linkMaterials),
-      ]) resource.dispose()
+        mastGeometry,
+        capGeometry,
+        pulseGeometry,
+        mastMaterial,
+        normalMaterial,
+        observerMaterial,
+        selectedMaterial,
+        ...Object.values(linkMaterials),
+      ])
+        resource.dispose()
       renderer?.dispose()
       renderer = undefined
       map = undefined
