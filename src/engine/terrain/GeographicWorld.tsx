@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
+import * as THREE from 'three'
 import {
   Buildings,
   Map,
@@ -215,6 +216,19 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
 }
 
 export function GeographicTerrain({status}: {status: GeographicStatus}) {
+  useEffect(() => {
+    const terrain = status.map?.terrain
+    if (!terrain) return
+    // Lambert tile materials receive the sun rig's shadows; tiles never
+    // cast (regional self-shadowing stays off for perf and acne).
+    terrain.traverse((o) => {
+      if ('isMesh' in o && (o as THREE.Mesh).isMesh) {
+        const mesh = o as THREE.Mesh
+        mesh.receiveShadow = true
+        mesh.castShadow = false
+      }
+    })
+  }, [status.map, status.ready])
   if (!status.map) return null
   return (
     <group rotation-x={-Math.PI / 2} scale={status.scaleK}>

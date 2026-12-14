@@ -13,6 +13,7 @@ const search = z.object({
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
   orbit: z.boolean().catch(true),
+  sky: z.enum(['day', 'dusk']).catch('day'),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -146,6 +147,7 @@ function Display() {
             labels={prefs.labels}
             traffic={prefs.traffic}
             orbit={prefs.orbit && !prefs.selected}
+            sky={prefs.sky}
             selectedId={prefs.selected}
             onSelect={select}
           />
@@ -242,6 +244,21 @@ function Display() {
                 {n}
               </button>
             ))}
+          {!prefs.kiosk && (
+            <button
+              type="button"
+              onClick={() =>
+                void navigate({
+                  search: (old) => ({...old, sky: old.sky === 'day' ? 'dusk' : 'day'}),
+                  replace: true,
+                })
+              }
+              aria-pressed={prefs.sky === 'dusk'}
+              title="Toggle daylight / dusk lighting"
+            >
+              {prefs.sky === 'day' ? 'dusk' : 'day'}
+            </button>
+          )}
           <button type="button" onClick={() => toggle('kiosk')}>
             {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
           </button>

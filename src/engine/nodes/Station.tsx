@@ -38,18 +38,18 @@ export function Station({
     >
       {node.kind === 'room' ? (
         <>
-          <mesh position={[0, h * 0.3, 0]}>
+          <mesh position={[0, h * 0.3, 0]} castShadow>
             <boxGeometry args={[0.5, h * 0.6, 0.5]} />
             <meshStandardMaterial color="#8b8d90" />
           </mesh>
-          <mesh position={[0, h * 0.6 + 0.2, 0]}>
+          <mesh position={[0, h * 0.6 + 0.2, 0]} castShadow>
             <cylinderGeometry args={[0.02, 0.02, 0.4, 6]} />
             <meshStandardMaterial color="#a6b8bf" />
           </mesh>
         </>
       ) : (
         <>
-          <mesh position={[0, h / 2, 0]}>
+          <mesh position={[0, h / 2, 0]} castShadow>
             <cylinderGeometry args={[node.kind === 'observer' ? 0.05 : 0.035, 0.14, h, 6]} />
             <meshStandardMaterial color="#a6b8bf" />
           </mesh>

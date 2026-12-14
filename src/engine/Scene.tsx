@@ -3,6 +3,8 @@ import {Canvas} from '@react-three/fiber'
 import {useMemo, useRef} from 'react'
 import * as THREE from 'three'
 import {position, sampleGridHeight, TERRAIN_EXAGGERATION} from './geo/projection'
+import {Sky} from './atmosphere/Sky'
+import {lightingPreset} from './atmosphere/lighting'
 import {CameraDirector, useCameraDirector} from './camera/Director'
 import {LabelProjection, NodeLabelLayer} from './labels/Labels'
 import {emitterY} from './nodes/anchors'
@@ -24,6 +26,7 @@ export function Scene({
   labels,
   traffic,
   orbit,
+  sky,
   selectedId,
   onSelect,
 }: {
@@ -31,10 +34,12 @@ export function Scene({
   labels: boolean
   traffic: boolean
   orbit: boolean
+  sky: string
   selectedId: string | undefined
   onSelect: (id: string | null) => void
 }) {
   const r = data.site.radiusKm
+  const preset = useMemo(() => lightingPreset(sky), [sky])
   const terrain = useTerrainGrid(data.site)
   const geo = useGeographicWorld(data.site)
   const groundY = useMemo(() => {
@@ -86,13 +91,12 @@ export function Scene({
       <Canvas
         camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.02, far: r * 12}}
         dpr={[1, 1.5]}
+        shadows
         onPointerMissed={() => onSelect(null)}
         fallback={<div className="loading">WebGL unavailable</div>}
       >
-        <color attach="background" args={['#101e2b']} />
-        <fog attach="fog" args={['#101e2b', r * 1.6, r * 4]} />
-        <ambientLight intensity={1.1} />
-        <directionalLight position={[30, 60, 15]} intensity={2} />
+        <fog attach="fog" args={[preset.fog, r * 1.6, r * 4.6]} />
+        <Sky preset={preset} siteRadiusKm={r} />
         {geo.map ? (
           <GeographicTerrain status={geo} />
         ) : terrain.grid ? (
