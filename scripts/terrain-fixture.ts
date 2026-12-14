@@ -33,8 +33,14 @@ const data = (field: number, bytes: number[]) => [
   ...bytes,
 ]
 const string = (field: number, value: string) => data(field, [...new TextEncoder().encode(value)])
-const zigzag = (n: number) => n >= 0 ? n * 2 : -n * 2 - 1
-function layer(name: string, type: number, points: number[][], key: string, value: string | number) {
+const zigzag = (n: number) => (n >= 0 ? n * 2 : -n * 2 - 1)
+function layer(
+  name: string,
+  type: number,
+  points: number[][],
+  key: string,
+  value: string | number,
+) {
   let x = 0
   let y = 0
   const geometry = [9]
@@ -56,10 +62,53 @@ function layer(name: string, type: number, points: number[][], key: string, valu
   ])
 }
 const vector = new Uint8Array([
-  ...layer('landcover', 3, [[0, 0], [1800, 0], [1800, 1600], [0, 1600]], 'class', 'wood'),
-  ...layer('water', 3, [[2500, 0], [3100, 0], [3400, 4096], [2500, 4096]], 'class', 'lake'),
-  ...layer('transportation', 2, [[0, 2000], [1800, 2300], [4096, 2500]], 'class', 'primary'),
-  ...layer('building', 3, [[1900, 1900], [2000, 1900], [2000, 2000], [1900, 2000]], 'render_height', 20),
+  ...layer(
+    'landcover',
+    3,
+    [
+      [0, 0],
+      [1800, 0],
+      [1800, 1600],
+      [0, 1600],
+    ],
+    'class',
+    'wood',
+  ),
+  ...layer(
+    'water',
+    3,
+    [
+      [2500, 0],
+      [3100, 0],
+      [3400, 4096],
+      [2500, 4096],
+    ],
+    'class',
+    'lake',
+  ),
+  ...layer(
+    'transportation',
+    2,
+    [
+      [0, 2000],
+      [1800, 2300],
+      [4096, 2500],
+    ],
+    'class',
+    'primary',
+  ),
+  ...layer(
+    'building',
+    3,
+    [
+      [1900, 1900],
+      [2000, 1900],
+      [2000, 2000],
+      [1900, 2000],
+    ],
+    'render_height',
+    20,
+  ),
 ])
 const origin = 'http://127.0.0.1:3001'
 const headers = {'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'}
@@ -75,14 +124,24 @@ Bun.serve({
     }
     if (url.pathname === '/dem.json' || url.pathname === '/vector.json') {
       const dem = url.pathname === '/dem.json'
-      return Response.json({
-        tilejson: '2.2.0',
-        tiles: [origin + (dem ? '/dem/{z}/{x}/{y}.png' : '/vector/{z}/{x}/{y}.pbf')],
-        minzoom: 0,
-        maxzoom: dem ? 16 : 14,
-        attribution: dem ? 'Synthetic terrain fixture' : 'Synthetic vector fixture',
-        ...(dem ? {} : {vector_layers: ['landcover', 'water', 'transportation', 'building'].map(id => ({id, fields: {}}))}),
-      }, {headers})
+      return Response.json(
+        {
+          tilejson: '2.2.0',
+          tiles: [origin + (dem ? '/dem/{z}/{x}/{y}.png' : '/vector/{z}/{x}/{y}.pbf')],
+          minzoom: 0,
+          maxzoom: dem ? 16 : 14,
+          attribution: dem ? 'Synthetic terrain fixture' : 'Synthetic vector fixture',
+          ...(dem
+            ? {}
+            : {
+                vector_layers: ['landcover', 'water', 'transportation', 'building'].map((id) => ({
+                  id,
+                  fields: {},
+                })),
+              }),
+        },
+        {headers},
+      )
     }
     if (url.pathname.startsWith('/vector/')) {
       return new Response(vector, {headers: {...headers, 'Content-Type': 'application/x-protobuf'}})
