@@ -48,8 +48,7 @@ export function miniatureForest(frame: ReturnType<typeof localFrame>) {
         )
           continue
         const ground = terrainEnabled ? map.queryTerrainElevation([lon, lat]) : 0
-        if (ground == null || !Number.isFinite(ground) || (terrainEnabled && ground === 0))
-          continue
+        if (ground == null || !Number.isFinite(ground) || (terrainEnabled && ground === 0)) continue
         trees.push({lon, lat, height, ground})
         if (trees.length >= LIMIT) break
       }

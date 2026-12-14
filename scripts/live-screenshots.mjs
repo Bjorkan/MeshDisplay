@@ -65,14 +65,19 @@ try {
         )
       }
       await page.waitForTimeout(5000)
-      await page.screenshot({path: output + '/' + name + '.png', timeout: 20000})
+      await page.screenshot({path: output + '/' + name + '.png', timeout: 45000})
       assert.deepEqual(errors, [], 'Browser errors')
-      const rendering = await map.evaluate((host) => ({...host.dataset})).catch(() => null)
+      const rendering = (await map.count())
+        ? await map.evaluate((host) => ({...host.dataset}))
+        : null
       results.push({name, status: 'success', rendering, diagnostics})
     } catch (error) {
       failed = true
+      console.error('FAIL:', name, String(error), diagnostics)
       results.push({name, status: 'failure', error: String(error), diagnostics})
-      await page.screenshot({path: output + '/failed-' + name + '.png'}).catch(() => {})
+      await page
+        .screenshot({path: output + '/failed-' + name + '.png', timeout: 30000})
+        .catch(() => {})
     } finally {
       await page.close()
     }

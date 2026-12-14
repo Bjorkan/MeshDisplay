@@ -7,10 +7,7 @@ function insideRing(lon: number, lat: number, ring: Position[]): boolean {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [ax, ay] = ring[i]!
     const [bx, by] = ring[j]!
-    if (
-      (ay! > lat) !== (by! > lat) &&
-      lon < ((bx! - ax!) * (lat - ay!)) / (by! - ay!) + ax!
-    )
+    if (ay! > lat !== by! > lat && lon < ((bx! - ax!) * (lat - ay!)) / (by! - ay!) + ax!)
       inside = !inside
   }
   return inside
@@ -20,9 +17,7 @@ export function insideArea(lon: number, lat: number, area: Area): boolean {
   const polygons = area.type === 'Polygon' ? [area.coordinates] : area.coordinates
   return polygons.some(
     ([outer, ...holes]) =>
-      !!outer &&
-      insideRing(lon, lat, outer) &&
-      !holes.some((hole) => insideRing(lon, lat, hole)),
+      !!outer && insideRing(lon, lat, outer) && !holes.some((hole) => insideRing(lon, lat, hole)),
   )
 }
 
