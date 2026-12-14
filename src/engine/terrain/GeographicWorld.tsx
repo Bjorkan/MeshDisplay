@@ -197,7 +197,8 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     scaleK,
     zoom,
     progress,
-    coverage: info.data?.enabled !== true ? 'disabled' : map ? coverage : error ? 'error' : 'loading',
+    coverage:
+      info.data?.enabled !== true ? 'disabled' : map ? coverage : error ? 'error' : 'loading',
   } as GeographicStatus
 }
 
