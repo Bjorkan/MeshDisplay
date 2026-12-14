@@ -14,6 +14,8 @@ import {emitterY} from './nodes/anchors'
 import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
 import {GeographicTerrain, groundYForNode, useGeographicWorld} from './terrain/GeographicWorld'
+import {isVisualTestBuild} from '../shared/readiness'
+import {VisualTestProbe} from './terrain/VisualTestProbe'
 import {useTerrainGrid} from './terrain/useTerrain'
 import {Arc} from './traffic/Arc'
 import {Pulse} from './traffic/Pulse'
@@ -173,6 +175,7 @@ export function Scene({
         onPointerMissed={() => onSelect(null)}
         fallback={<div className="loading">WebGL unavailable</div>}
       >
+        {isVisualTestBuild(import.meta.env.MODE) && <VisualTestProbe geo={geo} />}
         <fog attach="fog" args={[preset.fog, r * 1.6, r * 4.6]} />
         <Sky preset={preset} siteRadiusKm={r} shadows={shadowsOn} />
         {geo.map ? (

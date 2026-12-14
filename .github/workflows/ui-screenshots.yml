@@ -20,9 +20,11 @@ jobs:
       BEACON_URL: ''
       TERRAIN_ENABLED: 'true'
       TERRAIN_URL: http://127.0.0.1:3001/{z}/{x}/{y}.png
-      TERRAIN_ATTRIBUTION: Synthetic terrain fixture
-      VECTOR_TILEJSON_URL: http://127.0.0.1:3001/tilejson
-      VECTOR_ATTRIBUTION: Synthetic vector fixture
+      TERRAIN_ATTRIBUTION: 'MeshDisplay synthetic QA geography'
+      VECTOR_ENABLED: 'true'
+      VECTOR_TILEJSON_URL: http://127.0.0.1:3001/tilejson.json
+      VECTOR_ATTRIBUTION: 'MeshDisplay synthetic QA geography'
+      UI_GEO_FIXTURE_URL: http://127.0.0.1:3001/fixture.json
       PORT: '3000'
       SITE_NAME: MeshDisplay
     steps:
@@ -39,14 +41,14 @@ jobs:
       - name: Build production app
         run: |
           set -o pipefail
-          bun run build 2>&1 | tee ui-artifacts/build.log
+          bun run build --mode visual-test 2>&1 | tee ui-artifacts/build.log
       - name: Capture browser screenshots
         run: |
           export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-ui.XXXXXX")"
           bun scripts/terrain-fixture.ts > ui-artifacts/terrain.log 2>&1 &
           terrain_pid=$!
           trap 'kill "$terrain_pid" 2>/dev/null || true' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3001/tilejson >/dev/null
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS "$VECTOR_TILEJSON_URL" > /dev/null
           bun server.ts > ui-artifacts/server.log 2>&1 &
           pid=$!
           trap 'kill "$pid" "$terrain_pid" 2>/dev/null || true; wait "$pid" "$terrain_pid" 2>/dev/null || true' EXIT

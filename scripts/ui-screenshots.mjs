@@ -3,8 +3,6 @@ import {execFileSync} from 'node:child_process'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
-import {decodeVectorTile} from 'three-map-terrain'
-import {tileAt, WORLD} from './visual-world.ts'
 
 const output = resolve(process.env.UI_ARTIFACT_DIR || 'ui-artifacts')
 const base = process.env.UI_BASE_URL || 'http://127.0.0.1:3000'
@@ -203,6 +201,12 @@ async function scenario(name, viewport, snapshot, run) {
   } catch (e) {
     failures++
     console.error('FAIL:', name, e, 'URL:', page.url(), 'Page errors:', errors)
+    if (name.startsWith('geography-')) {
+      console.error(
+        'Geography at failure:',
+        await page.evaluate(() => window.meshDisplayVisualSample?.() ?? null),
+      )
+    }
     try {
       await writeFile(resolve(output, 'failed-' + name + '.html'), await page.content())
     } catch {
@@ -238,8 +242,86 @@ async function ready(page, path, title) {
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   )
 }
+// Readiness is defined once in product code (`src/shared/readiness.ts`,
+// sampled by `src/engine/terrain/VisualTestProbe.tsx`). The harness consumes
+// that report verbatim: a scenario passes only when the probe itself reports
+// ready, with real feature/mesh counts per vector layer. No thresholds live
+// here, so the contract cannot drift between renderer and harness.
+async function waitForGeography(page) {
+  // The passing report itself is the evidence: the predicate returns the
+  // probe sample (not a boolean), so no second sampling roundtrip can
+  // observe a later frame. The asserts below re-check the returned report
+  // as sanity documentation, they never re-sample the page.
+  const result = await page.waitForFunction(
+    () => {
+      const sample = window.meshDisplayVisualSample?.()
+      return sample?.ready === true ? sample : false
+    },
+    undefined,
+    {
+      timeout: 45000,
+    },
+  )
+  const sample = await result.jsonValue()
+  assert(sample?.ready === true, 'Expected the readiness probe to report ready')
+  assert(sample.terrainReady, 'Expected terrain tiles to be fully loaded')
+  assert(sample.vectorReady, 'Expected every vector layer to have drawn geometry')
+  assert(sample.labelsReady, 'Expected all visible labels to be placed')
+  assert(sample.cameraSettled, 'Expected the camera to settle for 3 frames')
+  assert.equal(sample.error, null)
+  return sample
+}
+
+async function geographicScenarios(metadataUrl) {
+  const response = await fetch(metadataUrl)
+  assert(response.ok, 'Fixture metadata unavailable')
+  const {version, seed, origin} = await response.json()
+  // Contract version lives in `src/shared/readiness.ts` (QA_FIXTURE_VERSION)
+  // and is served verbatim by the fixture; the harness pins the same string.
+  assert.equal(version, 'qa-neighborhood-v1')
+  // QA-01 scenario poses (documented in docs/visual/QA-01-fixture.md):
+  // - region: 8 km radius, day sky, unselected overview (R1 analogue).
+  // - station: 1 km radius, dusk sky, reference station selected (R2 analogue).
+  for (const [view, radiusKm, sky] of [
+    ['region', 8, 'day'],
+    ['station', 1, 'dusk'],
+  ]) {
+    const node = {...nodes[2], ...origin, name: 'QA reference station'}
+    const snapshot = {
+      ...fixture,
+      site: {...origin, name: 'Synthetic geography · ' + version, radiusKm},
+      nodes: [node],
+      observers: [],
+      links: [],
+      recent: [],
+      receptionsPerMinute: 0,
+      lastPacket: null,
+      siteStats: {nodes: 1, liveObservers: 0, receptionsPerMinute: 0},
+    }
+    await scenario('geography-' + view, desktop, snapshot, async (page, capture) => {
+      const selected = view === 'station' ? '&selected=' + node.id : ''
+      await ready(
+        page,
+        '/?orbit=false&traffic=false&labels=true&quality=medium&sky=' + sky + selected,
+        snapshot.site.name,
+      )
+      const sample = await waitForGeography(page)
+      // Provenienslås (QA-01b F-01): fixturens attribution ska synas i
+      // sidfoten — aldrig en live-providers. Slår fel om VECTOR_ATTRIBUTION
+      // tappas ur miljön (fallback = live-providerns attribution).
+      await page
+        .getByText('MeshDisplay synthetic QA geography', {exact: false})
+        .first()
+        .waitFor({timeout: 15000})
+      const name = 'geography-' + view
+      await capture(name)
+      Object.assign(captures[name + '.png'], {fixtureVersion: version, seed, origin, ...sample})
+    })
+  }
+}
 const desktop = {width: 1920, height: 1080}
 try {
+  if (process.env.UI_GEO_FIXTURE_URL) await geographicScenarios(process.env.UI_GEO_FIXTURE_URL)
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
     // Geographic readiness contract: while elevation tiles AND the legacy
     // grid both fail, the flat fallback shows; once tiles recover, the
@@ -335,73 +417,6 @@ try {
     await page.locator('.focus-card').waitFor({timeout: 15000})
     await capture('16-dusk-station-focus')
   })
-  const neighbourhood = {
-    ...fixture,
-    site: {...WORLD, name: 'MeshDisplay · synthetic neighbourhood'},
-    nodes: [{...nodes[0], lat: WORLD.lat, lon: WORLD.lon, name: 'Fixture mast'}],
-    observers: [],
-    links: [],
-    recent: [],
-    receptionsPerMinute: 0,
-    lastPacket: null,
-    siteStats: {nodes: 1, liveObservers: 0, receptionsPerMinute: 0},
-  }
-  await scenario(
-    'synthetic-neighbourhood',
-    {width: 1280, height: 720},
-    neighbourhood,
-    async (page, capture) => {
-      const {z, x, y} = tileAt(0, 0, 14)
-      const pbf = page.waitForResponse(
-        (res) =>
-          new URL(res.url()).pathname === ['/api/vectors/tiles', z, x, y + '.pbf'].join('/') &&
-          res.ok(),
-        {timeout: 30000},
-      )
-      void pbf.catch(() => {}) // if navigation fails first, keep the original error
-      await ready(
-        page,
-        '/?orbit=false&traffic=false&labels=true&quality=medium',
-        neighbourhood.site.name,
-      )
-      const source = await pbf
-      const layers = decodeVectorTile(await source.body())
-      const counts = Object.fromEntries(
-        Object.entries(layers).map(([name, layer]) => [name, layer.features.length]),
-      )
-      assert.equal(counts.building, 28, 'Fixture footprints must reach the production vector route')
-      for (const layer of ['water', 'transportation', 'landcover']) {
-        assert(counts[layer] > 0, 'Fixture tile missing ' + layer)
-      }
-      const settleNeighbourhood = () =>
-        page.waitForFunction(
-          () => {
-            const recent = window.__meshdisplayScreenshotFrames?.slice(-4) ?? []
-            return recent.length === 4 && recent[0] > 15 && recent.every((n) => n === recent[0])
-          },
-          undefined,
-          {timeout: 20000},
-        )
-      await page.locator('.world[data-geo="ready"]').waitFor({timeout: 30000})
-      await page.getByText('Synthetic vector fixture', {exact: false}).first().waitFor()
-      await settleNeighbourhood()
-      await capture('17-synthetic-neighbourhood-overview')
-      const view =
-        '/?orbit=false&traffic=false&labels=true&sky=dusk&quality=medium&selected=' + ids[0]
-      await ready(page, view, neighbourhood.site.name)
-      await page.locator('.world[data-geo="ready"]').waitFor({timeout: 30000})
-      await page.locator('.focus-card').getByText('Fixture mast', {exact: true}).waitFor()
-      await settleNeighbourhood()
-      await capture('18-synthetic-neighbourhood-station')
-      for (const key of [
-        '17-synthetic-neighbourhood-overview.png',
-        '18-synthetic-neighbourhood-station.png',
-      ]) {
-        captures[key].geometryFixture = WORLD
-        captures[key].vectorTile = {z, x, y, features: counts}
-      }
-    },
-  )
   await scenario('mobile', {width: 390, height: 844}, fixture, async (page, capture) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
     await capture('08-mobile')
