@@ -62,7 +62,7 @@ const vector: VectorDeps | null = config.VECTOR_ENABLED
           tilejsonUrl: config.VECTOR_TILEJSON_URL || DEFAULT_VECTOR_TILEJSON_URL,
           override: config.VECTOR_URL,
           maxZoomFallback: DEFAULT_VECTOR_PROVIDER.maxZoom,
-          attributionFallback: DEFAULT_VECTOR_PROVIDER.attribution,
+          attributionFallback: config.VECTOR_ATTRIBUTION || DEFAULT_VECTOR_PROVIDER.attribution,
           timeoutMs: config.VECTOR_TIMEOUT_MS,
         })
         return {

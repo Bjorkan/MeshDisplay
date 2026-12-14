@@ -21,6 +21,8 @@ jobs:
       TERRAIN_ENABLED: 'true'
       TERRAIN_URL: http://127.0.0.1:3001/{z}/{x}/{y}.png
       TERRAIN_ATTRIBUTION: Synthetic terrain fixture
+      VECTOR_TILEJSON_URL: http://127.0.0.1:3001/tilejson
+      VECTOR_ATTRIBUTION: Synthetic vector fixture
       PORT: '3000'
       SITE_NAME: MeshDisplay
     steps:
@@ -43,6 +45,8 @@ jobs:
           export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-ui.XXXXXX")"
           bun scripts/terrain-fixture.ts > ui-artifacts/terrain.log 2>&1 &
           terrain_pid=$!
+          trap 'kill "$terrain_pid" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3001/tilejson >/dev/null
           bun server.ts > ui-artifacts/server.log 2>&1 &
           pid=$!
           trap 'kill "$pid" "$terrain_pid" 2>/dev/null || true; wait "$pid" "$terrain_pid" 2>/dev/null || true' EXIT
