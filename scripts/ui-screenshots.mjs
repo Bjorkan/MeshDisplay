@@ -178,12 +178,14 @@ try {
     let failedTile = null
     const site = fixture.site
     await page.route('**/api/terrain/tiles/**', (route) => {
-      const match = route.request().url().match(/\\/tiles\\/(\\d+)\\/(\\d+)\\/(\\d+)\\.png/)
-      if (!match) return route.continue()
-      const [, zText, xText, yText] = match
-      const z = Number(zText)
-      const x = Number(xText)
-      const y = Number(yText)
+      const pathname = new URL(route.request().url()).pathname
+      const segments = pathname.split('/')
+      const z = Number(segments.at(-3))
+      const x = Number(segments.at(-2))
+      const y = Number(segments.at(-1)?.slice(0, -4))
+      if (!pathname.includes('/api/terrain/tiles/') || ![z, x, y].every(Number.isInteger)) {
+        return route.continue()
+      }
       const n = 2 ** z
       const latRad = (site.lat * Math.PI) / 180
       const centreX = Math.floor(((site.lon + 180) / 360) * n)
