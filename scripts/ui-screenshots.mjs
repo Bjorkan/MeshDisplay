@@ -142,7 +142,8 @@ try {
     // tile engine (not the grid) drives data-terrain to ready.
     let tilesBlocked = true
     let tileAttempts = 0
-    await page.route('**/api/terrain/tiles/*', (route) => {
+    // NOTE: trailing /** — a single * does not span the z/x/y.png segments.
+    await page.route('**/api/terrain/tiles/**', (route) => {
       tileAttempts++
       if (tilesBlocked) return route.fulfill({status: 503})
       return route.continue()
