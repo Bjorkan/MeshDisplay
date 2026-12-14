@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import {position, sampleGridHeight, TERRAIN_EXAGGERATION} from './geo/projection'
 import {CameraDirector, useCameraDirector} from './camera/Director'
 import {LabelProjection, NodeLabelLayer} from './labels/Labels'
+import {emitterY} from './nodes/anchors'
 import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
 import {GeographicTerrain, groundYForNode, useGeographicWorld} from './terrain/GeographicWorld'
@@ -58,7 +59,10 @@ export function Scene({
       new Map(
         data.nodes.map((n) => {
           const [x, , z] = position(n, data.site)
-          return [n.id, new THREE.Vector3(x, (groundY.get(n.id) ?? 0) + 1.3, z)]
+          return [
+            n.id,
+            new THREE.Vector3(x, emitterY({groundY: groundY.get(n.id) ?? 0}, n.kind), z),
+          ]
         }),
       ),
     [data.nodes, data.site, groundY],
@@ -80,7 +84,7 @@ export function Scene({
       data-geo-progress={geo.progress.toFixed(2)}
     >
       <Canvas
-        camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.1, far: r * 12}}
+        camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.02, far: r * 12}}
         dpr={[1, 1.5]}
         onPointerMissed={() => onSelect(null)}
         fallback={<div className="loading">WebGL unavailable</div>}
@@ -136,7 +140,7 @@ export function Scene({
           autoRotate={false}
           autoRotateSpeed={0.22}
           enableDamping
-          minDistance={2}
+          minDistance={0.05}
           maxDistance={r * 3}
           maxPolarAngle={Math.PI / 2 - 0.05}
         />

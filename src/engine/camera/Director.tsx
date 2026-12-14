@@ -98,7 +98,7 @@ export function CameraDirector({director, focus, orbit, siteRadiusKm: r}: Direct
       away.y = 0
       if (away.lengthSq() < 1e-6) away.set(0.6, 0, 0.75)
       away.normalize()
-      const dist = Math.min(20, Math.max(6, r * 0.3))
+      const dist = Math.min(20, Math.max(0.4, r * 0.3))
       toPos = current
         .clone()
         .add(away.multiplyScalar(dist))
