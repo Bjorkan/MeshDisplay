@@ -1,3 +1,4 @@
+import {lonLatToTile} from '../src/shared/geo'
 import {PNG} from 'pngjs'
 
 const size = 512
@@ -112,6 +113,18 @@ const vector = new Uint8Array([
 ])
 const origin = 'http://127.0.0.1:3001'
 const headers = {'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'}
+// An original synthetic observatory beside the fixture observer. No production model data.
+const model = Bun.file(new URL('../tests/fixtures/landmark-observatory.glb', import.meta.url))
+const anchor = [14.16028, 57.78005] as const
+const cell = lonLatToTile(...anchor, 12)
+const lod = {url: '/observatory.glb', bytes: model.size}
+const zero = new PNG({width: size, height: size})
+for (let i = 0; i < zero.data.length; i += 4) {
+  zero.data[i] = 128
+  zero.data[i + 3] = 255
+}
+const seaLevel = new Uint8Array(PNG.sync.write(zero))
+let flat = false
 let blocked = false
 Bun.serve({
   hostname: '127.0.0.1',
@@ -120,8 +133,40 @@ Bun.serve({
     const url = new URL(request.url)
     if (url.pathname === '/control' && request.method === 'POST') {
       blocked = url.searchParams.get('blocked') === 'true'
-      return Response.json({blocked}, {headers})
+      flat = url.searchParams.get('flat') === 'true'
+      return Response.json({blocked, flat}, {headers})
     }
+    if (url.pathname === '/api/v1/latest.json')
+      return Response.json({catalogue: '/catalogue.json'}, {headers})
+    if (url.pathname === '/catalogue.json')
+      return Response.json(
+        {
+          release: 'fixture',
+          bounds: [14.159, 57.779, 14.162, 57.782],
+          maxHeightM: 33,
+          attribution: 'MeshDisplay synthetic landmarks',
+          index: {zoom: 12, occupied: [cell.x + '/' + cell.y], template: '/cells/{x}/{y}.json'},
+        },
+        {headers},
+      )
+    if (url.pathname === '/cells/' + cell.x + '/' + cell.y + '.json')
+      return Response.json(
+        {
+          assets: [
+            {
+              id: 'observatory',
+              name: 'Fixture observatory',
+              revision: '1',
+              anchor,
+              lods: {low: lod, detail: lod},
+              attribution: 'Fixture observatory by MeshDisplay',
+            },
+          ],
+        },
+        {headers},
+      )
+    if (url.pathname === '/observatory.glb')
+      return new Response(model, {headers: {...headers, 'Content-Type': 'model/gltf-binary'}})
     if (url.pathname === '/dem.json' || url.pathname === '/vector.json') {
       const dem = url.pathname === '/dem.json'
       return Response.json(
@@ -147,6 +192,8 @@ Bun.serve({
       return new Response(vector, {headers: {...headers, 'Content-Type': 'application/x-protobuf'}})
     }
     if (blocked) return new Response('Synthetic outage', {status: 503, headers})
-    return new Response(tile, {headers: {...headers, 'Content-Type': 'image/png'}})
+    return new Response(flat ? seaLevel : tile, {
+      headers: {...headers, 'Content-Type': 'image/png'},
+    })
   },
 })

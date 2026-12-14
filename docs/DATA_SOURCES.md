@@ -75,3 +75,22 @@ redistribution; the notes below record what was actually confirmed.
 ## Planned (not yet sourced)
 
 - **Weather:** Open-Meteo, caching and attribution TBD (M3).
+
+## Open Landmarks
+
+The display uses the MIT-licensed `maplibre-landmarks` layer with the public
+approved catalogue at `https://open-landmarks.benmaps.fr/api/v1/latest.json`.
+At close zoom the browser checks the catalogue and fetches cells and models
+for covered views. The provider can see the client's IP and requested area.
+`MAP_LANDMARKS_URL` accepts a compatible API base URL. Set it empty to disable
+requests. Disabling vector geography also disables landmarks.
+
+The footer credits visible models by author and links to the project's licence
+notices. Artistic contributions generally use CC BY 4.0. Imported models keep
+their individual licences. OpenStreetMap-derived placement and index data are
+ODbL. [Provider licensing](https://open-landmarks.benmaps.fr/licenses/).
+
+The approved release checked on 15 December 2026 contained 24 models in the
+Paris area. Swedish views continue to show mapped building extrusions until
+models become available at those locations. The observatory in the synthetic
+browser test is an original fixture.

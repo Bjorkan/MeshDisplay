@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
+import {PNG} from 'pngjs'
 import {chromium} from 'playwright'
 
 const output = resolve(process.env.UI_ARTIFACT_DIR || 'ui-artifacts')
@@ -96,12 +97,13 @@ async function scenario(name, viewport, snapshot, run) {
   })
   if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
   const capture = async (filename, locator = page) => {
-    await locator.screenshot({
+    const pixels = await locator.screenshot({
       path: resolve(output, filename + '.png'),
       animations: 'disabled',
       timeout: 45000,
     })
     manifest.push(filename + '.png')
+    return pixels
   }
   try {
     await run(page, capture)
@@ -162,6 +164,43 @@ async function ready(page, path, title) {
 }
 const desktop = {width: 1920, height: 1080}
 try {
+  await scenario('landmark', {width: 1280, height: 800}, fixture, async (page, capture) => {
+    await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
+    try {
+      await ready(page, '/?orbit=false#map=17.8/57.78005/14.16028/-28/52', fixture.site.name)
+      await page
+        .locator(
+          '.world[data-terrain="ready"] [data-center-elevation="0"][data-landmark-count="1"]',
+        )
+        .waitFor()
+      await page.getByRole('link', {name: /Fixture observatory by MeshDisplay/}).waitFor()
+      // The fixture roof is plum. Check actual model pixels near its known map anchor.
+      const roofPixels = (buffer) => {
+        const {width, height, data} = PNG.sync.read(buffer)
+        let count = 0
+        for (let y = Math.floor(height * 0.15); y < height / 2; y++)
+          for (let x = Math.floor(width * 0.43); x < width * 0.57; x++) {
+            const i = (y * width + x) * 4
+            if (data[i] > data[i + 1] * 1.3 && data[i + 2] > data[i + 1] * 1.25) count++
+          }
+        return count
+      }
+      await page.locator('[data-station-count="1"]').waitFor()
+      await (async () => {
+        const until = Date.now() + 15000
+        while (roofPixels(await page.screenshot()) < 100) {
+          assert.ok(Date.now() < until, 'Expected a rendered plum roof above the landmark anchor')
+          await page.waitForTimeout(150)
+        }
+      })()
+      assert.ok(roofPixels(await capture('14-landmark-observatory')) >= 100)
+      await page.evaluate(() => (location.hash = 'map=10/57.78005/14.16028/-28/52'))
+      await page.locator('[data-landmark-count="0"]').waitFor()
+      assert.equal(await page.getByRole('link', {name: /Fixture observatory/}).count(), 0)
+    } finally {
+      await fetch(fixtureOrigin + '/control', {method: 'POST'})
+    }
+  })
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
     await fetch(fixtureOrigin + '/control?blocked=true', {method: 'POST'})
     try {
