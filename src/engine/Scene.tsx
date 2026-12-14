@@ -55,7 +55,15 @@ export function Scene({
   const points = useMemo(
     () =>
       new Map<string, THREE.Vector3>(
-        Array.from(anchors, ([id, {point: [x, y, z]}]) => [id, new THREE.Vector3(x, y + 1.3, z)]),
+        Array.from(
+          anchors,
+          ([
+            id,
+            {
+              point: [x, y, z],
+            },
+          ]) => [id, new THREE.Vector3(x, y + 1.3, z)],
+        ),
       ),
     [anchors],
   )
