@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {insideArea, treeCandidates} from '../src/engine/map/vegetationGrid'
+import {insideArea, treeCandidates, treeFeatureId} from '../src/engine/map/vegetationGrid'
 
 test('forest polygon samples respect holes and multipolygons', () => {
   const coordinates = [
@@ -42,4 +42,11 @@ test('near forest LOD is denser while retaining stable shared tree coordinates',
   const span = (trees: typeof fine) =>
     Math.max(...trees.map((tree) => tree.lat)) - Math.min(...trees.map((tree) => tree.lat))
   expect(span(fine)).toBeLessThan(span(coarse) / 3)
+})
+
+test('woodland point IDs survive numeric vector tile encoding without collisions', () => {
+  const points = treeCandidates(14.16, 57.78, 18)
+  const ids = points.map(({lon, lat}) => treeFeatureId(lon, lat))
+  expect(ids.every(Number.isSafeInteger)).toBe(true)
+  expect(new Set(ids).size).toBe(points.length)
 })

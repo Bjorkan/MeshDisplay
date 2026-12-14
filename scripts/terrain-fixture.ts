@@ -64,6 +64,18 @@ function layer(
 }
 const vector = new Uint8Array([
   ...layer(
+    'landuse',
+    3,
+    [
+      [1800, 1700],
+      [2300, 1700],
+      [2300, 2400],
+      [1800, 2400],
+    ],
+    'class',
+    'residential',
+  ),
+  ...layer(
     'landcover',
     3,
     [
@@ -179,7 +191,7 @@ Bun.serve({
           ...(dem
             ? {}
             : {
-                vector_layers: ['landcover', 'water', 'transportation', 'building'].map((id) => ({
+                vector_layers: ['landuse', 'landcover', 'water', 'transportation', 'building'].map((id) => ({
                   id,
                   fields: {},
                 })),

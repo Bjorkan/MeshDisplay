@@ -11,6 +11,7 @@ test('native label source preserves Unicode and geographical coordinates; select
   const features = stationFeatures(nodes, 'b').features
   expect(features.map((f) => f.id)).toEqual(['a', 'b'])
   expect(features[0]?.geometry.coordinates).toEqual([14.16, 57.78])
+  expect(features.map((f) => f.properties.nodeId)).toEqual(['a', 'b'])
   expect(features[0]?.properties.name).toBe('Jönköping Åäö')
   expect(features.map((f) => f.properties.priority)).toEqual([1, 0])
 })

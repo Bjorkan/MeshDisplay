@@ -64,7 +64,7 @@ try {
           if (!h || h.centerElevation == null || !Number.isFinite(Number(h.centerElevation)))
             return false
           if (zoom && Math.abs(Number(h.cameraZoom) - zoom) > 0.02) return false
-          if (expectation === 'trees') return Number(h.treeCount) >= 1 && Number(h.treeCount) <= 120
+          if (expectation === 'trees') return Number(h.treeCount) >= 5 && Number(h.treeCount) <= 120
           if (expectation === 'buildings') return Number(h.nearbyBuildings) > 0
           if (
             expectation === 'focus' &&

@@ -16,7 +16,7 @@ export function stationFeatures(nodes: Node[], selectedId?: string) {
           type: 'Feature' as const,
           id: node.id,
           geometry: {type: 'Point' as const, coordinates: [node.lon, node.lat]},
-          properties: {name: node.name, priority: node.id === selectedId ? 0 : 1},
+          properties: {nodeId: node.id, name: node.name, priority: node.id === selectedId ? 0 : 1},
         },
       ]
     }),
@@ -60,10 +60,10 @@ export function addStationLabels(
   latitude: number,
   onSelect: (id: string) => void,
 ): () => void {
-  map.addSource(SOURCE, {type: 'geojson', data: stationFeatures([])})
+  map.addSource(SOURCE, {type: 'geojson', promoteId: 'nodeId', data: stationFeatures([])})
   map.addLayer(stationLabelStyle(latitude))
-  const click = (event: {features?: {id?: string | number}[]}) => {
-    const id = event.features?.[0]?.id
+  const click = (event: {features?: {properties?: {nodeId?: unknown}}[]}) => {
+    const id = event.features?.[0]?.properties?.nodeId
     if (typeof id === 'string') onSelect(id)
   }
   const enter = () => {
@@ -74,7 +74,10 @@ export function addStationLabels(
   }
   const stats = () => {
     const host = map.getContainer()
-    const ids = map.queryRenderedFeatures(undefined, {layers: [LABEL_LAYER]}).map((f) => f.id)
+    const ids = map
+      .queryRenderedFeatures(undefined, {layers: [LABEL_LAYER]})
+      .map((f) => f.properties.nodeId as unknown)
+      .filter((id): id is string => typeof id === 'string')
     host.dataset.visibleLabels = [...new Set(ids)].join(',')
   }
   map.on('click', LABEL_LAYER, click)

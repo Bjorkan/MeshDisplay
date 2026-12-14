@@ -46,3 +46,10 @@ export function treeCandidates(lon: number, lat: number, zoom = 14) {
   }
   return cells.sort((a, b) => a.distance - b.distance)
 }
+
+/** Stable, collision-free integer for the 18 m lattice, including jitter.
+ * Vector tile feature IDs are numeric; decimal coordinate strings are coerced.
+ */
+export function treeFeatureId(lon: number, lat: number): number {
+  return Math.round((lon + 180) * 100000) * 18000001 + Math.round((lat + 90) * 100000)
+}

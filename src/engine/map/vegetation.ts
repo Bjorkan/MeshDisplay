@@ -3,7 +3,7 @@ import type {GeoJSONSource, Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {renderedElevation} from '../geo/mapElevation'
-import {insideArea, treeCandidates} from './vegetationGrid'
+import {insideArea, treeCandidates, treeFeatureId} from './vegetationGrid'
 import {VECTOR} from './style'
 
 const SOURCE = 'woodland-points'
@@ -41,7 +41,10 @@ const spruce: TreeModel = {
  * The library owns all instancing, shaders, LOD, lighting and mesh lifecycle.
  */
 export function addWoodland(map: LibreMap, terrainEnabled: boolean): () => void {
-  map.addSource(SOURCE, {type: 'geojson', data: {type: 'FeatureCollection', features: []}})
+  map.addSource(SOURCE, {
+    type: 'geojson',
+    data: {type: 'FeatureCollection', features: []},
+  })
   map.addLayer({
     id: SOURCE_LAYER,
     type: 'circle',
@@ -95,7 +98,7 @@ export function addWoodland(map: LibreMap, terrainEnabled: boolean): () => void 
           continue
         points.push({
           type: 'Feature' as const,
-          id: [lon, lat].join(','),
+          id: treeFeatureId(lon, lat),
           geometry: {type: 'Point' as const, coordinates: [lon, lat]},
           properties: {kind: 'tree'},
         })
