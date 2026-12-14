@@ -1,4 +1,10 @@
-import {LandmarksLayer, setTheme, WaterLayer, RoofsLayer, type ModuleLayer} from 'maplibre-landmarks'
+import {
+  LandmarksLayer,
+  setTheme,
+  WaterLayer,
+  RoofsLayer,
+  type ModuleLayer,
+} from 'maplibre-landmarks'
 import {createPortal} from 'react-dom'
 import {
   Map as LibreMap,
@@ -46,7 +52,6 @@ export function Scene(props: Props) {
     mapConfig.terrainEnabled ? 'loading' : 'disabled',
   )
   const [loaded, setLoaded] = useState(false)
-  const [landmarkCredit, setLandmarkCredit] = useState('')
   const [attributionHost, setAttributionHost] = useState<HTMLDivElement | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -234,6 +239,10 @@ export function Scene(props: Props) {
         ),
       )
       if (mapConfig.vectorEnabled && mapConfig.landmarksUrl) {
+        // Landmarks owns its attribution source; discard any stale copy restored with the style.
+        if (map.getLayer('open-landmarks-attribution')) map.removeLayer('open-landmarks-attribution')
+        if (map.getSource('open-landmarks-attribution'))
+          map.removeSource('open-landmarks-attribution')
         const layer = new LandmarksLayer({
           id: 'open-landmarks',
           baseUrl: mapConfig.landmarksUrl,
@@ -247,11 +256,6 @@ export function Scene(props: Props) {
           onModelsChanged(models) {
             if (disposed) return
             map.getContainer().dataset.landmarkCount = String(models.length)
-            const credit = models.length
-              ? new DOMParser().parseFromString(layer.getAttribution(), 'text/html').body
-                  .textContent
-              : ''
-            setLandmarkCredit(credit)
           },
           onError(_error, {stage}) {
             if (!disposed && !loggedErrors.has('landmarks-' + stage)) {
@@ -291,7 +295,6 @@ export function Scene(props: Props) {
       diagnostics.waterPieces = '0'
       diagnostics.visibleLabels = ''
       diagnostics.centerElevation = 'unavailable'
-      setLandmarkCredit('')
       failedMetadata.clear()
       failedTiles.clear()
       sampled = false
@@ -305,7 +308,6 @@ export function Scene(props: Props) {
       else map.once('idle', addLayers)
     })
 
-    setLandmarkCredit('')
     map.addControl(new NavigationControl({showCompass: true}), 'top-right')
     return () => {
       disposed = true
@@ -399,12 +401,6 @@ export function Scene(props: Props) {
             </div>
             <div className="map-credits">
               <div className="native-attribution" ref={setAttributionHost} />
-              {landmarkCredit && (
-                <>
-                  {' '}
-                  · <a href="https://open-landmarks.benmaps.fr/licenses/">{landmarkCredit}</a>
-                </>
-              )}
             </div>
           </>,
           props.creditsHost,

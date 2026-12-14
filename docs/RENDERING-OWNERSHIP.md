@@ -4,18 +4,18 @@ PR #15 targets one geographic/rendering stack: MapLibre GL JS 6.22.0, MapLibre L
 
 ## Delegate by responsibility
 
-| Responsibility | Owner |
-| --- | --- |
-| DEM geometry, tile fetching/caching, vectors, roads, landcover, extruded walls | MapLibre |
-| Projection, navigation, camera animations and bookmarks | MapLibre |
-| Native station symbols, placement, collision and symbol hit testing | MapLibre |
-| Source attribution collection, fullscreen and map controls | MapLibre |
-| WebGL renderer, render origin, camera matrices, lighting and module lifecycle | Landmarks ModuleLayer |
-| Woodland meshes, instancing, visual LOD, shaders and disposal | Landmarks TreesLayer |
-| Water surface geometry and materials | Landmarks WaterLayer |
-| Tagged roof geometry and wall adjustment | Landmarks RoofsLayer |
-| Catalogue model loading, residency and removal | Landmarks LandmarksLayer |
-| MeshCore models, observed links, packet animation, data and UI | MeshDisplay |
+| Responsibility                                                                 | Owner                    |
+| ------------------------------------------------------------------------------ | ------------------------ |
+| DEM geometry, tile fetching/caching, vectors, roads, landcover, extruded walls | MapLibre                 |
+| Projection, navigation, camera animations and bookmarks                        | MapLibre                 |
+| Native station symbols, placement, collision and symbol hit testing            | MapLibre                 |
+| Source attribution collection, fullscreen and map controls                     | MapLibre                 |
+| WebGL renderer, render origin, camera matrices, lighting and module lifecycle  | Landmarks ModuleLayer    |
+| Woodland meshes, instancing, visual LOD, shaders and disposal                  | Landmarks TreesLayer     |
+| Water surface geometry and materials                                           | Landmarks WaterLayer     |
+| Tagged roof geometry and wall adjustment                                       | Landmarks RoofsLayer     |
+| Catalogue model loading, residency and removal                                 | Landmarks LandmarksLayer |
+| MeshCore models, observed links, packet animation, data and UI                 | MeshDisplay              |
 
 ## Necessary application integration
 
@@ -23,7 +23,7 @@ PR #15 targets one geographic/rendering stack: MapLibre GL JS 6.22.0, MapLibre L
 - Keep the terrain coverage check and last-known station anchors. Zero metres is a valid sample, not the missing-data sentinel. MapLibre refreshes failed tiles; the application sets bounded retry and degraded-status policies.
 - Use Landmarks localPosition/originAt for station coordinates. Apply MapLibre's local metre scale at each geographic anchor because the upstream origin-relative height is otherwise insufficient for our sub-metre fixture tolerance.
 - Retain the application camera-distance/framing policy and station symbol-size policy. The libraries perform projection and actual camera rendering.
-- Keep a small footer mount adapter and custom-layer reattachment hook. MapLibre restores its style/camera; Landmarks manages module/GL resources.
+- Keep a small footer mount adapter and custom-layer reattachment hook. MapLibre restores its style/camera; Landmarks manages module/GL resources and injects its own model attribution source into MapLibre's native AttributionControl.
 - Roofs require actual compatible tagged attributes and feature IDs. Ordinary untagged footprints stay native extrusions. No invented measured roof or antenna heights.
 - The depth-probe LabelOcclusion module does not account for elevated station symbols. Do not hide correctly placed labels using a ground-only probe. MapLibre native symbol collisions remain enabled.
 - Legacy backend terrain routes remain for API compatibility only; they are not used by the production map. Removing public endpoints requires a separate compatibility decision.
