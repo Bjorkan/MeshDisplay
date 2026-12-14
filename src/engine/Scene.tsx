@@ -7,6 +7,7 @@ import {CameraDirector, useCameraDirector} from './camera/Director'
 import {LabelProjection, NodeLabelLayer} from './labels/Labels'
 import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
+import {GeographicTerrain, groundYForNode, useGeographicWorld} from './terrain/GeographicWorld'
 import {useTerrainGrid} from './terrain/useTerrain'
 import {Arc} from './traffic/Arc'
 import {Pulse} from './traffic/Pulse'
@@ -34,18 +35,24 @@ export function Scene({
 }) {
   const r = data.site.radiusKm
   const terrain = useTerrainGrid(data.site)
+  const geo = useGeographicWorld(data.site)
   const groundY = useMemo(() => {
     const heights = new Map<string, number>()
     for (const n of data.nodes) {
-      if (!terrain.grid || n.lat === null || n.lon === null) {
-        heights.set(n.id, 0)
-        continue
+      let fallback = 0
+      if (terrain.grid && n.lat !== null && n.lon !== null) {
+        const h = sampleGridHeight(terrain.grid, terrain.bounds, n.lon, n.lat)
+        fallback = ((h ?? 0) / 1000) * TERRAIN_EXAGGERATION
       }
-      const h = sampleGridHeight(terrain.grid, terrain.bounds, n.lon, n.lat)
-      heights.set(n.id, ((h ?? 0) / 1000) * TERRAIN_EXAGGERATION)
+      // Prefer the rendered tile surface so masts sit exactly on what the
+      // camera sees; unknown tiles keep the legacy grid (or 0), never a guess.
+      heights.set(
+        n.id,
+        geo.map ? groundYForNode(geo.map, geo.scaleK, n.lat, n.lon, fallback) : fallback,
+      )
     }
     return heights
-  }, [data.nodes, terrain])
+  }, [data.nodes, terrain, geo.map, geo.scaleK])
   const points = useMemo(
     () =>
       new Map(
@@ -59,8 +66,19 @@ export function Scene({
   const elements = useRef(new Map<string, HTMLElement>())
   const director = useCameraDirector()
   const selectedPoint = selectedId ? points.get(selectedId) : undefined
+  // data-terrain keeps the established contract ('ready' vs 'fallback') so
+  // existing visual regression waits stay valid; data-geo exposes the new
+  // tile-engine lifecycle separately.
+  const terrainState = geo.ready || terrain.grid ? 'ready' : 'fallback'
+  const geoState = !geo.map ? 'disabled' : geo.ready ? 'ready' : 'loading'
   return (
-    <div className="world" data-terrain={terrain.grid ? 'ready' : 'fallback'}>
+    <div
+      className="world"
+      data-terrain={terrainState}
+      data-geo={geoState}
+      data-geo-zoom={geo.zoom}
+      data-geo-progress={geo.progress.toFixed(2)}
+    >
       <Canvas
         camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.1, far: r * 12}}
         dpr={[1, 1.5]}
@@ -71,7 +89,9 @@ export function Scene({
         <fog attach="fog" args={['#101e2b', r * 1.6, r * 4]} />
         <ambientLight intensity={1.1} />
         <directionalLight position={[30, 60, 15]} intensity={2} />
-        {terrain.grid ? (
+        {geo.map ? (
+          <GeographicTerrain status={geo} />
+        ) : terrain.grid ? (
           <TerrainMesh grid={terrain.grid} bounds={terrain.bounds} />
         ) : (
           <>
