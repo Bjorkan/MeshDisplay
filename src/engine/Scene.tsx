@@ -1,3 +1,5 @@
+import {LandmarksLayer} from 'maplibre-landmarks'
+import {createPortal} from 'react-dom'
 import {
   Map as LibreMap,
   Marker,
@@ -20,6 +22,7 @@ import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/map
 setWorkerUrl(workerUrl)
 
 type Props = StationView & {
+  creditsHost: HTMLDivElement | null
   mapConfig: MapConfig
   labels: boolean
   orbit: boolean
@@ -40,6 +43,7 @@ export function Scene(props: Props) {
     mapConfig.terrainEnabled ? 'loading' : 'disabled',
   )
   const [loaded, setLoaded] = useState(false)
+  const [landmarkCredit, setLandmarkCredit] = useState('')
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -146,8 +150,8 @@ export function Scene(props: Props) {
         )
       } else delete host.dataset.nearbyBuildings
     })
-    map.on('style.load', () => {
-      if (disposed) return
+    const addLayers = () => {
+      if (disposed || map.getLayer('mesh-stations')) return
       map.addLayer(
         stationLayer(
           {lat, lon, radiusKm, name: latest.current.data.site.name},
@@ -155,9 +159,41 @@ export function Scene(props: Props) {
           mapConfig,
         ),
       )
+      if (mapConfig.vectorEnabled && mapConfig.landmarksUrl) {
+        const layer = new LandmarksLayer({
+          id: 'open-landmarks',
+          baseUrl: mapConfig.landmarksUrl,
+          channel: 'latest',
+          replaceBuildings: ['building-blocks'],
+          showFrom: 'catalogue',
+          maxResident: 4,
+          maxCached: 6,
+          maxCacheBytes: 16 * 1024 * 1024,
+          fadeMs: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300,
+          onModelsChanged(models) {
+            if (disposed) return
+            map.getContainer().dataset.landmarkCount = String(models.length)
+            const credit = models.length
+              ? new DOMParser().parseFromString(layer.getAttribution(), 'text/html').body
+                  .textContent
+              : ''
+            setLandmarkCredit(credit)
+          },
+          onError(_error, {stage}) {
+            if (!disposed && !loggedErrors.has('landmarks-' + stage)) {
+              loggedErrors.add('landmarks-' + stage)
+              console.warn('Open Landmarks unavailable', stage)
+            }
+          },
+        })
+        map.addLayer(layer, 'mesh-stations')
+      }
       setLoaded(true)
       updateStatus()
-    })
+    }
+    map.on('style.load', addLayers)
+    map.on('webglcontextrestored', addLayers)
+    setLandmarkCredit('')
     map.addControl(new NavigationControl({showCompass: true}), 'top-right')
     return () => {
       disposed = true
@@ -165,6 +201,9 @@ export function Scene(props: Props) {
       window.clearInterval(retry)
       for (const {marker} of markers.current.values()) marker.remove()
       markers.current.clear()
+      for (const id of ['open-landmarks', 'mesh-stations']) {
+        if (map.getLayer(id)) map.removeLayer(id)
+      }
       map.remove()
       mapRef.current = null
     }
@@ -267,28 +306,40 @@ export function Scene(props: Props) {
       <div ref={host} className="map-host" />
       {failed && <div className="loading">WebGL unavailable</div>}
       {!validMapCoordinate(lon, lat) && <div className="loading">Invalid site coordinates</div>}
-      <div className="map-status" role="status">
-        Terrain: {status}
-      </div>
-      <div className="map-credits">
-        {mapConfig.terrainEnabled &&
-          (mapConfig.demUrl === DEFAULT_DEM_URL ? (
-            <a href="https://mapterhorn.com/attribution">{mapConfig.demAttribution}</a>
-          ) : (
-            mapConfig.demAttribution
-          ))}
-        {mapConfig.terrainEnabled && mapConfig.vectorEnabled && ' · '}
-        {mapConfig.vectorEnabled &&
-          (mapConfig.vectorUrl === DEFAULT_VECTOR_URL ? (
-            <>
-              <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
-              <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·{' '}
-              <a href="https://openmaptiles.org/">OpenMapTiles</a>
-            </>
-          ) : (
-            mapConfig.vectorAttribution
-          ))}
-      </div>
+      {props.creditsHost &&
+        createPortal(
+          <>
+            <div className="map-status" role="status">
+              Terrain: {status}
+            </div>
+            <div className="map-credits">
+              {mapConfig.terrainEnabled &&
+                (mapConfig.demUrl === DEFAULT_DEM_URL ? (
+                  <a href="https://mapterhorn.com/attribution">{mapConfig.demAttribution}</a>
+                ) : (
+                  mapConfig.demAttribution
+                ))}
+              {mapConfig.terrainEnabled && mapConfig.vectorEnabled && ' · '}
+              {mapConfig.vectorEnabled &&
+                (mapConfig.vectorUrl === DEFAULT_VECTOR_URL ? (
+                  <>
+                    <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
+                    <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>{' '}
+                    · <a href="https://openmaptiles.org/">OpenMapTiles</a>
+                  </>
+                ) : (
+                  mapConfig.vectorAttribution
+                ))}
+              {landmarkCredit && (
+                <>
+                  {' '}
+                  · <a href="https://open-landmarks.benmaps.fr/licenses/">{landmarkCredit}</a>
+                </>
+              )}
+            </div>
+          </>,
+          props.creditsHost,
+        )}
     </div>
   )
 }

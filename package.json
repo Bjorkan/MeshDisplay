@@ -20,10 +20,11 @@
     "@tanstack/react-router": "^1.132.0",
     "@tanstack/react-start": "^1.132.0",
     "maplibre-gl": "6.22.0",
+    "maplibre-landmarks": "0.6.1",
     "pngjs": "^7.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "three": "^0.179.0",
+    "three": "0.186.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
@@ -35,7 +36,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/three": "^0.179.0",
+    "@types/three": "0.186.0",
     "@vitejs/plugin-react": "^6.0.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",

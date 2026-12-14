@@ -286,20 +286,19 @@ button[aria-pressed='true'] {
   padding: 1px 5px;
   color: #66e5ff;
 }
-.map-status,
-.map-credits {
-  position: absolute;
-  right: 16px;
-  background: #101e2be8;
-  border-radius: 4px;
-  padding: 4px 8px;
+footer {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.map-meta {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
   font-size: 11px;
-}
-.map-status {
-  bottom: 106px;
-}
-.map-credits {
-  bottom: 2px;
+  color: #b6c8cf;
 }
 .map-credits a {
   color: #d3e2e8;

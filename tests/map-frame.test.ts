@@ -25,6 +25,7 @@ describe('MapLibre shared local frame', () => {
 })
 
 const config = {
+  landmarksUrl: null,
   terrainEnabled: true,
   vectorEnabled: true,
   demUrl: DEFAULT_DEM_URL,

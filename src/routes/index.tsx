@@ -33,6 +33,7 @@ function Display() {
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
+  const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
   const [idle, setIdle] = useState(false)
   const mapSettings = useQuery({
     queryKey: ['map-config'],
@@ -153,6 +154,7 @@ function Display() {
           {mapSettings.data ? (
             <Scene
               data={data}
+              creditsHost={creditsHost}
               mapConfig={mapSettings.data}
               labels={prefs.labels}
               traffic={prefs.traffic}
@@ -255,6 +257,7 @@ function Display() {
             Fullscreen
           </button>
         </div>
+        <div className="map-meta" ref={setCreditsHost} />
       </footer>
     </main>
   )

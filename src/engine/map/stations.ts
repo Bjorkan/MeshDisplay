@@ -1,3 +1,4 @@
+import {acquireCore, releaseCore} from 'maplibre-landmarks'
 import {type CustomLayerInterface, type Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
@@ -157,8 +158,8 @@ export function stationLayer(
     renderingMode: '3d',
     onAdd(instance, gl) {
       map = instance
-      renderer = new THREE.WebGLRenderer({canvas: instance.getCanvas(), context: gl})
-      renderer.autoClear = false
+      // The plugin's default core owns one WebGLRenderer for all custom layers on this map.
+      renderer = acquireCore(instance, gl).renderer as THREE.WebGLRenderer
       map.on('move', invalidate)
       map.on('sourcedata', invalidate)
       map.on('idle', updateForest)
@@ -207,7 +208,7 @@ export function stationLayer(
       clearObjects()
       for (const resource of [pulseGeometry, selectedMaterial, ...Object.values(linkMaterials)])
         resource.dispose()
-      renderer?.dispose()
+      if (map) releaseCore(map)
       renderer = undefined
       map = undefined
     },

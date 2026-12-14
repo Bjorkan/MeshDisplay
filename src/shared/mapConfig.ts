@@ -1,5 +1,6 @@
 import {z} from 'zod'
 
+export const DEFAULT_LANDMARKS_URL = 'https://open-landmarks.benmaps.fr'
 export const DEFAULT_DEM_URL = 'https://tiles.mapterhorn.com/tilejson.json'
 export const DEFAULT_VECTOR_URL = 'https://tiles.openfreemap.org/planet'
 export const DEFAULT_DEM_ATTRIBUTION = 'Mapterhorn elevation · see source attributions'
@@ -24,6 +25,7 @@ export const publicTileJsonUrl = z.string().refine((value) => {
 export const mapConfigSchema = z.object({
   terrainEnabled: z.boolean(),
   vectorEnabled: z.boolean(),
+  landmarksUrl: publicTileJsonUrl.nullable().default(DEFAULT_LANDMARKS_URL),
   demUrl: publicTileJsonUrl,
   vectorUrl: publicTileJsonUrl,
   demAttribution: z.string().min(1).max(512),
