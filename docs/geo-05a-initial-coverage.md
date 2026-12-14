@@ -15,7 +15,6 @@ Tests cover coverage classification and fallback selection; the screenshot recov
 - GEO-02's local unpushed implementation is not included or replaced.
 - Local Bun/WebGL and independent subagent reviews were unavailable to the takeover environment. GitHub CI and actual visual review are required before integrating this draft into PR #1.
 
-
 ### Partial-coverage browser regression
 
 The `terrain-partial-coverage` scenario blocks a single non-centre tile and
