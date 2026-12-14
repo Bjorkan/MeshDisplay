@@ -1,0 +1,257 @@
+{
+  "version": "3.5.7",
+  "browser": "160.0.8195.19",
+  "site": {
+    "lat": 57.7826,
+    "lon": 14.1618,
+    "radiusKm": 35
+  },
+  "zoom": 9,
+  "knownHeightM": 123.5,
+  "metersPerUnit": 69.54857770906332,
+  "alignmentErrorMeters": [0, -35.87152261606572, 0],
+  "cancelTile": "9/278/153",
+  "zScale": 0.04313531777097795,
+  "libraryGround": {
+    "x": -215.26400000000044,
+    "y": -174.048695254331,
+    "z": 5.327211856842041
+  },
+  "decodedHeightM": 123.50000259940741,
+  "skirtDepthM": 150.00000066209194,
+  "poses": [
+    {
+      "label": "regional",
+      "offsetMeters": [28000, -38000, 27500],
+      "libraryCamera": [187.33229919579375, -720.4293870200518, 400.7342914241399],
+      "meshes": 18,
+      "meshTriangles": 78336,
+      "tiles": [
+        "9/275/153",
+        "9/275/154",
+        "9/275/155",
+        "9/276/153",
+        "9/276/154",
+        "9/276/155",
+        "9/277/153",
+        "9/277/154",
+        "9/277/155"
+      ],
+      "drawCalls": 19,
+      "trianglesDrawn": 78368
+    },
+    {
+      "label": "station-context",
+      "offsetMeters": [1000, -1400, 800],
+      "libraryCamera": [-200.88556074300777, -194.1785102141207, 16.82996326243616],
+      "meshes": 18,
+      "meshTriangles": 78336,
+      "tiles": [
+        "9/275/153",
+        "9/275/154",
+        "9/275/155",
+        "9/276/153",
+        "9/276/154",
+        "9/276/155",
+        "9/277/153",
+        "9/277/154",
+        "9/277/155"
+      ],
+      "drawCalls": 11,
+      "trianglesDrawn": 43552
+    },
+    {
+      "label": "station-close",
+      "offsetMeters": [32, -58, 30],
+      "libraryCamera": [-214.80388994377668, -174.88264473123658, 5.758565034551821],
+      "meshes": 18,
+      "meshTriangles": 78336,
+      "tiles": [
+        "9/275/153",
+        "9/275/154",
+        "9/275/155",
+        "9/276/153",
+        "9/276/154",
+        "9/276/155",
+        "9/277/153",
+        "9/277/154",
+        "9/277/155"
+      ],
+      "drawCalls": 9,
+      "trianglesDrawn": 34848
+    }
+  ],
+  "cancellation": {
+    "removed": true,
+    "remainingTiles": 0,
+    "remainingChildren": 0
+  },
+  "outage": {
+    "ready": true,
+    "loaded": 0,
+    "meshes": 0,
+    "ground": null
+  },
+  "trace": [
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/275/153"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/275/154"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/275/155"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/276/153"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/276/154"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/276/155"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/277/153"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/277/154"
+    },
+    {
+      "phase": "init",
+      "event": "request",
+      "tile": "9/277/155"
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/275/153",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/275/154",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/275/155",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/276/153",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/276/154",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/276/155",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/277/153",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/277/154",
+      "detail": 200
+    },
+    {
+      "phase": "init",
+      "event": "response",
+      "tile": "9/277/155",
+      "detail": 200
+    },
+    {
+      "phase": "outage",
+      "event": "request",
+      "tile": "9/276/154"
+    },
+    {
+      "phase": "outage",
+      "event": "response",
+      "tile": "9/276/154",
+      "detail": 503
+    },
+    {
+      "phase": "outage",
+      "event": "request",
+      "tile": "9/276/154"
+    },
+    {
+      "phase": "outage",
+      "event": "response",
+      "tile": "9/276/154",
+      "detail": 503
+    },
+    {
+      "phase": "outage",
+      "event": "request",
+      "tile": "9/276/154"
+    },
+    {
+      "phase": "outage",
+      "event": "response",
+      "tile": "9/276/154",
+      "detail": 503
+    },
+    {
+      "phase": "outage",
+      "event": "request",
+      "tile": "9/276/154"
+    },
+    {
+      "phase": "outage",
+      "event": "response",
+      "tile": "9/276/154",
+      "detail": 503
+    },
+    {
+      "phase": "cancel",
+      "event": "failed",
+      "tile": "9/276/154",
+      "detail": "net::ERR_ABORTED"
+    },
+    {
+      "phase": "cancel",
+      "event": "request",
+      "tile": "9/278/153"
+    },
+    {
+      "phase": "cancel",
+      "event": "failed",
+      "tile": "9/278/153",
+      "detail": "net::ERR_ABORTED"
+    }
+  ]
+}
