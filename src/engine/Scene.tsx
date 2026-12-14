@@ -282,6 +282,15 @@ export function Scene(props: Props) {
       setLoaded(false)
       setStatus('fallback')
       disposeLayers()
+      // Do not let stale counts certify a successful restoration.
+      const diagnostics = map.getContainer().dataset
+      diagnostics.stationCount = '0'
+      diagnostics.linkCount = '0'
+      diagnostics.treeCount = '0'
+      diagnostics.roofCount = '0'
+      diagnostics.waterPieces = '0'
+      diagnostics.visibleLabels = ''
+      diagnostics.centerElevation = 'unavailable'
       setLandmarkCredit('')
       failedMetadata.clear()
       failedTiles.clear()

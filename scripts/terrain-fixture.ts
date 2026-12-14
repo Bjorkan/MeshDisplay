@@ -42,6 +42,7 @@ function layer(
   key: string,
   value: string | number,
   additional: Record<string, string | number> = {},
+  featureId = 1,
 ) {
   let x = 0
   let y = 0
@@ -59,7 +60,7 @@ function layer(
   return data(3, [
     ...string(1, name),
     ...data(2, [
-      ...integer(1, 1),
+      ...integer(1, featureId),
       ...data(2, tags),
       ...integer(3, type),
       ...data(4, geometry.flatMap(varint)),
@@ -70,68 +71,78 @@ function layer(
     ...integer(15, 2),
   ])
 }
-const vector = new Uint8Array([
-  ...layer(
-    'landuse',
-    3,
-    [
-      [1800, 1700],
-      [2300, 1700],
-      [2300, 2400],
-      [1800, 2400],
-    ],
-    'class',
-    'residential',
-  ),
-  ...layer(
-    'landcover',
-    3,
-    [
-      [0, 0],
-      [1800, 0],
-      [1800, 1600],
-      [0, 1600],
-    ],
-    'class',
-    'wood',
-  ),
-  ...layer(
-    'water',
-    3,
-    [
-      [2500, 0],
-      [3100, 0],
-      [3400, 4096],
-      [2500, 4096],
-    ],
-    'class',
-    'lake',
-  ),
-  ...layer(
-    'transportation',
-    2,
-    [
-      [0, 2000],
-      [1800, 2300],
-      [4096, 2500],
-    ],
-    'class',
-    'primary',
-  ),
-  ...layer(
-    'building',
-    3,
-    [
-      [1900, 1900],
-      [2000, 1900],
-      [2000, 2000],
-      [1900, 2000],
-    ],
-    'render_height',
-    20,
-    {render_min_height: 0, roof_shape: 'gabled', roof_height: 4, roof_color: '#9c4939'},
-  ),
-])
+function vectorForTile(featureId: number) {
+  const encodeLayer = (
+    name: string,
+    type: number,
+    points: number[][],
+    key: string,
+    value: string | number,
+    additional: Record<string, string | number> = {},
+  ) => layer(name, type, points, key, value, additional, featureId)
+  return new Uint8Array([
+    ...encodeLayer(
+      'landuse',
+      3,
+      [
+        [1800, 1700],
+        [2300, 1700],
+        [2300, 2400],
+        [1800, 2400],
+      ],
+      'class',
+      'residential',
+    ),
+    ...encodeLayer(
+      'landcover',
+      3,
+      [
+        [0, 0],
+        [1800, 0],
+        [1800, 1600],
+        [0, 1600],
+      ],
+      'class',
+      'wood',
+    ),
+    ...encodeLayer(
+      'water',
+      3,
+      [
+        [2500, 0],
+        [3100, 0],
+        [3400, 4096],
+        [2500, 4096],
+      ],
+      'class',
+      'lake',
+    ),
+    ...encodeLayer(
+      'transportation',
+      2,
+      [
+        [0, 2000],
+        [1800, 2300],
+        [4096, 2500],
+      ],
+      'class',
+      'primary',
+    ),
+    ...encodeLayer(
+      'building',
+      3,
+      [
+        [1900, 1900],
+        [2000, 1900],
+        [2000, 2000],
+        [1900, 2000],
+      ],
+      'render_height',
+      20,
+      {render_min_height: 0, roof_shape: 'gabled', roof_height: 4, roof_color: '#9c4939'},
+    ),
+  ])
+}
 const origin = 'http://127.0.0.1:3001'
 const headers = {'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'}
 // An original synthetic observatory beside the fixture observer. No production model data.
@@ -212,7 +223,13 @@ Bun.serve({
       )
     }
     if (url.pathname.startsWith('/vector/')) {
-      return new Response(vector, {headers: {...headers, 'Content-Type': 'application/x-protobuf'}})
+      const [z, x, y] = url.pathname.slice('/vector/'.length, -4).split('/').map(Number)
+      if (z == null || x == null || y == null || !Number.isInteger(z) || z < 0 || z > 14)
+        return new Response('Invalid fixture tile', {status: 400, headers})
+      const tileId = (4 ** z - 1) / 3 + x * 2 ** z + y + 1
+      return new Response(vectorForTile(tileId), {
+        headers: {...headers, 'Content-Type': 'application/x-protobuf'},
+      })
     }
     if (blocked) return new Response('Synthetic outage', {status: 503, headers})
     return new Response(flat ? seaLevel : tile, {
