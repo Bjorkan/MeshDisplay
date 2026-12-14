@@ -1,30 +1,27 @@
 import * as THREE from 'three'
-import {position} from '../geo/projection'
-import type {Node, Snapshot} from '../../shared/types'
+import type {WorldPoint} from '../geo/worldFrame'
+import type {Node} from '../../shared/types'
 
 /**
  * Placeholder station marker. Distinct per role by colour only for now;
  * original low-poly tower/mast/observer/room models arrive with M3
- * (docs/ROADMAP.md section 8.1). Anchored to sampled terrain via groundY.
+ * (docs/ROADMAP.md section 8.1). Anchored via the shared geographic frame.
  */
 export function Station({
   node,
-  site,
-  groundY,
+  worldPosition,
   selected,
   onSelect,
 }: {
   node: Node
-  site: Snapshot['site']
-  groundY: number
+  worldPosition: WorldPoint
   selected: boolean
   onSelect: (id: string | null) => void
 }) {
-  const [x, , z] = position(node, site),
-    color = selected ? '#ffffff' : node.kind === 'observer' ? '#ffcd79' : '#62dcf8'
+  const color = selected ? '#ffffff' : node.kind === 'observer' ? '#ffcd79' : '#62dcf8'
   return (
     <group
-      position={[x, groundY, z]}
+      position={worldPosition}
       scale={selected ? 1.35 : 1}
       onClick={(e) => {
         e.stopPropagation()

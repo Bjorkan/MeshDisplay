@@ -2,12 +2,13 @@ import {OrbitControls} from '@react-three/drei'
 import {Canvas} from '@react-three/fiber'
 import {useMemo, useRef} from 'react'
 import * as THREE from 'three'
-import {position, sampleGridHeight, TERRAIN_EXAGGERATION} from './geo/projection'
+import {sampleGridHeight} from './geo/projection'
+import {createWorldFrame, type Anchor} from './geo/worldFrame'
 import {CameraDirector, useCameraDirector} from './camera/Director'
 import {LabelProjection, NodeLabelLayer} from './labels/Labels'
 import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
-import {GeographicTerrain, groundYForNode, useGeographicWorld} from './terrain/GeographicWorld'
+import {GeographicTerrain, tileFrameForStatus, useGeographicWorld} from './terrain/GeographicWorld'
 import {useTerrainGrid} from './terrain/useTerrain'
 import {terrainRenderSource} from './terrain/readiness'
 import {Arc} from './traffic/Arc'
@@ -37,32 +38,26 @@ export function Scene({
   const r = data.site.radiusKm
   const terrain = useTerrainGrid(data.site)
   const geo = useGeographicWorld(data.site)
-  const groundY = useMemo(() => {
-    const heights = new Map<string, number>()
+  const source = terrainRenderSource(geo.enabled && geo.ready && geo.map !== null, !!terrain.grid)
+  const anchors = useMemo(() => {
+    const frame = createWorldFrame(data.site, tileFrameForStatus(geo))
+    const result = new Map<string, Anchor>()
     for (const n of data.nodes) {
-      let fallback = 0
-      if (terrain.grid && n.lat !== null && n.lon !== null) {
-        const h = sampleGridHeight(terrain.grid, terrain.bounds, n.lon, n.lat)
-        fallback = ((h ?? 0) / 1000) * TERRAIN_EXAGGERATION
-      }
-      // Prefer the rendered tile surface so masts sit exactly on what the
-      // camera sees; unknown tiles keep the legacy grid (or 0), never a guess.
-      heights.set(
-        n.id,
-        geo.map ? groundYForNode(geo.map, geo.scaleK, n.lat, n.lon, fallback) : fallback,
-      )
+      const fallback =
+        terrain.grid && n.lat !== null && n.lon !== null
+          ? sampleGridHeight(terrain.grid, terrain.bounds, n.lon, n.lat)
+          : null
+      const anchor = frame.sampleGround(n.lon, n.lat, fallback)
+      if (anchor) result.set(n.id, anchor)
     }
-    return heights
-  }, [data.nodes, terrain, geo.map, geo.scaleK])
+    return result
+  }, [data.nodes, data.site, terrain, geo])
   const points = useMemo(
     () =>
-      new Map(
-        data.nodes.map((n) => {
-          const [x, , z] = position(n, data.site)
-          return [n.id, new THREE.Vector3(x, (groundY.get(n.id) ?? 0) + 1.3, z)]
-        }),
+      new Map<string, THREE.Vector3>(
+        Array.from(anchors, ([id, {point: [x, y, z]}]) => [id, new THREE.Vector3(x, y + 1.3, z)]),
       ),
-    [data.nodes, data.site, groundY],
+    [anchors],
   )
   const elements = useRef(new Map<string, HTMLElement>())
   const director = useCameraDirector()
@@ -70,7 +65,6 @@ export function Scene({
   // data-terrain keeps the established contract ('ready' vs 'fallback') so
   // existing visual regression waits stay valid; data-geo exposes the new
   // tile-engine lifecycle separately.
-  const source = terrainRenderSource(geo.enabled && geo.ready && geo.map !== null, !!terrain.grid)
   const terrainState = source === 'flat' ? 'fallback' : 'ready'
   const geoState = !geo.enabled ? 'disabled' : geo.ready ? 'ready' : 'loading'
   const geoStatus = geo.enabled && geo.error ? 'error' : geoState
@@ -107,16 +101,18 @@ export function Scene({
             <gridHelper args={[r * 2.6, 26, '#496761', '#344f4b']} position={[0, 0.015, 0]} />
           </>
         )}
-        {data.nodes.map((n) => (
-          <Station
-            key={n.id}
-            node={n}
-            site={data.site}
-            groundY={groundY.get(n.id) ?? 0}
-            selected={selectedId === n.id}
-            onSelect={onSelect}
-          />
-        ))}
+        {data.nodes.map((n) => {
+          const anchor = anchors.get(n.id)
+          return anchor ? (
+            <Station
+              key={n.id}
+              node={n}
+              worldPosition={anchor.point}
+              selected={selectedId === n.id}
+              onSelect={onSelect}
+            />
+          ) : null
+        })}
         {traffic &&
           data.links.slice(0, 60).map((l) => {
             const a = points.get(l.from),

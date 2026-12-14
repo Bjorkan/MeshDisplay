@@ -1,8 +1,10 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {Map} from 'three-map-terrain'
+import {Vector3} from 'three'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
 import {hasUsableGround} from './readiness'
+import type {TileFrame} from '../geo/worldFrame'
 
 export type GeographicStatus = {
   /** Published only after usable initial ground coverage is confirmed. */
@@ -21,6 +23,7 @@ const TILE_SEGMENTS = 64
 const N_TILES = 3
 const SKIRT_M = 150
 const EXAGGERATION = 3
+const BASE_ALTITUDE_M = 0
 const INIT_TIMEOUT_MS = 30000
 const RETRY_DELAY_MS = 10000
 
@@ -40,12 +43,12 @@ const RETRY_DELAY_MS = 10000
  * `map.terrain` in `<group rotation-x={-PI/2} scale={k}>` with
  * `k = metresPerUnit * LEGACY_UNITS_PER_METER`, so a library point
  * (x east, y north, z up) lands at legacy (X east, Y up, Z south) in
- * kilometres — the same space `projection.ts` uses. Vertical therefore
+ * kilometres. Consumers use `tileFrameForStatus` for this same transform. Vertical therefore
  * stays `(heightM / 1000) * EXAGGERATION`, matching the old grid.
  */
 export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: number}) {
   const info = useTerrainInfo()
-  const [map, setMap] = useState<Map | null>(null)
+  const [published, setPublished] = useState<{map: Map; frameKey: string} | null>(null)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState(0)
@@ -57,6 +60,8 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
   )
   const metersPerUnit = useMemo(() => tileWidthMeters(site.lat, zoom) / TILE_SIZE, [site.lat, zoom])
   const scaleK = metersPerUnit * LEGACY_UNITS_PER_METER
+  const frameKey = `${site.lat}/${site.lon}/${zoom}`
+  const map = published?.frameKey === frameKey ? published.map : null
 
   // A failed provider (or a blocked tile route in tests) must not wedge
   // the world: retry on a slow cadence until tiles load, mirroring the
@@ -86,7 +91,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
       failed = true
       clearTimeout(deadline)
       disposeActive()
-      setMap(null)
+      setPublished(null)
       setReady(false)
       setProgress(0)
       setError(message)
@@ -112,7 +117,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
             tileSize: TILE_SIZE,
             tileSegments: TILE_SEGMENTS,
             exaggeration: EXAGGERATION,
-            baseAltitude: 0,
+            baseAltitude: BASE_ALTITUDE_M,
             skirt: SKIRT_M,
           },
           material: {color: '#2c4436', lights: true, fog: true},
@@ -140,7 +145,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
               return
             }
             clearTimeout(deadline)
-            setMap(candidate)
+            setPublished({map: candidate, frameKey})
             setProgress(1)
             setReady(true)
           })
@@ -155,7 +160,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
       clearTimeout(retryTimer)
       clearTimeout(deadline)
       disposeActive()
-      setMap(null)
+      setPublished(null)
     }
   }, [
     info.data?.enabled,
@@ -164,6 +169,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
     site.lat,
     site.lon,
     zoom,
+    frameKey,
     attempt,
   ])
 
@@ -176,7 +182,7 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
 
   return {
     map,
-    ready,
+    ready: ready && map !== null,
     enabled: info.data?.enabled === true,
     error,
     scaleK,
@@ -219,5 +225,23 @@ export function groundYForNode(
     return libraryZToLegacyY(p.z, scaleK)
   } catch {
     return fallbackY
+  }
+}
+
+/** Bind all geographic consumers to the active map's measured frame. */
+export function tileFrameForStatus(status: GeographicStatus): TileFrame | null {
+  const map = status.map
+  if (!status.enabled || !status.ready || !map) return null
+  return {
+    scaleK: status.scaleK,
+    zoom: status.zoom,
+    exaggeration: EXAGGERATION,
+    baseAltitudeM: BASE_ALTITUDE_M,
+    position: ({lon, lat, heightM}) => map.getPosition({lon, lat, alt: heightM}),
+    location: ({x, y, z}) => {
+      const p = map.getLocation(new Vector3(x, y, z))
+      return {lon: p.lon, lat: p.lat, heightM: p.alt ?? NaN}
+    },
+    ground: ({lon, lat}) => map.getTerrainPositionSync({lon, lat}, {loadTile: false}),
   }
 }
