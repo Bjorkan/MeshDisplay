@@ -2,10 +2,7 @@ import {expect, test} from 'bun:test'
 import {Map as TerrainMap} from 'three-map-terrain'
 import {LEGACY_UNITS_PER_METER, tileWidthMeters} from '../src/engine/geo/geographic'
 import {createWorldFrame} from '../src/engine/geo/worldFrame'
-import {
-  tileFrameForStatus,
-  type GeographicStatus,
-} from '../src/engine/terrain/GeographicWorld'
+import {tileFrameForStatus, type GeographicStatus} from '../src/engine/terrain/GeographicWorld'
 
 const SITE = {lat: 57.7826, lon: 14.1618, radiusKm: 50}
 const TILE_SIZE = 600
