@@ -1,23 +1,20 @@
+import {localPosition, originAt} from 'maplibre-landmarks'
 import {MercatorCoordinate} from 'maplibre-gl'
-import * as THREE from 'three'
+import {Vector3} from 'three'
 
-/** Shared Mercator frame, in local metre-scale units, with Y pointing up. */
+/** Landmarks owns the projection. Correct the local metre scale at each
+ * geographic anchor so even distant stations retain their exact DEM altitude.
+ */
 export function localFrame(lon: number, lat: number) {
-  const origin = MercatorCoordinate.fromLngLat([lon, lat])
-  const unit = origin.meterInMercatorCoordinateUnits()
-  const transform = new THREE.Matrix4()
-    .makeTranslation(origin.x, origin.y, 0)
-    .scale(new THREE.Vector3(unit, -unit, unit))
-    .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
+  const origin = originAt([lon, lat])
+  const scale = (lng: number, latitude: number) =>
+    MercatorCoordinate.fromLngLat([lng, latitude]).meterInMercatorCoordinateUnits() / origin.scale
   return {
-    transform,
+    origin,
     point(lng: number, latitude: number, height: number) {
-      const p = MercatorCoordinate.fromLngLat([lng, latitude], height)
-      return new THREE.Vector3((p.x - origin.x) / unit, p.z / unit, (p.y - origin.y) / unit)
+      return new Vector3(...localPosition(origin, [lng, latitude], height * scale(lng, latitude)))
     },
-    scale(lng: number, latitude: number) {
-      return MercatorCoordinate.fromLngLat([lng, latitude]).meterInMercatorCoordinateUnits() / unit
-    },
+    scale,
   }
 }
 

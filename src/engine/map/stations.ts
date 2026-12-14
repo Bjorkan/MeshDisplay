@@ -1,4 +1,4 @@
-import {localPosition, ModuleLayer, originAt, type LayerModule} from 'maplibre-landmarks'
+import {localPosition, ModuleLayer, type LayerModule} from 'maplibre-landmarks'
 import {type CustomLayerInterface, type Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
@@ -20,7 +20,6 @@ export function stationLayer(
   config: MapConfig,
 ): CustomLayerInterface {
   const frame = localFrame(site.lon, site.lat)
-  const siteOrigin = originAt([site.lon, site.lat])
   const root = new THREE.Group()
   const objects = new THREE.Group()
   root.add(objects)
@@ -158,7 +157,7 @@ export function stationLayer(
       // Retain the proven site-local metric geometry, but let Landmarks own the
       // camera, current render origin, lighting, renderer state and frame lifecycle.
       root.position.set(...localPosition(origin, [site.lon, site.lat]))
-      root.scale.setScalar(siteOrigin.scale / origin.scale)
+      root.scale.setScalar(frame.origin.scale / origin.scale)
       const now = performance.now()
       const view = read()
       if (
