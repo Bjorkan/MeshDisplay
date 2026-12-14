@@ -90,7 +90,9 @@ async function scenario(name, viewport, snapshot, run) {
   })
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url())
-    return [new URL(base).origin, fixtureOrigin].includes(url.origin) ? route.continue() : route.abort()
+    return [new URL(base).origin, fixtureOrigin].includes(url.origin)
+      ? route.continue()
+      : route.abort()
   })
   if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
   const capture = async (filename, locator = page) => {
@@ -107,7 +109,17 @@ async function scenario(name, viewport, snapshot, run) {
     console.log('PASS:', name)
   } catch (e) {
     failures++
-    console.error('FAIL:', name, e, 'URL:', page.url(), 'Page errors:', errors, 'Map diagnostics:', mapErrors)
+    console.error(
+      'FAIL:',
+      name,
+      e,
+      'URL:',
+      page.url(),
+      'Page errors:',
+      errors,
+      'Map diagnostics:',
+      mapErrors,
+    )
     try {
       await writeFile(resolve(output, 'failed-' + name + '.html'), await page.content())
     } catch {
@@ -129,7 +141,10 @@ async function ready(page, path, title) {
   const canvas = page.locator('.scene canvas')
   await canvas.waitFor({state: 'visible', timeout: 30000})
   const bounds = await canvas.boundingBox()
-  assert(bounds && bounds.height >= page.viewportSize().height * 0.9, 'Map canvas must fill the viewport')
+  assert(
+    bounds && bounds.height >= page.viewportSize().height * 0.9,
+    'Map canvas must fill the viewport',
+  )
   await page.waitForFunction(
     () => {
       const canvas = document.querySelector('.scene canvas')
@@ -170,8 +185,15 @@ try {
       .getByText('North repeater', {exact: true})
       .waitFor({state: 'visible', timeout: 15000})
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-    await page.waitForFunction(() => Number(document.querySelector('[data-station-count]')?.getAttribute('data-station-count')) > 0)
-    await page.waitForFunction(() => Number(document.querySelector('[data-link-count]')?.getAttribute('data-link-count')) > 0)
+    await page.waitForFunction(
+      () =>
+        Number(document.querySelector('[data-station-count]')?.getAttribute('data-station-count')) >
+        0,
+    )
+    await page.waitForFunction(
+      () =>
+        Number(document.querySelector('[data-link-count]')?.getAttribute('data-link-count')) > 0,
+    )
     await capture('01-desktop-overview')
     await capture('02-header', page.locator('.header'))
     await capture('03-radio-activity', page.locator('.activity'))
@@ -187,7 +209,9 @@ try {
       await page.getByRole('button', {name: 'traffic', exact: true}).getAttribute('aria-pressed'),
       'false',
     )
-    await page.waitForFunction(() => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0')
+    await page.waitForFunction(
+      () => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0',
+    )
     await capture('05-layers-hidden')
   })
   await scenario('kiosk', desktop, fixture, async (page, capture) => {
