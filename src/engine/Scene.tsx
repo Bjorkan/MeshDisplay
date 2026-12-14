@@ -7,6 +7,7 @@ import {haversineDistanceM} from './geo/geographic'
 import {Sky} from './atmosphere/Sky'
 import {lightingPreset} from './atmosphere/lighting'
 import {CameraDirector, useCameraDirector} from './camera/Director'
+import {qualityDpr, qualityName, qualityShadows} from './camera/quality'
 import {EdgeIndicators, LabelProjection, NodeLabelLayer} from './labels/Labels'
 import {formatDistanceKm, labelPriority, type LabelPriority} from './labels/layout'
 import {emitterY} from './nodes/anchors'
@@ -30,6 +31,7 @@ export function Scene({
   traffic,
   orbit,
   sky,
+  quality,
   selectedId,
   onSelect,
 }: {
@@ -38,11 +40,14 @@ export function Scene({
   traffic: boolean
   orbit: boolean
   sky: string
+  quality: string
   selectedId: string | undefined
   onSelect: (id: string | null) => void
 }) {
   const r = data.site.radiusKm
   const preset = useMemo(() => lightingPreset(sky), [sky])
+  const qualityDprRange = useMemo(() => qualityDpr(qualityName(quality)), [quality])
+  const shadowsOn = useMemo(() => qualityShadows(qualityName(quality)), [quality])
   const terrain = useTerrainGrid(data.site)
   const geo = useGeographicWorld(data.site)
   const groundY = useMemo(() => {
@@ -138,6 +143,15 @@ export function Scene({
     () => data.nodes.filter((n) => relatedIds.has(n.id)),
     [data.nodes, relatedIds],
   )
+  // Idle tour waypoints: highest-priority stations, capped for dwell pacing.
+  const tourTargets = useMemo(
+    () =>
+      labelNodes
+        .slice(0, 8)
+        .map((n) => points.get(n.id))
+        .filter((p): p is THREE.Vector3 => p !== undefined),
+    [labelNodes, points],
+  )
   // data-terrain keeps the established contract ('ready' vs 'fallback') so
   // existing visual regression waits stay valid; data-geo exposes the new
   // tile-engine lifecycle separately.
@@ -154,13 +168,13 @@ export function Scene({
     >
       <Canvas
         camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.02, far: r * 12}}
-        dpr={[1, 1.5]}
-        shadows
+        dpr={qualityDprRange}
+        shadows={shadowsOn}
         onPointerMissed={() => onSelect(null)}
         fallback={<div className="loading">WebGL unavailable</div>}
       >
         <fog attach="fog" args={[preset.fog, r * 1.6, r * 4.6]} />
-        <Sky preset={preset} siteRadiusKm={r} />
+        <Sky preset={preset} siteRadiusKm={r} shadows={shadowsOn} />
         {geo.map ? (
           <GeographicTerrain status={geo} />
         ) : terrain.grid ? (
@@ -226,6 +240,7 @@ export function Scene({
           focus={selectedPoint ?? null}
           orbit={orbit}
           siteRadiusKm={r}
+          tourTargets={tourTargets}
         />
         {labels && (
           <LabelProjection

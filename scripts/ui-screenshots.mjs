@@ -189,6 +189,20 @@ try {
       'false',
     )
     await capture('05-layers-hidden')
+    await ready(
+      page,
+      '/?orbit=false&labels=true&traffic=true&kiosk=false&sky=dusk',
+      fixture.site.name,
+    )
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await capture('14-dusk-overview')
+    await ready(
+      page,
+      '/?orbit=false&labels=true&traffic=true&kiosk=false&quality=low',
+      fixture.site.name,
+    )
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await capture('15-low-quality')
   })
   await scenario('kiosk', desktop, fixture, async (page, capture) => {
     await ready(page, '/?kiosk=true&orbit=false&labels=true&traffic=true', fixture.site.name)
@@ -208,6 +222,14 @@ try {
     await page.locator('.focus-card').waitFor({timeout: 15000})
     await page.getByText('North repeater', {exact: true}).first().waitFor()
     await capture('11-station-focus')
+    await ready(
+      page,
+      `/?orbit=false&labels=true&traffic=true&kiosk=false&sky=dusk&selected=${ids[0]}`,
+      fixture.site.name,
+    )
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await page.locator('.focus-card').waitFor({timeout: 15000})
+    await capture('16-dusk-station-focus')
   })
   await scenario('mobile', {width: 390, height: 844}, fixture, async (page, capture) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)

@@ -7,7 +7,15 @@ import {SHADOW_BOUNDS_KM, SHADOW_MAP_SIZE, type LightingPreset} from './lighting
  * hemisphere rig. The dome is BackSide and fog-exempt so the horizon
  * always melts into the fog instead of clipping against it.
  */
-export function Sky({preset, siteRadiusKm}: {preset: LightingPreset; siteRadiusKm: number}) {
+export function Sky({
+  preset,
+  siteRadiusKm,
+  shadows = true,
+}: {
+  preset: LightingPreset
+  siteRadiusKm: number
+  shadows?: boolean
+}) {
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -57,7 +65,7 @@ export function Sky({preset, siteRadiusKm}: {preset: LightingPreset; siteRadiusK
         position={preset.sunPosition}
         color={preset.sunColor}
         intensity={preset.sunIntensity}
-        castShadow
+        castShadow={shadows}
         shadow-mapSize={[SHADOW_MAP_SIZE, SHADOW_MAP_SIZE]}
         shadow-camera-left={-SHADOW_BOUNDS_KM}
         shadow-camera-right={SHADOW_BOUNDS_KM}

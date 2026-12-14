@@ -5,6 +5,15 @@ import * as THREE from 'three'
 const TRAVEL_SECONDS = 2.2
 const MANUAL_PAUSE_MS = 20000
 
+/** Dwell on each tour stop before travelling to the next. */
+const TOUR_DWELL_MS = 14000
+
+/** Advance a repeating tour index. Pure for testability. */
+export function tourStep(index: number, count: number): number {
+  if (count <= 0) return 0
+  return (index + 1) % count
+}
+
 /** Minimal controls surface the director drives; satisfied by drei OrbitControls. */
 export type DirectorControls = {
   target: THREE.Vector3
@@ -57,21 +66,32 @@ export type DirectorProps = {
   /** User-enabled automatic motion. False means fixed camera. */
   orbit: boolean
   siteRadiusKm: number
+  /** Station waypoints for the idle tour; empty disables touring. */
+  tourTargets?: THREE.Vector3[]
 }
 
 /**
- * Minimal cinematic camera: overview orbit, eased travel to a focused
- * station, and manual override with automatic resume. Reduced-motion users
- * get instant cuts and no auto-rotation. The full M4 director (event focus,
- * tours, presets, terrain clearance) builds on this state machine.
+ * Cinematic camera: overview orbit, eased travel to a focused station,
+ * an idle station tour, and manual override with automatic resume.
+ * Reduced-motion users get instant cuts and no auto-rotation or tour.
  */
-export function CameraDirector({director, focus, orbit, siteRadiusKm: r}: DirectorProps) {
+export function CameraDirector({
+  director,
+  focus,
+  orbit,
+  siteRadiusKm: r,
+  tourTargets = [],
+}: DirectorProps) {
   const {camera} = useThree()
   const reducedMotion = useReducedMotion()
   // Latest focus by reference; the effect keys on focusKey so snapshot polls
   // (fresh Vector3, same coordinates) do not restart travel.
   const focusRef = useRef(focus)
   focusRef.current = focus
+  const tourRef = useRef(tourTargets)
+  tourRef.current = tourTargets
+  const tourIndex = useRef(0)
+  const nextTourAt = useRef(0)
   const focusKey = focus
     ? `${focus.x.toFixed(2)},${focus.y.toFixed(2)},${focus.z.toFixed(2)}`
     : 'overview'
@@ -120,6 +140,8 @@ export function CameraDirector({director, focus, orbit, siteRadiusKm: r}: Direct
   useFrame((_, delta) => {
     const c = director.controls.current
     if (!c) return
+    const now = performance.now()
+    const manual = now < director.manualUntil.current
     const t = director.travel.current
     if (t && t.key === focusKey) {
       t.t = Math.min(1, t.t + delta / TRAVEL_SECONDS)
@@ -127,8 +149,39 @@ export function CameraDirector({director, focus, orbit, siteRadiusKm: r}: Direct
       camera.position.lerpVectors(t.fromPos, t.toPos, k)
       c.target.lerpVectors(t.fromTarget, t.toTarget, k)
       if (t.t >= 1) director.travel.current = null
+    } else if (
+      orbit &&
+      !reducedMotion &&
+      !manual &&
+      !t &&
+      focusKey === 'overview' &&
+      tourRef.current.length > 0
+    ) {
+      // Idle station tour: dwell, then travel to the next waypoint. Keyed
+      // on the overview key so selecting a station cancels the tour leg.
+      if (nextTourAt.current === 0) nextTourAt.current = now + 6000
+      if (now >= nextTourAt.current) {
+        const target = tourRef.current[tourIndex.current % tourRef.current.length]!
+        const away = camera.position.clone().sub(target)
+        away.y = 0
+        if (away.lengthSq() < 1e-6) away.set(0.6, 0, 0.75)
+        away.normalize()
+        const dist = Math.min(24, Math.max(2, r * 0.3))
+        director.travel.current = {
+          key: focusKey,
+          t: 0,
+          fromPos: camera.position.clone(),
+          toPos: target
+            .clone()
+            .add(away.multiplyScalar(dist))
+            .add(new THREE.Vector3(0, dist * 0.55, 0)),
+          fromTarget: c.target.clone(),
+          toTarget: target.clone(),
+        }
+        tourIndex.current = tourStep(tourIndex.current, tourRef.current.length)
+        nextTourAt.current = now + TOUR_DWELL_MS + TRAVEL_SECONDS * 1000
+      }
     }
-    const manual = performance.now() < director.manualUntil.current
     c.autoRotate = orbit && !reducedMotion && !manual && !director.travel.current
     c.update()
   })

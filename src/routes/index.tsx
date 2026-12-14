@@ -14,6 +14,7 @@ const search = z.object({
   traffic: z.boolean().catch(true),
   orbit: z.boolean().catch(true),
   sky: z.enum(['day', 'dusk']).catch('day'),
+  quality: z.enum(['low', 'medium', 'high']).catch('medium'),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -148,6 +149,7 @@ function Display() {
             traffic={prefs.traffic}
             orbit={prefs.orbit && !prefs.selected}
             sky={prefs.sky}
+            quality={prefs.quality}
             selectedId={prefs.selected}
             onSelect={select}
           />
