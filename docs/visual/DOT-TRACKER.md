@@ -15,7 +15,7 @@ mätbart kvarter, och använd samma plats för översikt och stationsfokus.
 | ------: | --------- | ---- | ---------------------------------------------------------------------------------------------------------------------- | -------- |
 |       1 | `OPS-01`  | Alla | —                                                                                                                      | VERIFIED |
 |       2 | `QA-01`   | #9   | OPS-01                                                                                                                 | TODO     |
-|       3 | `GEO-01`  | #1   | OPS-01                                                                                                                 | TODO     |
+|       3 | `GEO-01`  | #1   | OPS-01                                                                                                                 | VERIFIED |
 |       4 | `GEO-02`  | #1   | GEO-01, QA-01                                                                                                          | TODO     |
 |       5 | `GEO-03`  | #1   | GEO-01, GEO-02                                                                                                         | TODO     |
 |       6 | `GEO-04`  | #1   | GEO-02, GEO-03                                                                                                         | TODO     |

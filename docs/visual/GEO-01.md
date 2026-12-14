@@ -58,3 +58,19 @@ Standardutdata är `ui-artifacts/geo-contract/`. Ett katalogargument väljer en
 annan plats. GEO-01 mäter terrängbibliotekets beteende. För visuell bedömning
 av stationsmodeller och verkliga kvarter behövs produktionsscenen och separat
 geografisk verifiering. [Reproducerbart prov](../../scripts/geo-contract-probe.mjs)
+
+## Beslut D-GEO-01 (2026-12-14) – adapterlösning och konsekvenser
+
+- Status: teknisk VERIFIED (ej visuell ACCEPTED). Gates kvarstår NEEDS_RENDER/TODO; ingen R1–R5 ACCEPTED påstås. Gäller ej QA-01-readiness (ägs separat, rör ej `src/shared/*`).
+- Beslut: behåll `three-map-terrain@3.5.7` + befintlig adapter. Ingen parallell tile-engine. Bibliotekets tiles, Terrarium-höjd och vektorlager (VectorTiles + Buildings/Roads/Water/Vegetation via `addLayer`) återanvänds; komplettera endast med avgränsad adapter (kamera-LOD-växling i GEO-03, georef i GEO-02, readiness-grind i GEO-05).
+- Övervägda alternativ och motiv: (a) parallell tile-engine – avvisas, biblioteket löser kraven med adapter (mätningar nedan); (b) full omläggning av material/LOD nu – avvisas som scope-brott, hör till GEO-03/VEC-07; (c) ingen åtgärd – avvisas, kamera-LOD och readiness-gap blockerar R5.
+- Stöd, reproducerat 2026-12-14 på bas `7c6aefa` (denna commit ligger direkt över basen på `visual/qa-geo-radio`):
+  - `bun scripts/geo-contract-probe.mjs /tmp/opencode/geo-01-repro` → OK, identiskt med committad `docs/visual/evidence/geo-01/measurements.json` (z9, 9 tiles, 78336 tri i minnet; regional 19 draws/78368 tri, context 11/43552, close 9/34848; Terrarium 123.5000026 m; kjol 150.0000007 m; metersPerUnit 69.5486; cancel avbryter HTTP `net::ERR_ABORTED`, `clean()` → 0 tiles/0 barn).
+  - `BEACON_URL='' bun test` → 65 pass / 0 fail / 601 expects (14 filer).
+- Manifest/retention: `docs/visual/evidence/geo-01/measurements.json` (committad). JPEG (`regional.jpg`, `station-close.jpg`, `station-context.jpg`) stannar lokalt i `docs/visual/evidence/geo-01/` per Q-002 och committas ej. Repro: `bun install --frozen-lockfile`, `bunx playwright install chromium`, `bun scripts/geo-contract-probe.mjs`.
+- Gap som beslutet inte döljer: (1) ingen kamera-LOD – samma 9× z9-tiles vid alla poser, inga nya tileanrop vid närmande; (2) align-fel −35,87 m N vid `alignTo` z15→z9 (`getPosition` interpolerar lat linjärt inom Mercator-platta); (3) outage ger `ready=true / 0 tiles / ground=null` (`fetchAndPlace` sväljer felfall) – ready-booleska får ej användas som lokal readiness.
+- Konsekvens GEO-02 (gemensam georef): stationer/MVT/kamera/radio/labels ska använda bibliotekets lokala kart-ram (`getPosition`/`getLocation`), ej adapter-(0,0) eller legacy-projektion; validera stationsankare + närliggande landmärken mot aktiv nivå (toleransförslag ≤1 m i fixture kvarstår).
+- Konsekvens GEO-03 (kamera-LOD): kamerastyrd detaljväxling med separat Map per nivå + explicit täckningsväxling; `alignTo` endast som placeringshjälp med mätt felbudget; requesttrace regional→50–300 m→tillbaka ska visa nya child-tiles och progressiv laddning; seam/skirt/z-fighting-budget dokumenteras där.
+- Konsekvens GEO-05 (readiness-gap): lokal readiness = laddad täckning vid fokuspunkten (mesh + definierad ground-sample), ej `ready`/`whenReady`-booleska; parent/last-good-fallback vid detaljtile-503; sitebyte/avaktivering/unmount ska avbryta retry och gamla callbacks.
+- Vektorer/material: MVT-decode och lagercykel stannar i biblioteket; geometrivalidering sker i QA-01-fixturen, ej i denna probe.
+- Återöppna om: dokumenterad 3.5.7-funktion visar sig sakna det som krävs (→ parallell engine prövas), eller align-felet inte kan hållas inom GEO-02-tolerans med aktiv-nivå-ankare.
