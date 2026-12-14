@@ -1,6 +1,11 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {Map, Vegetation, VectorTiles, Water, type MapLayer} from 'three-map-terrain'
-import {LEGACY_UNITS_PER_METER, tileWidthMeters, zoomForSiteRadius} from '../geo/geographic'
+import {
+  LEGACY_UNITS_PER_METER,
+  tileWidthMeters,
+  VECTOR_SOURCE_MIN_ZOOM,
+  zoomForSiteRadius,
+} from '../geo/geographic'
 import {useTerrainInfo} from './useTerrain'
 
 export type GeographicStatus = {
@@ -104,12 +109,17 @@ export function useGeographicWorld(site: {lat: number; lon: number; radiusKm: nu
             attribution: info.data?.vectorAttribution ?? VECTOR_ATTRIBUTION_FALLBACK,
           })
           const water = new Water({
-            source: {tiles: shared},
+            // Source minZoom must stay at or below the shallowest map zoom
+            // (VECTOR_SOURCE_MIN_ZOOM): the library default of 14 refuses
+            // source tiles >2 levels deeper than the terrain tile, which
+            // silently empties every layer at regional zooms. Layer-level
+            // `minZoom: zoom` below only gates drawing, not fetching.
+            source: {tiles: shared, minZoom: VECTOR_SOURCE_MIN_ZOOM},
             material: {color: '#536678'},
             minZoom: zoom,
           })
           const vegetation = new Vegetation({
-            source: {tiles: shared},
+            source: {tiles: shared, minZoom: VECTOR_SOURCE_MIN_ZOOM},
             avoid: [water],
             clearance: 4,
             spacing: (z) => (z < 12 ? 18 : 9),

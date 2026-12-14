@@ -190,6 +190,12 @@ export async function resolveVectorTemplate(args: {
   return {
     tileTemplate: template,
     maxZoom,
-    attribution: args.attributionFallback,
+    // The display renders plain text. Keep its configured credit for HTML-only attribution.
+    attribution:
+      typeof body.attribution === 'string' &&
+      body.attribution.trim() &&
+      !/[<>]/.test(body.attribution)
+        ? body.attribution.trim()
+        : args.attributionFallback,
   }
 }
