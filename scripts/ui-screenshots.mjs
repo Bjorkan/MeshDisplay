@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright'
@@ -7,6 +8,28 @@ import {tileAt, WORLD} from './visual-world.ts'
 
 const output = resolve(process.env.UI_ARTIFACT_DIR || 'ui-artifacts')
 const base = process.env.UI_BASE_URL || 'http://127.0.0.1:3000'
+// Record the exact code revision in every manifest so screenshots stay
+// traceable (QA-01 manifest requirement). Falls back to 'unknown' when
+// repository metadata is unavailable (e.g. exported artifact).
+let harnessSha = 'unknown'
+try {
+  harnessSha = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim()
+} catch {
+  // Manifest records 'unknown'; the run itself is unaffected.
+}
+function parsePose(pageUrl) {
+  const url = new URL(pageUrl)
+  const param = (name) => url.searchParams.get(name)
+  return {
+    sky: param('sky'),
+    quality: param('quality'),
+    orbit: param('orbit'),
+    labels: param('labels'),
+    traffic: param('traffic'),
+    kiosk: param('kiosk'),
+    selected: param('selected'),
+  }
+}
 await mkdir(output, {recursive: true})
 // Freeze the wall clock for mocked snapshots, but leave timers and animation
 // frames live so tile retry, camera state and idle controls still run.
@@ -154,7 +177,16 @@ async function scenario(name, viewport, snapshot, run) {
       timeout: 20000,
     })
     manifest.push(filename + '.png')
+    // Probe hook for QA-01 readiness evidence: present only in
+    // --mode visual-test builds (VisualTestProbe); otherwise null.
+    const probe = await page
+      .evaluate(() => window.meshDisplayVisualSample?.() ?? null)
+      .catch(() => null)
     captures[filename + '.png'] = {
+      sha: harnessSha,
+      capturedAt: new Date().toISOString(),
+      pose: parsePose(page.url()),
+      probe,
       url: new URL(page.url()).pathname + new URL(page.url()).search,
       viewport,
       deviceScaleFactor: 1,
@@ -395,6 +427,7 @@ try {
     resolve(output, 'manifest.json'),
     JSON.stringify(
       {
+        sha: harnessSha,
         screenshots: manifest,
         failures,
         browser: browser.version(),

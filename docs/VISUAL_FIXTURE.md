@@ -45,3 +45,24 @@ bun run ui:screenshots
 The outputs are `ui-artifacts/17-*.png`, `18-*.png` and `manifest.json`.
 Run `bun test tests/visual-world.test.ts` for the decoder, winding, tile-seam,
 height and determinism checks.
+
+## Manifest fields (QA-01a)
+
+Each `manifest.json` records the top-level `sha` (harness `git rev-parse HEAD`,
+`'unknown'` when repository metadata is unavailable), `screenshots`,
+`failures`, `browser`, `fixtureTime` and `fixture` string. Per capture in
+`captures`:
+
+| Field                                                                                     | Meaning                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sha`                                                                                     | Code revision the screenshot was taken against                                                                                                                    |
+| `capturedAt`                                                                              | Harness wall-clock ISO timestamp of the capture                                                                                                                   |
+| `pose`                                                                                    | Structured URL camera params: `sky`, `quality`, `orbit`, `labels`, `traffic`, `kiosk`, `selected` (`null` when absent)                                            |
+| `probe`                                                                                   | `window.meshDisplayVisualSample()` report when the app runs a `--mode visual-test` build, otherwise `null` (see `docs/visual/QA-01-fixture.md` once consolidated) |
+| `url`                                                                                     | Raw page path + query (pose source of truth)                                                                                                                      |
+| `viewport`, `deviceScaleFactor`                                                           | Capture geometry (DPR is pinned to 1)                                                                                                                             |
+| `dataOrigin`, `sourceState`, `nodes`                                                      | Snapshot provenance and node count                                                                                                                                |
+| `canvasPixels`, `terrain`, `geography`, `tileZoom`, `tileProgress`, `webgl2DrawsPerFrame` | Rendered scene state and GPU draw samples                                                                                                                         |
+
+`probe: null` on standard builds is documented behaviour, not an error: the
+readiness probe only mounts in visual-test builds.
