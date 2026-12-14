@@ -201,6 +201,33 @@ try {
       await fetch(fixtureOrigin + '/control', {method: 'POST'})
     }
   })
+  await scenario('environment-layers', {width: 1280, height: 800}, fixture, async (page, capture) => {
+    await ready(page, '/?orbit=false#map=17/57.7833/14.15698/-28/52', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await page.waitForFunction(
+      () => {
+        const h = document.querySelector('.map-host')?.dataset
+        return Number(h?.treeCount) >= 5 && Number(h?.treeCount) <= 120
+      },
+      undefined,
+      {timeout: 30000},
+    )
+    await capture('15-native-woodland')
+    await page.evaluate(() => (location.hash = 'map=16/57.7808/14.1647/-28/52'))
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.waterPieces) > 0,
+      undefined,
+      {timeout: 30000},
+    )
+    await capture('16-native-water')
+    await page.evaluate(() => (location.hash = 'map=17/57.7808/14.1609/-28/52'))
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.roofCount) > 0,
+      undefined,
+      {timeout: 30000},
+    )
+    await capture('17-native-roofs')
+  })
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
     await fetch(fixtureOrigin + '/control?blocked=true', {method: 'POST'})
     try {

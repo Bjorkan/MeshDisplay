@@ -81,6 +81,8 @@ export function Scene(props: Props) {
     const failedTiles = new Map<string, Set<FailedTile>>()
     const hasFailures = (id: string) => failedMetadata.has(id) || !!failedTiles.get(id)?.size
 
+    let waterLayer: WaterLayer | undefined
+    let roofsLayer: RoofsLayer | undefined
     let disposeWoodland: (() => void) | undefined
     let disposeLabels: (() => void) | undefined
     let disposed = false
@@ -160,6 +162,8 @@ export function Scene(props: Props) {
       updateStatus()
       updateCamera()
       const host = map.getContainer()
+      host.dataset.waterPieces = String(waterLayer?.getStats().pieces ?? 0)
+      host.dataset.roofCount = String(roofsLayer?.getStats().buildings ?? 0)
       if (map.getZoom() >= 14 && map.getLayer('building-blocks')) {
         const x = host.clientWidth / 2
         const y = host.clientHeight / 2
@@ -177,27 +181,24 @@ export function Scene(props: Props) {
     const addLayers = () => {
       if (disposed || map.getLayer('mesh-stations')) return
       if (mapConfig.vectorEnabled) {
-        map.addLayer(
-          new WaterLayer({
-            id: 'water-3d',
-            source: VECTOR,
-            sourceLayer: 'water',
-            minZoom: 12,
-            maxTriangles: 50000,
-            waves: 0,
-          }),
-          'roads',
-        )
-        map.addLayer(
-          new RoofsLayer({
-            id: 'building-roofs',
-            source: VECTOR,
-            extrusionLayer: 'building-blocks',
-            fields: {height: 'render_height', min_height: 'render_min_height'},
-            minZoom: 15,
-            maxBuildings: 500,
-          }),
-        )
+        waterLayer = new WaterLayer({
+          id: 'water-3d',
+          source: VECTOR,
+          sourceLayer: 'water',
+          minZoom: 12,
+          maxTriangles: 50000,
+          waves: 0,
+        })
+        map.addLayer(waterLayer, 'roads')
+        roofsLayer = new RoofsLayer({
+          id: 'building-roofs',
+          source: VECTOR,
+          extrusionLayer: 'building-blocks',
+          fields: {height: 'render_height', min_height: 'render_min_height'},
+          minZoom: 15,
+          maxBuildings: 500,
+        })
+        map.addLayer(roofsLayer)
         disposeWoodland = addWoodland(map, mapConfig.terrainEnabled)
       }
       map.addLayer(

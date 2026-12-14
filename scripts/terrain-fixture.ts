@@ -41,6 +41,7 @@ function layer(
   points: number[][],
   key: string,
   value: string | number,
+  additional: Record<string, string | number> = {},
 ) {
   let x = 0
   let y = 0
@@ -53,11 +54,18 @@ function layer(
     y = ny!
   }
   if (type === 3) geometry.push(15)
+  const properties = Object.entries({[key]: value, ...additional})
+  const tags = properties.flatMap((_, i) => [...varint(i), ...varint(i)])
   return data(3, [
     ...string(1, name),
-    ...data(2, [...data(2, [0, 0]), ...integer(3, type), ...data(4, geometry.flatMap(varint))]),
-    ...string(3, key),
-    ...data(4, typeof value === 'string' ? string(1, value) : integer(4, value)),
+    ...data(2, [
+      ...integer(1, 1),
+      ...data(2, tags),
+      ...integer(3, type),
+      ...data(4, geometry.flatMap(varint)),
+    ]),
+    ...properties.flatMap(([name]) => string(3, name)),
+    ...properties.flatMap(([, v]) => data(4, typeof v === 'string' ? string(1, v) : integer(4, v))),
     ...integer(5, 4096),
     ...integer(15, 2),
   ])
@@ -121,6 +129,7 @@ const vector = new Uint8Array([
     ],
     'render_height',
     20,
+    {render_min_height: 0, roof_shape: 'gabled', roof_height: 4, roof_color: '#9c4939'},
   ),
 ])
 const origin = 'http://127.0.0.1:3001'
@@ -191,10 +200,12 @@ Bun.serve({
           ...(dem
             ? {}
             : {
-                vector_layers: ['landuse', 'landcover', 'water', 'transportation', 'building'].map((id) => ({
-                  id,
-                  fields: {},
-                })),
+                vector_layers: ['landuse', 'landcover', 'water', 'transportation', 'building'].map(
+                  (id) => ({
+                    id,
+                    fields: {},
+                  }),
+                ),
               }),
         },
         {headers},
