@@ -243,8 +243,7 @@ export function tileFrameForStatus(status: GeographicStatus): TileFrame | null {
     zoom: status.zoom,
     exaggeration: EXAGGERATION,
     baseAltitudeM: BASE_ALTITUDE_M,
-    position: ({lon, lat, heightM}) =>
-      map.getPosition({lon, lat, alt: heightM}, {loadTile: false}),
+    position: ({lon, lat, heightM}) => map.getPosition({lon, lat, alt: heightM}, {loadTile: false}),
     location: (point) => {
       const p = map.getLocation(point)
       return {lon: p.lon, lat: p.lat, heightM: p.alt}
