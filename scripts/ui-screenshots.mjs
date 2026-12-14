@@ -73,10 +73,7 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
 const manifest = []
-const terrainURL = 'https://tiles.mapterhorn.com/tilejson.json'
-const vectorURL = 'https://tiles.openfreemap.org/planet'
-const demTile = await (await fetch('http://127.0.0.1:3001/0/0/0.png')).arrayBuffer()
-const cors = {'access-control-allow-origin': '*'}
+const fixtureOrigin = 'http://127.0.0.1:3001'
 let failures = 0
 async function scenario(name, viewport, snapshot, run) {
   const context = await browser.newContext({
@@ -87,43 +84,14 @@ async function scenario(name, viewport, snapshot, run) {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  // No external map traffic or real locations in deterministic visual CI.
-  await page.route(terrainURL, (route) =>
-    route.fulfill({
-      headers: cors,
-      json: {
-        tilejson: '2.2.0',
-        tiles: ['https://tiles.mapterhorn.com/fixture/{z}/{x}/{y}.png'],
-        minzoom: 0,
-        maxzoom: 16,
-        attribution: 'Synthetic terrain fixture',
-      },
-    }),
-  )
-  await page.route('https://tiles.mapterhorn.com/fixture/**', (route) =>
-    route.fulfill({headers: {...cors, 'content-type': 'image/png'}, body: Buffer.from(demTile)}),
-  )
-  await page.route(vectorURL, (route) =>
-    route.fulfill({
-      headers: cors,
-      json: {
-        tilejson: '2.2.0',
-        tiles: ['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf'],
-        minzoom: 0,
-        maxzoom: 14,
-        vector_layers: ['landcover', 'water', 'transportation', 'building'].map((id) => ({
-          id,
-          fields: {},
-        })),
-      },
-    }),
-  )
-  await page.route('https://tiles.openfreemap.org/fixture/**', (route) =>
-    route.fulfill({
-      headers: {...cors, 'content-type': 'application/x-protobuf'},
-      body: Buffer.alloc(0),
-    }),
-  )
+  const mapErrors = []
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') mapErrors.push(message.text())
+  })
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    return [new URL(base).origin, fixtureOrigin].includes(url.origin) ? route.continue() : route.abort()
+  })
   if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
   const capture = async (filename, locator = page) => {
     await locator.screenshot({
@@ -139,7 +107,7 @@ async function scenario(name, viewport, snapshot, run) {
     console.log('PASS:', name)
   } catch (e) {
     failures++
-    console.error('FAIL:', name, e, 'URL:', page.url(), 'Page errors:', errors)
+    console.error('FAIL:', name, e, 'URL:', page.url(), 'Page errors:', errors, 'Map diagnostics:', mapErrors)
     try {
       await writeFile(resolve(output, 'failed-' + name + '.html'), await page.content())
     } catch {
@@ -160,6 +128,8 @@ async function ready(page, path, title) {
   await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
   const canvas = page.locator('.scene canvas')
   await canvas.waitFor({state: 'visible', timeout: 30000})
+  const bounds = await canvas.boundingBox()
+  assert(bounds && bounds.height >= page.viewportSize().height * 0.9, 'Map canvas must fill the viewport')
   await page.waitForFunction(
     () => {
       const canvas = document.querySelector('.scene canvas')
@@ -178,19 +148,15 @@ async function ready(page, path, title) {
 const desktop = {width: 1920, height: 1080}
 try {
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
-    let attempts = 0
-    let blocked = true
-    await page.route('https://tiles.mapterhorn.com/fixture/**', (route) => {
-      attempts++
-      if (blocked) return route.fulfill({status: 503, headers: cors})
-      return route.fallback()
-    })
-    await ready(page, '/?orbit=false', fixture.site.name)
-    await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 20000})
-    await capture('12-terrain-fallback')
-    blocked = false
-    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 35000})
-    assert(attempts > 1, 'Terrain should recover after initial outage')
+    await fetch(fixtureOrigin + '/control?blocked=true', {method: 'POST'})
+    try {
+      await ready(page, '/?orbit=false', fixture.site.name)
+      await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 20000})
+      await capture('12-terrain-fallback')
+    } finally {
+      await fetch(fixtureOrigin + '/control?blocked=false', {method: 'POST'})
+    }
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
     await capture('13-terrain-recovered')
   })
   await scenario('desktop', desktop, fixture, async (page, capture) => {
@@ -204,6 +170,8 @@ try {
       .getByText('North repeater', {exact: true})
       .waitFor({state: 'visible', timeout: 15000})
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await page.waitForFunction(() => Number(document.querySelector('[data-station-count]')?.getAttribute('data-station-count')) > 0)
+    await page.waitForFunction(() => Number(document.querySelector('[data-link-count]')?.getAttribute('data-link-count')) > 0)
     await capture('01-desktop-overview')
     await capture('02-header', page.locator('.header'))
     await capture('03-radio-activity', page.locator('.activity'))
@@ -219,6 +187,7 @@ try {
       await page.getByRole('button', {name: 'traffic', exact: true}).getAttribute('aria-pressed'),
       'false',
     )
+    await page.waitForFunction(() => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0')
     await capture('05-layers-hidden')
   })
   await scenario('kiosk', desktop, fixture, async (page, capture) => {
