@@ -1,38 +1,75 @@
-import {renderedElevation} from '../geo/mapElevation'
-import type {Map as LibreMap} from 'maplibre-gl'
+import {TreesLayer, type TreeModel, type TreeParts} from 'maplibre-landmarks'
+import type {GeoJSONSource, Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import type {localFrame} from '../geo/mapFrame'
+import {renderedElevation} from '../geo/mapElevation'
 import {insideArea, treeCandidates} from './vegetationGrid'
 import {VECTOR} from './style'
 
+const SOURCE = 'woodland-points'
+const SOURCE_LAYER = 'woodland-point-feed'
+export const TREE_LAYER = 'woodland-3d'
 const LIMIT = 120
 
-/** Near-view miniature forest sampled from actual mapped woodland polygons. */
-export function miniatureForest(frame: ReturnType<typeof localFrame>) {
-  const group = new THREE.Group()
-  const trunkGeometry = new THREE.BoxGeometry(0.1, 0.3, 0.1)
+function voxelTree(seed: number): TreeParts {
+  const height = 11 + (Math.abs(seed) % 4)
+  const trunk = new THREE.BoxGeometry(0.1, 0.3, 0.1).translate(0, 0.15, 0)
   const tiers = [
     new THREE.BoxGeometry(0.48, 0.24, 0.48).translate(0, 0.29, 0),
     new THREE.BoxGeometry(0.34, 0.24, 0.34).translate(0, 0.53, 0),
     new THREE.BoxGeometry(0.2, 0.23, 0.2).translate(0, 0.765, 0),
   ]
-  const crownGeometry = mergeGeometries(tiers)
+  const foliage = mergeGeometries(tiers)
   for (const tier of tiers) tier.dispose()
-  const trunkMaterial = new THREE.MeshStandardMaterial({color: '#84684c', flatShading: true})
-  const crownMaterial = new THREE.MeshStandardMaterial({color: '#ffffff', flatShading: true})
-  const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, LIMIT)
-  const crowns = new THREE.InstancedMesh(crownGeometry, crownMaterial, LIMIT)
-  trunks.count = 0
-  crowns.count = 0
-  group.add(trunks, crowns)
-  let signature = ''
-  const dummy = new THREE.Object3D()
-  const palette = ['#345c39', '#466b40', '#527b48'].map((color) => new THREE.Color(color))
+  trunk.scale(height, height, height)
+  foliage.scale(height, height, height)
+  return {trunk, foliage}
+}
 
-  function update(map: LibreMap, terrainEnabled: boolean) {
+const spruce: TreeModel = {
+  id: 'voxel-conifer',
+  leafCycle: 'evergreen',
+  variants: 3,
+  build: voxelTree,
+  impostor: () => voxelTree(0),
+}
+
+/**
+ * OpenMapTiles uses class=wood; Landmarks expects kind=tree/wood.
+ * Feed only valid illustrative points for now: the upstream scatterer lacks
+ * building exclusion and a distinction between missing DEM and zero metres.
+ * The library owns all instancing, shaders, LOD, lighting and mesh lifecycle.
+ */
+export function addWoodland(map: LibreMap, terrainEnabled: boolean): () => void {
+  map.addSource(SOURCE, {type: 'geojson', data: {type: 'FeatureCollection', features: []}})
+  map.addLayer({
+    id: SOURCE_LAYER,
+    type: 'circle',
+    source: SOURCE,
+    minzoom: 14,
+    paint: {'circle-opacity': 0, 'circle-radius': 1},
+  })
+  const trees = new TreesLayer({
+    id: TREE_LAYER,
+    source: SOURCE,
+    sourceLayers: {points: '', polygons: '', water: ''},
+    scatter: false,
+    models: [spruce],
+    weights: {[spruce.id]: 1},
+    density: 1,
+    maxTrees: LIMIT,
+    minZoom: 14,
+    lodDistanceM: 300,
+    riseMs: 0,
+    wind: {strength: 0},
+    season: 'summer',
+    snow: false,
+  })
+  map.addLayer(trees)
+  let signature = ''
+  const update = () => {
     const center = map.getCenter()
-    const trees = []
+    const points = []
     if (map.getZoom() >= 14 && map.getSource(VECTOR) && map.isSourceLoaded(VECTOR)) {
       const areas = (sourceLayer: string) =>
         map
@@ -48,57 +85,38 @@ export function miniatureForest(frame: ReturnType<typeof localFrame>) {
         .filter((geometry) => geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')
       const excluded = [...areas('water'), ...areas('building')]
       const bounds = map.getBounds()
-      for (const tree of treeCandidates(center.lng, center.lat, map.getZoom())) {
-        const {lon, lat, height, variant} = tree
+      for (const {lon, lat} of treeCandidates(center.lng, center.lat, map.getZoom())) {
         if (
           !bounds.contains([lon, lat]) ||
           !forest.some((area) => insideArea(lon, lat, area)) ||
-          excluded.some((area) => insideArea(lon, lat, area))
+          excluded.some((area) => insideArea(lon, lat, area)) ||
+          (terrainEnabled && renderedElevation(map, [lon, lat]) === null)
         )
           continue
-        const ground = terrainEnabled ? renderedElevation(map, [lon, lat]) : 0
-        if (ground === null) continue
-        trees.push({lon, lat, height, variant, ground})
-        if (trees.length >= LIMIT) break
+        points.push({
+          type: 'Feature' as const,
+          id: [lon, lat].join(','),
+          geometry: {type: 'Point' as const, coordinates: [lon, lat]},
+          properties: {kind: 'tree'},
+        })
       }
     }
-    const next = JSON.stringify(trees)
-    if (next === signature) return
+    const next = JSON.stringify(points)
+    if (signature === next) return
     signature = next
-    trunks.count = trees.length
-    crowns.count = trees.length
-    for (const [i, tree] of trees.entries()) {
-      const position = frame.point(tree.lon, tree.lat, tree.ground)
-      const scale = tree.height * frame.scale(tree.lon, tree.lat)
-      dummy.scale.setScalar(scale)
-      dummy.position.copy(position)
-      dummy.position.y += scale * 0.15
-      dummy.updateMatrix()
-      trunks.setMatrixAt(i, dummy.matrix)
-      dummy.position.copy(position)
-      dummy.updateMatrix()
-      crowns.setMatrixAt(i, dummy.matrix)
-      crowns.setColorAt(i, palette[tree.variant]!)
-    }
-    trunks.instanceMatrix.needsUpdate = true
-    crowns.instanceMatrix.needsUpdate = true
-    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true
-    trunks.computeBoundingSphere()
-    crowns.computeBoundingSphere()
-    map.getContainer().dataset.treeCount = String(trees.length)
-    map.triggerRepaint()
+    map.getSource<GeoJSONSource>(SOURCE)?.setData({type: 'FeatureCollection', features: points})
   }
-
-  return {
-    group,
-    update,
-    dispose() {
-      trunks.dispose()
-      crowns.dispose()
-      trunkGeometry.dispose()
-      crownGeometry.dispose()
-      trunkMaterial.dispose()
-      crownMaterial.dispose()
-    },
+  const stats = () => {
+    map.getContainer().dataset.treeCount = String(trees.getStats().drawn)
+  }
+  map.on('idle', update)
+  map.on('render', stats)
+  update()
+  return () => {
+    map.off('idle', update)
+    map.off('render', stats)
+    if (map.getLayer(TREE_LAYER)) map.removeLayer(TREE_LAYER)
+    if (map.getLayer(SOURCE_LAYER)) map.removeLayer(SOURCE_LAYER)
+    if (map.getSource(SOURCE)) map.removeSource(SOURCE)
   }
 }

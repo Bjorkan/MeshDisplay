@@ -6,7 +6,6 @@ import type {Snapshot} from '../../shared/types'
 import {localFrame} from '../geo/mapFrame'
 import {stationModels} from './stationModels'
 import {symbolHeight} from './symbolHeight'
-import {miniatureForest} from './vegetation'
 import type {MapConfig} from '../../shared/mapConfig'
 
 export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean}
@@ -24,8 +23,7 @@ export function stationLayer(
   const siteOrigin = originAt([site.lon, site.lat])
   const root = new THREE.Group()
   const objects = new THREE.Group()
-  const forest = miniatureForest(frame)
-  root.add(objects, forest.group)
+  root.add(objects)
   const models = stationModels()
   const pulseGeometry = new THREE.SphereGeometry(0.1, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
@@ -50,9 +48,6 @@ export function stationLayer(
   const lastGood = new Map<string, {coordinate: string; height: number}>()
   const invalidate = () => {
     dirty = true
-  }
-  const updateForest = () => {
-    if (map && config.vectorEnabled) forest.update(map, config.terrainEnabled)
   }
   let pulses: {mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; time: number}[] = []
   const dynamicGeometries: THREE.BufferGeometry[] = []
@@ -154,7 +149,6 @@ export function stationLayer(
       scene.add(root)
       map.on('move', invalidate)
       map.on('sourcedata', invalidate)
-      map.on('idle', updateForest)
     },
     update() {
       invalidate()
@@ -193,9 +187,7 @@ export function stationLayer(
     onRemove() {
       map?.off('move', invalidate)
       map?.off('sourcedata', invalidate)
-      map?.off('idle', updateForest)
       models.dispose()
-      forest.dispose()
       lastGood.clear()
       clearObjects()
       for (const resource of [pulseGeometry, selectedMaterial, ...Object.values(linkMaterials)])

@@ -1,4 +1,4 @@
-import {LandmarksLayer} from 'maplibre-landmarks'
+import {LandmarksLayer, setTheme, WaterLayer, RoofsLayer} from 'maplibre-landmarks'
 import {createPortal} from 'react-dom'
 import {
   Map as LibreMap,
@@ -16,6 +16,7 @@ import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
 import {cameraRangeAtZoom} from './geo/mapFrame'
 import {visibleLabels} from './map/labels'
+import {addWoodland} from './map/vegetation'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
@@ -82,6 +83,7 @@ export function Scene(props: Props) {
     const failedTiles = new Map<string, Set<FailedTile>>()
     const hasFailures = (id: string) => failedMetadata.has(id) || !!failedTiles.get(id)?.size
 
+    let disposeWoodland: (() => void) | undefined
     let disposed = false
     let sampled = false
     let expired = false
@@ -175,6 +177,30 @@ export function Scene(props: Props) {
     })
     const addLayers = () => {
       if (disposed || map.getLayer('mesh-stations')) return
+      if (mapConfig.vectorEnabled) {
+        map.addLayer(
+          new WaterLayer({
+            id: 'water-3d',
+            source: VECTOR,
+            sourceLayer: 'water',
+            minZoom: 12,
+            maxTriangles: 50000,
+            waves: 0,
+          }),
+          'roads',
+        )
+        map.addLayer(
+          new RoofsLayer({
+            id: 'building-roofs',
+            source: VECTOR,
+            extrusionLayer: 'building-blocks',
+            fields: {height: 'render_height', min_height: 'render_min_height'},
+            minZoom: 15,
+            maxBuildings: 500,
+          }),
+        )
+        disposeWoodland = addWoodland(map, mapConfig.terrainEnabled)
+      }
       map.addLayer(
         stationLayer(
           {lat, lon, radiusKm, name: latest.current.data.site.name},
@@ -211,6 +237,7 @@ export function Scene(props: Props) {
         })
         map.addLayer(layer, 'mesh-stations')
       }
+      setTheme(map, 'day', {sky: true})
       setLoaded(true)
       updateStatus()
     }
@@ -224,7 +251,8 @@ export function Scene(props: Props) {
       window.clearInterval(retry)
       for (const {marker} of markers.current.values()) marker.remove()
       markers.current.clear()
-      for (const id of ['open-landmarks', 'mesh-stations']) {
+      disposeWoodland?.()
+      for (const id of ['open-landmarks', 'mesh-stations', 'building-roofs', 'water-3d']) {
         if (map.getLayer(id)) map.removeLayer(id)
       }
       map.remove()
