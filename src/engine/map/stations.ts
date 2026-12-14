@@ -59,6 +59,10 @@ export function stationLayer(
   let renderer: THREE.WebGLRenderer | undefined
   let signature = ''
   let lastSample = -Infinity
+  let dirty = true
+  let previous: StationView | undefined
+  const lastGood = new Map<string, {coordinate: string; height: number}>()
+  const invalidate = () => { dirty = true }
   let pulses: {mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; time: number}[] = []
   const dynamicGeometries: THREE.BufferGeometry[] = []
 
@@ -78,12 +82,21 @@ export function stationLayer(
     const anchors = data.nodes.slice(0, 500).flatMap((node) => {
       if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat)) return []
       const coord: [number, number] = [node.lon, node.lat]
-      if (!available || !bounds.contains(coord)) return []
-      const anchor = terrainAnchor(map!.queryTerrainElevation(coord), EXAGGERATION)
-      // Until tile-specific coverage is proven, do not interpret an implicit zero as terrain.
-      if (!anchor || anchor.groundMeters === 0) return []
+      if (!bounds.contains(coord)) return []
+      const coordinate = coord.join(',')
+      const height = available ? map!.queryTerrainElevation(coord) : null
+      // The public sampler can return an implicit zero for absent tiles.
+      // Keep last good data for the exact same coordinate while coverage changes.
+      if (height !== null && Number.isFinite(height) && height !== 0) {
+        lastGood.set(node.id, {coordinate, height})
+      }
+      const cached = lastGood.get(node.id)
+      const anchor = terrainAnchor(cached?.coordinate === coordinate ? cached.height : null, EXAGGERATION)
+      if (!anchor) return []
       return [{node, anchor, coord}]
     })
+    const currentIds = new Set(data.nodes.slice(0, 500).map((node) => node.id))
+    for (const id of lastGood.keys()) if (!currentIds.has(id)) lastGood.delete(id)
     const next = JSON.stringify([
       Math.round(zoom * 8), selectedId, traffic,
       anchors.map(({node, anchor, coord}) => [node.id, node.kind, coord, anchor.renderedGroundMeters]),
@@ -137,12 +150,18 @@ export function stationLayer(
       map = instance
       renderer = new THREE.WebGLRenderer({canvas: instance.getCanvas(), context: gl})
       renderer.autoClear = false
+      map.on('move', invalidate)
+      map.on('sourcedata', invalidate)
     },
     render(_gl, args) {
       if (!renderer || !map) return
       const now = performance.now()
-      if (now - lastSample >= 200) {
+      const view = read()
+      if (previous?.data !== view.data || previous?.selectedId !== view.selectedId || previous?.traffic !== view.traffic) dirty = true
+      previous = view
+      if (dirty && now - lastSample >= 100) {
         lastSample = now
+        dirty = false
         synchronize()
       }
       camera.projectionMatrix.fromArray(args.defaultProjectionData.mainMatrix).multiply(frame.transform)
@@ -157,10 +176,14 @@ export function stationLayer(
         }
       }
       renderer.resetState()
+      renderer.setViewport(0, 0, _gl.drawingBufferWidth, _gl.drawingBufferHeight)
       renderer.render(scene, camera)
-      if (animating || now - lastSample < 200) map.triggerRepaint()
+      if (animating || dirty) map.triggerRepaint()
     },
     onRemove() {
+      map?.off('move', invalidate)
+      map?.off('sourcedata', invalidate)
+      lastGood.clear()
       clearObjects()
       for (const resource of [
         mastGeometry, capGeometry, pulseGeometry, mastMaterial, normalMaterial,

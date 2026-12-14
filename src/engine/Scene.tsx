@@ -4,7 +4,6 @@ import {useEffect, useRef, useState} from 'react'
 import {validMapCoordinate} from './geo/mapElevation'
 import {DEM, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
-import type {Snapshot} from '../shared/types'
 
 type Props = StationView & {
   labels: boolean
@@ -25,6 +24,7 @@ export function Scene(props: Props) {
   const [status, setStatus] = useState<TerrainStatus>('loading')
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!host.current || !validMapCoordinate(lon, lat)) return
@@ -55,15 +55,20 @@ export function Scene(props: Props) {
     let demError = false
     let vectorError = false
     let disposed = false
+    let hadTerrain = false
     const timer = window.setTimeout(() => {
-      if (!disposed && !demContent) setStatus('fallback')
+      if (!disposed && !hadTerrain) setStatus('fallback')
     }, 12000)
+    const retry = window.setInterval(() => {
+      if (!disposed && !hadTerrain) setAttempt((value) => value + 1)
+    }, 20000)
     const updateStatus = () => {
-      if (!map.getSource(DEM)) return
+      if (!map.getSource(DEM) || !map.getTerrain()) return
       const height = map.queryTerrainElevation(map.getCenter())
       const hasHeight = height !== null && Number.isFinite(height) && height !== 0
       if (demError) setStatus(demContent ? 'degraded' : 'fallback')
       else if (demContent && hasHeight && map.isSourceLoaded(DEM)) {
+        hadTerrain = true
         setStatus(vectorError ? 'degraded' : 'ready')
       } else if (demContent) setStatus('partial')
     }
@@ -93,12 +98,13 @@ export function Scene(props: Props) {
     return () => {
       disposed = true
       window.clearTimeout(timer)
+      window.clearInterval(retry)
       for (const {marker} of markers.current.values()) marker.remove()
       markers.current.clear()
       map.remove()
       mapRef.current = null
     }
-  }, [lat, lon, radiusKm])
+  }, [lat, lon, radiusKm, attempt])
 
   useEffect(() => {
     const map = mapRef.current
@@ -131,7 +137,7 @@ export function Scene(props: Props) {
       markers.current.delete(id)
     }
     map.triggerRepaint()
-  }, [data.nodes, labels, selectedId, loaded, traffic])
+  }, [data, labels, selectedId, loaded, traffic])
 
   useEffect(() => {
     const map = mapRef.current
@@ -154,6 +160,7 @@ export function Scene(props: Props) {
     <div className="world" data-terrain={status}>
       <div ref={host} className="map-host" />
       {failed && <div className="loading">WebGL unavailable</div>}
+      {!validMapCoordinate(lon, lat) && <div className="loading">Invalid site coordinates</div>}
       <div className="map-status" role="status">Terrain: {status}</div>
       <div className="map-credits">
         <a href="https://mapterhorn.com/attribution">Mapterhorn</a> ·{' '}

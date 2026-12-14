@@ -21,9 +21,9 @@ jobs:
       - name: Emit patch for review
         run: |
           echo PATCH_BEGIN
-          git diff --binary | gzip -c | base64 -w 120
+          git diff --no-color --no-ext-diff | sed 's/^/PATCH:/'
           echo PATCH_END
       - run: bun test
-      - run: bun run typecheck
       - run: bun run lint
       - run: bun run build
+      - run: bun run typecheck

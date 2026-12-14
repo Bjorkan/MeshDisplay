@@ -73,6 +73,10 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
 const manifest = []
+const terrainURL = 'https://tiles.mapterhorn.com/tilejson.json'
+const vectorURL = 'https://tiles.openfreemap.org/planet'
+const demTile = await (await fetch('http://127.0.0.1:3001/0/0/0.png')).arrayBuffer()
+const cors = {'access-control-allow-origin': '*'}
 let failures = 0
 async function scenario(name, viewport, snapshot, run) {
   const context = await browser.newContext({
@@ -83,6 +87,25 @@ async function scenario(name, viewport, snapshot, run) {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
+  // No external map traffic or real locations in deterministic visual CI.
+  await page.route(terrainURL, (route) =>
+    route.fulfill({headers: cors, json: {
+      tilejson: '2.2.0', tiles: ['https://tiles.mapterhorn.com/fixture/{z}/{x}/{y}.png'],
+      minzoom: 0, maxzoom: 16, attribution: 'Synthetic terrain fixture',
+    }}),
+  )
+  await page.route('https://tiles.mapterhorn.com/fixture/**', (route) =>
+    route.fulfill({headers: {...cors, 'content-type': 'image/png'}, body: Buffer.from(demTile)}),
+  )
+  await page.route(vectorURL, (route) =>
+    route.fulfill({headers: cors, json: {
+      tilejson: '2.2.0', tiles: ['https://tiles.openfreemap.org/fixture/{z}/{x}/{y}.pbf'],
+      minzoom: 0, maxzoom: 14, vector_layers: ['landcover', 'water', 'transportation', 'building'].map(id => ({id, fields: {}})),
+    }}),
+  )
+  await page.route('https://tiles.openfreemap.org/fixture/**', (route) =>
+    route.fulfill({headers: {...cors, 'content-type': 'application/x-protobuf'}, body: Buffer.alloc(0)}),
+  )
   if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
   const capture = async (filename, locator = page) => {
     await locator.screenshot({
@@ -138,20 +161,18 @@ const desktop = {width: 1920, height: 1080}
 try {
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
     let attempts = 0
-    await page.route('**/api/terrain/grid?*', (route) => {
+    let blocked = true
+    await page.route('https://tiles.mapterhorn.com/fixture/**', (route) => {
       attempts++
-      if (attempts <= 2) {
-        return route.fulfill({
-          json: {rows: 2, cols: 2, heights: [null, null, null, null], zoom: 9, complete: false},
-        })
-      }
-      return route.continue()
+      if (blocked) return route.fulfill({status: 503, headers: cors})
+      return route.fallback()
     })
     await ready(page, '/?orbit=false', fixture.site.name)
-    await page.locator('.world[data-terrain="fallback"]').waitFor()
+    await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 20000})
     await capture('12-terrain-fallback')
+    blocked = false
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 35000})
-    assert(attempts >= 3, 'Terrain should recover after the failed initial retry')
+    assert(attempts > 1, 'Terrain should recover after initial outage')
     await capture('13-terrain-recovered')
   })
   await scenario('desktop', desktop, fixture, async (page, capture) => {
