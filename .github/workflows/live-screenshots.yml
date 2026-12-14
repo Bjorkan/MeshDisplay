@@ -1,0 +1,58 @@
+name: Live Beacon screenshots
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: live-ui-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      BEACON_URL: https://beacon.meshat.se
+      BEACON_IATAS: JKG
+      BEACON_TIMEOUT_MS: '15000'
+      BEACON_POLL_INTERVAL_MS: '60000'
+      PORT: '3000'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: mkdir -p live-ui-artifacts
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run build
+      - name: Capture production-data views
+        run: |
+          export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-live-ui.XXXXXX")"
+          bun server.ts > "$RUNNER_TEMP/live-ui-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          curl --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3000/healthz
+          node scripts/live-screenshots.mjs
+      - uses: actions/upload-artifact@v7.0.2
+        id: upload
+        if: always()
+        with:
+          name: meshdisplay-live-ui
+          path: live-ui-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Run summary
+        if: always()
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          printf '## Live Beacon UI screenshots\n\nSource: public production Beacon, read-only.\n\n' >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$ARTIFACT_URL" ]; then
+            printf '[Download screenshots](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
