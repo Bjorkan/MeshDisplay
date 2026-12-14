@@ -1,0 +1,29 @@
+import {z} from 'zod'
+
+export const DEFAULT_DEM_URL = 'https://tiles.mapterhorn.com/tilejson.json'
+export const DEFAULT_VECTOR_URL = 'https://tiles.openfreemap.org/planet'
+export const DEFAULT_DEM_ATTRIBUTION = 'Mapterhorn elevation · see source attributions'
+export const DEFAULT_VECTOR_ATTRIBUTION = 'OpenFreeMap © OpenMapTiles · OpenStreetMap contributors'
+
+/** These endpoints are public browser configuration, never credentials. */
+export const publicTileJsonUrl = z.string().refine((value) => {
+  try {
+    const url = new URL(value)
+    return ['https:', 'http:'].includes(url.protocol) &&
+      !url.username && !url.password && !url.search && !url.hash
+  } catch {
+    return false
+  }
+}, 'Use a browser-accessible HTTP(S) TileJSON URL without credentials or query parameters')
+
+export const mapConfigSchema = z.object({
+  terrainEnabled: z.boolean(),
+  vectorEnabled: z.boolean(),
+  demUrl: publicTileJsonUrl,
+  vectorUrl: publicTileJsonUrl,
+  demAttribution: z.string().min(1).max(512),
+  vectorAttribution: z.string().min(1).max(512),
+  exaggeration: z.number().finite().min(0.5).max(4),
+})
+
+export type MapConfig = z.infer<typeof mapConfigSchema>

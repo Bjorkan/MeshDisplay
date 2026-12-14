@@ -1,34 +1,28 @@
 import type {StyleSpecification} from 'maplibre-gl'
+import type {MapConfig} from '../../shared/mapConfig'
 
 export const DEM = 'elevation'
 export const VECTOR = 'landscape'
-export const EXAGGERATION = 1
-
-export const DEM_URL =
-  import.meta.env.VITE_MAP_DEM_URL || 'https://tiles.mapterhorn.com/tilejson.json'
-export const VECTOR_URL =
-  import.meta.env.VITE_MAP_VECTOR_URL || 'https://tiles.openfreemap.org/planet'
 
 /** Original miniature-map palette; no satellite imagery or external glyph assets. */
-export function landscapeStyle(): StyleSpecification {
-  return {
+export function landscapeStyle(config: MapConfig): StyleSpecification {
+  const style: StyleSpecification = {
     version: 8,
     sources: {
       [DEM]: {
         type: 'raster-dem',
-        url: DEM_URL,
+        url: config.demUrl,
         encoding: 'terrarium',
         tileSize: 512,
-        attribution: '<a href="https://mapterhorn.com/attribution">Mapterhorn elevation</a>',
+        attribution: config.demAttribution,
       },
       [VECTOR]: {
         type: 'vector',
-        url: VECTOR_URL,
-        attribution:
-          '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a>',
+        url: config.vectorUrl,
+        attribution: config.vectorAttribution,
       },
     },
-    terrain: {source: DEM, exaggeration: EXAGGERATION},
+    terrain: {source: DEM, exaggeration: config.exaggeration},
     layers: [
       {id: 'ground', type: 'background', paint: {'background-color': '#a7bc86'}},
       {
@@ -86,4 +80,14 @@ export function landscapeStyle(): StyleSpecification {
       },
     ],
   }
+  if (!config.terrainEnabled) {
+    delete style.terrain
+    delete style.sources[DEM]
+    style.layers = style.layers.filter((layer) => !('source' in layer) || layer.source !== DEM)
+  }
+  if (!config.vectorEnabled) {
+    delete style.sources[VECTOR]
+    style.layers = style.layers.filter((layer) => !('source' in layer) || layer.source !== VECTOR)
+  }
+  return style
 }

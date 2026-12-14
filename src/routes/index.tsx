@@ -4,6 +4,7 @@ import {lazy, Suspense, useEffect, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {parseSnapshot} from '../shared/api'
+import {mapConfigSchema} from '../shared/mapConfig'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
@@ -33,6 +34,16 @@ function Display() {
     client = useQueryClient()
   const [live, setLive] = useState(false)
   const [idle, setIdle] = useState(false)
+  const mapSettings = useQuery({
+    queryKey: ['map-config'],
+    queryFn: async ({signal}) => {
+      const response = await fetch('/api/map/config', {signal})
+      if (!response.ok) throw new Error('Map configuration unavailable')
+      return mapConfigSchema.parse(await response.json())
+    },
+    staleTime: Infinity,
+    refetchInterval: (query) => query.state.status === 'error' ? 10000 : false,
+  })
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
@@ -139,14 +150,19 @@ function Display() {
     <main className={'display' + (idle && prefs.kiosk ? ' idle' : '')}>
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
-          <Scene
-            data={data}
-            labels={prefs.labels}
-            traffic={prefs.traffic}
-            orbit={prefs.orbit && !prefs.selected}
-            selectedId={prefs.selected}
-            onSelect={select}
-          />
+          {mapSettings.data ? (
+            <Scene
+              data={data}
+              mapConfig={mapSettings.data}
+              labels={prefs.labels}
+              traffic={prefs.traffic}
+              orbit={prefs.orbit && !prefs.selected}
+              selectedId={prefs.selected}
+              onSelect={select}
+            />
+          ) : (
+            <div className="loading">Waiting for map configuration…</div>
+          )}
         </Suspense>
       </div>
       <header className="header">

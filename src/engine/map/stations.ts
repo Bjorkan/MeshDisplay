@@ -1,28 +1,10 @@
-import {MercatorCoordinate, type CustomLayerInterface, type Map as LibreMap} from 'maplibre-gl'
+import {type CustomLayerInterface, type Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
-import {DEM, EXAGGERATION} from './style'
-
-/** Shared Mercator frame, in local metre-scale units, with Y pointing up. */
-export function localFrame(lon: number, lat: number) {
-  const origin = MercatorCoordinate.fromLngLat([lon, lat])
-  const unit = origin.meterInMercatorCoordinateUnits()
-  const transform = new THREE.Matrix4()
-    .makeTranslation(origin.x, origin.y, 0)
-    .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
-    .scale(new THREE.Vector3(unit, unit, unit))
-  return {
-    transform,
-    point(lng: number, latitude: number, height: number) {
-      const p = MercatorCoordinate.fromLngLat([lng, latitude], height)
-      return new THREE.Vector3((p.x - origin.x) / unit, p.z / unit, (origin.y - p.y) / unit)
-    },
-    scale(lng: number, latitude: number) {
-      return MercatorCoordinate.fromLngLat([lng, latitude]).meterInMercatorCoordinateUnits() / unit
-    },
-  }
-}
+import {DEM} from './style'
+import {localFrame} from '../geo/mapFrame'
+import type {MapConfig} from '../../shared/mapConfig'
 
 export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean}
 
@@ -33,6 +15,7 @@ export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean
 export function stationLayer(
   site: Snapshot['site'],
   read: () => StationView,
+  config: MapConfig,
   terrainAvailable: () => boolean,
 ): CustomLayerInterface {
   const frame = localFrame(site.lon, site.lat)
@@ -87,7 +70,7 @@ export function stationLayer(
     const {data, selectedId, traffic} = read()
     const zoom = map.getZoom()
     const bounds = map.getBounds()
-    const available = terrainAvailable() && map.isSourceLoaded(DEM)
+    const available = config.terrainEnabled && terrainAvailable() && map.isSourceLoaded(DEM)
     const size = THREE.MathUtils.clamp(
       (22 * 156543.03 * Math.cos((site.lat * Math.PI) / 180)) / 2 ** zoom,
       20,
@@ -107,8 +90,8 @@ export function stationLayer(
       }
       const cached = lastGood.get(node.id)
       const anchor = terrainAnchor(
-        cached?.coordinate === coordinate ? cached.height : null,
-        EXAGGERATION,
+        !config.terrainEnabled ? 0 : cached?.coordinate === coordinate ? cached.height : null,
+        config.exaggeration,
       )
       if (!anchor) return []
       return [{node, anchor, coord}]
@@ -155,6 +138,9 @@ export function stationLayer(
       objects.add(group)
       tops.set(node.id, group.position.clone().add(new THREE.Vector3(0, scale, 0)))
     }
+    map.getContainer().dataset.stationCount = String(anchors.length)
+    let linkCount = 0
+    map.getContainer().dataset.linkCount = '0'
     if (!traffic) return
     for (const link of data.links.slice(0, 60)) {
       const a = tops.get(link.from)
@@ -166,6 +152,7 @@ export function stationLayer(
       const geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32))
       dynamicGeometries.push(geometry)
       objects.add(new THREE.Line(geometry, linkMaterials[link.confidence]))
+      linkCount++
       if (link.confidence !== 'neighbor-report' && Date.now() - link.time < 3500) {
         const mesh = new THREE.Mesh(pulseGeometry, selectedMaterial)
         mesh.scale.setScalar(size)
@@ -173,6 +160,7 @@ export function stationLayer(
         pulses.push({mesh, curve, time: link.time})
       }
     }
+    map.getContainer().dataset.linkCount = String(linkCount)
   }
 
   return {

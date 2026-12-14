@@ -1,5 +1,5 @@
 import {join, resolve} from 'node:path'
-import {config} from './backend/config'
+import {config, mapConfig} from './backend/config'
 import {closeDatabase, prune} from './backend/database'
 import {createTileCache} from './backend/geo/cache'
 import {DEFAULT_TERRAIN_PROVIDER, type TerrainDeps} from './backend/geo/terrain'
@@ -55,6 +55,7 @@ const http = createHttpHandler({
   detailsState: () => beacon.details(),
   terrain,
   vectorEnabled: config.VECTOR_ENABLED,
+  mapConfig,
 })
 prune()
 const server = Bun.serve({

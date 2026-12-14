@@ -16,8 +16,6 @@
     "ui:screenshots": "node scripts/ui-screenshots.mjs"
   },
   "dependencies": {
-    "@react-three/drei": "^10.0.0",
-    "@react-three/fiber": "^9.0.0",
     "@tanstack/react-query": "^5.90.0",
     "@tanstack/react-router": "^1.132.0",
     "@tanstack/react-start": "^1.132.0",

@@ -4,38 +4,40 @@ import {useEffect, useRef, useState} from 'react'
 import {validMapCoordinate} from './geo/mapElevation'
 import {DEM, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
+import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
 type Props = StationView & {
+  mapConfig: MapConfig
   labels: boolean
   orbit: boolean
   onSelect: (id: string | null) => void
 }
 
-type TerrainStatus = 'loading' | 'partial' | 'ready' | 'degraded' | 'fallback'
+type TerrainStatus = 'disabled' | 'loading' | 'partial' | 'ready' | 'degraded' | 'fallback'
 
 export function Scene(props: Props) {
-  const {data, selectedId, labels, orbit, traffic} = props
+  const {data, selectedId, labels, orbit, traffic, mapConfig} = props
   const {lat, lon, radiusKm} = data.site
   const host = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | null>(null)
   const latest = useRef(props)
   latest.current = props
   const markers = useRef(new Map<string, {marker: Marker; button: HTMLButtonElement}>())
-  const [status, setStatus] = useState<TerrainStatus>('loading')
+  const [status, setStatus] = useState<TerrainStatus>(mapConfig.terrainEnabled ? 'loading' : 'disabled')
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!host.current || !validMapCoordinate(lon, lat)) return
-    setStatus('loading')
+    setStatus(mapConfig.terrainEnabled ? 'loading' : 'disabled')
     setLoaded(false)
     setFailed(false)
     let map: LibreMap
     try {
       map = new LibreMap({
         container: host.current,
-        style: landscapeStyle(),
+        style: landscapeStyle(mapConfig),
         center: [lon, lat],
         zoom: Math.max(5, Math.min(15, Math.log2(20000 / Math.max(1, radiusKm)))),
         pitch: 55,
@@ -55,7 +57,7 @@ export function Scene(props: Props) {
     let demError = false
     let vectorError = false
     let disposed = false
-    let hadTerrain = false
+    let hadTerrain = !mapConfig.terrainEnabled
     const timer = window.setTimeout(() => {
       if (!disposed && !hadTerrain) setStatus('fallback')
     }, 12000)
@@ -94,6 +96,7 @@ export function Scene(props: Props) {
         stationLayer(
           {lat, lon, radiusKm, name: latest.current.data.site.name},
           () => latest.current,
+          mapConfig,
           () => demContent && !demError,
         ),
       )
@@ -110,7 +113,7 @@ export function Scene(props: Props) {
       map.remove()
       mapRef.current = null
     }
-  }, [lat, lon, radiusKm, attempt])
+  }, [lat, lon, radiusKm, attempt, mapConfig])
 
   useEffect(() => {
     const map = mapRef.current
@@ -174,10 +177,17 @@ export function Scene(props: Props) {
         Terrain: {status}
       </div>
       <div className="map-credits">
-        <a href="https://mapterhorn.com/attribution">Mapterhorn</a> ·{' '}
-        <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·{' '}
-        <a href="https://openmaptiles.org/">OpenMapTiles</a>
+        {mapConfig.terrainEnabled && (mapConfig.demUrl === DEFAULT_DEM_URL ? (
+          <a href="https://mapterhorn.com/attribution">{mapConfig.demAttribution}</a>
+        ) : mapConfig.demAttribution)}
+        {mapConfig.terrainEnabled && mapConfig.vectorEnabled && ' · '}
+        {mapConfig.vectorEnabled && (mapConfig.vectorUrl === DEFAULT_VECTOR_URL ? (
+          <>
+            <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·{' '}
+            <a href="https://openmaptiles.org/">OpenMapTiles</a>
+          </>
+        ) : mapConfig.vectorAttribution)}
       </div>
     </div>
   )

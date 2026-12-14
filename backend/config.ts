@@ -1,4 +1,12 @@
 import {z} from 'zod'
+import {
+  DEFAULT_DEM_URL,
+  DEFAULT_VECTOR_URL,
+  DEFAULT_DEM_ATTRIBUTION,
+  DEFAULT_VECTOR_ATTRIBUTION,
+  mapConfigSchema,
+  publicTileJsonUrl,
+} from '../src/shared/mapConfig'
 
 const num = (fallback: number, min: number, max: number) =>
   z.coerce.number().finite().min(min).max(max).default(fallback)
@@ -15,6 +23,11 @@ const schema = z.object({
     .string()
     .default('true')
     .transform((v) => !['', '0', 'false', 'no'].includes(v.toLowerCase())),
+  MAP_DEM_URL: publicTileJsonUrl.default(DEFAULT_DEM_URL),
+  MAP_VECTOR_URL: publicTileJsonUrl.default(DEFAULT_VECTOR_URL),
+  MAP_DEM_ATTRIBUTION: z.string().max(512).default(''),
+  MAP_VECTOR_ATTRIBUTION: z.string().max(512).default(''),
+  MAP_TERRAIN_EXAGGERATION: num(1, 0.5, 4),
   TERRAIN_ATTRIBUTION: z.string().default(''),
   TERRAIN_ENABLED: z
     .string()
@@ -36,6 +49,17 @@ const schema = z.object({
   OBSERVER_POSITIONS: z.string().default('{}'),
 })
 export const config = schema.parse(process.env)
+export const mapConfig = mapConfigSchema.parse({
+  terrainEnabled: config.TERRAIN_ENABLED,
+  vectorEnabled: config.VECTOR_ENABLED,
+  demUrl: config.MAP_DEM_URL,
+  vectorUrl: config.MAP_VECTOR_URL,
+  demAttribution: config.MAP_DEM_ATTRIBUTION ||
+    (config.MAP_DEM_URL === DEFAULT_DEM_URL ? DEFAULT_DEM_ATTRIBUTION : ''),
+  vectorAttribution: config.MAP_VECTOR_ATTRIBUTION ||
+    (config.MAP_VECTOR_URL === DEFAULT_VECTOR_URL ? DEFAULT_VECTOR_ATTRIBUTION : ''),
+  exaggeration: config.MAP_TERRAIN_EXAGGERATION,
+})
 export const site = {
   name: config.SITE_NAME,
   lat: config.SITE_LAT,

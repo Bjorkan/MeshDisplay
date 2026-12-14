@@ -1,6 +1,7 @@
 import {resolve, sep} from 'node:path'
 import {SNAPSHOT_VERSION} from '../src/shared/api'
 import type {Snapshot} from '../src/shared/types'
+import type {MapConfig} from '../src/shared/mapConfig'
 import {snapshot} from './database'
 import {fetchTerrainImage, heightAt, heightsForBounds, type TerrainDeps} from './geo/terrain'
 import type {BeaconDetails} from './beacon/sync'
@@ -168,6 +169,7 @@ export type HttpDeps = {
   detailsState: DetailsState
   terrain: TerrainDeps | null
   vectorEnabled?: boolean
+  mapConfig: MapConfig
 }
 
 /**
@@ -184,6 +186,8 @@ export function createHttpHandler(deps: HttpDeps) {
     if (url.pathname === '/healthz') return healthResponse(deps.detailsState)
     if (url.pathname === '/api/snapshot' && req.method === 'GET')
       return snapshotResponse(deps.sourceState)
+    if (url.pathname === '/api/map/config' && req.method === 'GET')
+      return Response.json(deps.mapConfig, {headers: NO_STORE})
     if (url.pathname === '/api/terrain/info' && req.method === 'GET')
       return terrainInfo(deps.terrain, deps.vectorEnabled)
     if (url.pathname === '/api/terrain/height' && req.method === 'GET')

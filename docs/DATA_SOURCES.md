@@ -14,7 +14,39 @@ redistribution; the notes below record what was actually confirmed.
 - **Caching:** observations and node metadata are persisted in the local SQLite store (the display's working set, 7-day retention) — an operational cache, not a redistribution. Terrain tiles follow their own provider terms below.
 - **Fallback:** any fetch, decode or cache failure yields nulls; the scene retains the last valid terrain or falls back to a flat grid until recovery. Offline CI runs with `BEACON_URL=""` and tests the flat path; real-provider compatibility is verified by the live CI job against Meshat's instance.
 
-## Terrain: AWS Terrain Tiles (Terrarium)
+## MapLibre visualization: Mapterhorn and OpenFreeMap
+
+- **Terrain:** [Mapterhorn](https://mapterhorn.com/data-access/) public TileJSON,
+  `https://tiles.mapterhorn.com/tilejson.json`, 512 px Terrarium WebP tiles.
+  [Source attribution](https://mapterhorn.com/attribution/) lists the original
+  data licences; Mapterhorn adds no licence of its own. Its
+  [FAQ](https://mapterhorn.com/faq/) allows commercial and non-commercial
+  display, caching and optional self-hosting subject to original licences.
+  No current rate limit is stated; do not bulk-download the public endpoint.
+  Actual Swedish source coverage, vertical datum and rendered resolution
+  still need visual and point-fixture validation before release.
+- **Vector:** [OpenFreeMap](https://openfreemap.org/), `https://tiles.openfreemap.org/planet`,
+  OpenMapTiles schema with OpenStreetMap data. Project MIT; OSM data ODbL.
+  Display the OpenMapTiles and OSM credits. Commercial display is allowed,
+  no key or SLA. [Terms dated 2026-11-24](https://openfreemap.org/tos/) limit
+  offline downloads to user-initiated areas of at most 3,000 tiles/50 MB,
+  four parallel requests and an identifying User-Agent. No automated bulk
+  prewarming is implemented. Normal browser tile requests only.
+- **Configuration:** runtime `MAP_DEM_URL`, `MAP_VECTOR_URL`,
+  `MAP_DEM_ATTRIBUTION`, `MAP_VECTOR_ATTRIBUTION`, `TERRAIN_ENABLED`,
+  `VECTOR_ENABLED` and `MAP_TERRAIN_EXAGGERATION` (0.5–4, default 1).
+  Custom endpoints need attribution and must be browser-accessible without
+  credentials. The app never sends Beacon API keys, node IDs or packet
+  contents to map providers; they can observe client IP and requested tile
+  areas, including areas approached by automatic station focus. Self-host
+  compatible sources or disable individual layers to avoid those requests.
+- **Rendering:** MapLibre owns terrain, tile LOD, vector fills and building
+  extrusions; Three.js uses its shared context for blocky symbolic masts
+  and illustrative links. No satellite imagery, measured antenna heights
+  or RF analysis. Browser cache only in this initial implementation; no
+  persistent map cache or full offline guarantee claimed.
+
+## Legacy API compatibility: AWS Terrain Tiles (Terrarium)
 
 - **URL template:** `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`
 - **EU replica:** `https://elevation-tiles-prod-eu.s3.eu-central-1.amazonaws.com/terrarium/{z}/{x}/{y}.png`
@@ -42,6 +74,4 @@ redistribution; the notes below record what was actually confirmed.
 
 ## Planned (not yet sourced)
 
-- **Vector land cover / roads / buildings:** OpenFreeMap / OpenFreeMapTiles,
-  terms and layer selection to be recorded here before integration (M2.2).
 - **Weather:** Open-Meteo, caching and attribution TBD (M3).
