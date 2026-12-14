@@ -59,6 +59,81 @@ kan falla inom samma MVT-koordinat vid regional zoom. Pröva husets
 dimensioner på zoom 14. Ett verifierat objekt i PBF visar att källdatat finns.
 Antalet synliga meshinstanser i en kamerapose mäts i renderern.
 
+## Visuellt testläge (får aldrig misstas för live)
+
+Produktionsscenen monterar `VisualTestProbe` endast när Vite-bygget körs med
+`--mode visual-test`:
+
+```tsx
+{
+  isVisualTestBuild(import.meta.env.MODE) && <VisualTestProbe geo={geo} />
+}
+```
+
+(`isVisualTestBuild` i `src/shared/readiness.ts`; `Scene.tsx`.)
+
+Varje geografiscenario sätter platsnamnet till
+
+```text
+Synthetic geography · qa-neighborhood-v1
+```
+
+(`visualTestSiteName()` i samma kontrakt; `geographicScenarios` i
+`scripts/ui-screenshots.mjs`.) Strängen är avsiktligt omisskännlig: ett
+skärmbildsnamn, en manifestpost eller en fönsterrubrik som börjar med
+`Synthetic geography ·` är en deterministisk fixtur, aldrig en livesändning.
+CI bygger skärmbilder med `bun run build --mode visual-test`
+(`.github/workflows/ui-screenshots.yml`); produktionsbygget monterar aldrig
+proben och exponerar aldrig `window.meshDisplayVisualSample`.
+
+## Readiness-kontrakt
+
+Definitionen bor på ett ställe: `src/shared/readiness.ts`. Proben
+(`src/engine/terrain/VisualTestProbe.tsx`) samplar den efter varje renderad
+bildruta och skärmbildsharnesset (`waitForGeography` i
+`scripts/ui-screenshots.mjs`) konsumerar probens rapport ordagrant — inga
+tröskelvärden dupliceras i harnesset.
+
+| Fält                       | Villkor                                                                                                                                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `terrainReady`             | Minst en laddad terrängtile, och alla cachade tiles laddade (`terrainTiles > 0 && terrainTiles === totalTiles`).                                                                                                                            |
+| `perLayer` / `vectorReady` | För vart och ett av `water`, `buildings`, `roads`, `vegetation`: `features > 0 && meshes > 0`. Båda räknarna inspekteras — features utan mesh betyder avkodat men aldrig ritat, mesh utan features betyder gammal eller främmande geometri. |
+| `cameraSettled`            | Tre på varandra följande renderade bildrutor med identisk kameramatris (eps 1e-8). En stillastående bildräknare räknas aldrig som satt.                                                                                                     |
+| `labelsReady`              | Minst en `.node-label` finns, och varje etikett är antingen dold eller synligt placerad (har transform). En synlig etikett utan transform blockerar readiness.                                                                              |
+| `error`                    | Måste vara `null`. Med fel och kvarvarande tiles rapporteras `degraded`, med fel och noll tiles `error`.                                                                                                                                    |
+| `ready`                    | Sant endast när alla ovanstående villkor gäller samtidigt.                                                                                                                                                                                  |
+
+Livscykeln (`describeReadinessKind`) skiljer på `disabled` (ingen
+tile-motor), `loading` (motorn finns men noll laddade tiles), `partial`
+(några tiles eller ofullständiga vektorlager), `ready`, `degraded` och
+`error`. Den är separat från de äldre DOM-attributen `data-terrain`
+(`ready`/`fallback`) och `data-geo` (`disabled`/`loading`/`ready`) i
+`Scene.tsx`, som lämnats oförändrade så att befintliga
+regressionsväntor fortsätter gälla. `fallbackActive` i probrapporten är sann
+närhelst terrängen inte är komplett — då är det den platta fallbacken (eller
+äldre grid) som betraktaren ser, inte tile-motorn.
+
+## Scenarioposer
+
+| Scenario            | Radie | Himmel   | Urval                     | Motsvarighet         |
+| ------------------- | ----- | -------- | ------------------------- | -------------------- |
+| `geography-region`  | 8 km  | dag      | inget (översikt)          | R1 (regional dagvy)  |
+| `geography-station` | 1 km  | skymning | QA-referensstationen vald | R2 (stationskontext) |
+
+Båda kör `orbit=false, traffic=false, labels=true, quality=medium` på
+1920 × 1080, DPR 1. Fixture-version, seed och origin hämtas från
+`GET /fixture.json` och bäddas in i manifestet tillsammans med probens
+`terrainTiles`, `perLayer`-räknare, `kind` och kameramatris.
+
+## Live-provider-test (separat spike)
+
+`scripts/live-geography-check.ts` är en avsiktligt **untrackad** spike för
+verklig provider (Jönköping/Vättern). Den kräver nätverk, gör inga
+pixelbaselines och ingår inte i QA-01-verifieringen. Den ska förbli untracked
+tills ett beslut fattas om att landningsbanan behöver ett spårat
+live-kontrakt; skärmbildsflödet använder endast den lokala deterministiska
+fixturen (`UI_GEO_FIXTURE_URL`).
+
 ## Kontrollera kontraktet
 
 ```bash

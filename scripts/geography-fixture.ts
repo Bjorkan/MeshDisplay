@@ -3,10 +3,11 @@ import {GeoJSONVT} from '@maplibre/geojson-vt'
 import {fromGeojsonVt} from '@maplibre/vt-pbf'
 import {PNG} from 'pngjs'
 import {EARTH_CIRCUMFERENCE_M, localMetersToWgs84} from '../src/engine/geo/geographic'
+import {QA_FIXTURE_VERSION} from '../src/shared/readiness'
 
 const origin = {lat: 57.78, lon: 14.150390625, radiusKm: 1}
 export const geographyFixture = {
-  version: 'qa-neighborhood-v1',
+  version: QA_FIXTURE_VERSION,
   attribution: 'MeshDisplay synthetic QA geography',
   seed: 1,
   origin,

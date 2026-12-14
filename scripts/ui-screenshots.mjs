@@ -170,7 +170,10 @@ async function scenario(name, viewport, snapshot, run) {
     failures++
     console.error('FAIL:', name, e, 'URL:', page.url(), 'Page errors:', errors)
     if (name.startsWith('geography-')) {
-      console.error('Geography at failure:', await page.evaluate(() => window.meshDisplayVisualSample?.() ?? null))
+      console.error(
+        'Geography at failure:',
+        await page.evaluate(() => window.meshDisplayVisualSample?.() ?? null),
+      )
     }
     try {
       await writeFile(resolve(output, 'failed-' + name + '.html'), await page.content())
@@ -207,46 +210,46 @@ async function ready(page, path, title) {
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   )
 }
-// Compare complete render frames. A successful tile response alone cannot establish
-// that the corresponding layer produced geometry or that projected labels are placed.
+// Readiness is defined once in product code (`src/shared/readiness.ts`,
+// sampled by `src/engine/terrain/VisualTestProbe.tsx`). The harness consumes
+// that report verbatim: a scenario passes only when the probe itself reports
+// ready, with real feature/mesh counts per vector layer. No thresholds live
+// here, so the contract cannot drift between renderer and harness.
 async function waitForGeography(page) {
+  // The passing report itself is the evidence: the predicate returns the
+  // probe sample (not a boolean), so no second sampling roundtrip can
+  // observe a later frame. The asserts below re-check the returned report
+  // as sanity documentation, they never re-sample the page.
   const result = await page.waitForFunction(
     () => {
       const sample = window.meshDisplayVisualSample?.()
-      if (!sample || !sample.terrainReady || !sample.layersSettled) return false
-      const vectorReady = ['water', 'buildings', 'roads', 'vegetation'].every(
-        (name) => sample.layers[name]?.features > 0 && sample.layers[name]?.meshes > 0,
-      )
-      const labels = [...document.querySelectorAll('.node-label')]
-      const labelsReady =
-        labels.length > 0 &&
-        labels.every(
-          (el) =>
-            el.style.visibility === 'hidden' ||
-            (el.style.visibility === 'visible' && el.style.transform),
-        )
-      const previous = window.__qaCamera
-      if (previous?.frame === sample.frame) return false
-      const cameraFrames =
-        previous && sample.camera.every((v, i) => Math.abs(v - previous.camera[i]) < 1e-8)
-          ? previous.cameraFrames + 1
-          : 1
-      window.__qaCamera = {frame: sample.frame, camera: sample.camera, cameraFrames}
-      const cameraSettled = cameraFrames >= 3
-      if (!vectorReady || !labelsReady || !cameraSettled || sample.error) return false
-      return {...sample, cameraSettled, labelsReady, vectorReady}
+      return sample?.ready === true ? sample : false
     },
     undefined,
-    {timeout: 45000},
+    {
+      timeout: 45000,
+    },
   )
-  return result.jsonValue()
+  const sample = await result.jsonValue()
+  assert(sample?.ready === true, 'Expected the readiness probe to report ready')
+  assert(sample.terrainReady, 'Expected terrain tiles to be fully loaded')
+  assert(sample.vectorReady, 'Expected every vector layer to have drawn geometry')
+  assert(sample.labelsReady, 'Expected all visible labels to be placed')
+  assert(sample.cameraSettled, 'Expected the camera to settle for 3 frames')
+  assert.equal(sample.error, null)
+  return sample
 }
 
 async function geographicScenarios(metadataUrl) {
   const response = await fetch(metadataUrl)
   assert(response.ok, 'Fixture metadata unavailable')
   const {version, seed, origin} = await response.json()
+  // Contract version lives in `src/shared/readiness.ts` (QA_FIXTURE_VERSION)
+  // and is served verbatim by the fixture; the harness pins the same string.
   assert.equal(version, 'qa-neighborhood-v1')
+  // QA-01 scenario poses (documented in docs/visual/QA-01-fixture.md):
+  // - region: 8 km radius, day sky, unselected overview (R1 analogue).
+  // - station: 1 km radius, dusk sky, reference station selected (R2 analogue).
   for (const [view, radiusKm, sky] of [
     ['region', 8, 'day'],
     ['station', 1, 'dusk'],
