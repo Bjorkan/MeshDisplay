@@ -95,7 +95,11 @@ export function Scene(props: Props) {
       const category = source ?? 'map'
       if (!loggedErrors.has(category)) {
         loggedErrors.add(category)
-        console.warn('Map display error', category, event.error.message.replace(/https?:\/\/\S+/g, '[provider URL]').slice(0, 240))
+        console.warn(
+          'Map display error',
+          category,
+          event.error.message.replace(/https?:\/\/\S+/g, '[provider URL]').slice(0, 240),
+        )
       }
       if (source === DEM) demError = true
       else if (source === VECTOR) vectorError = true
