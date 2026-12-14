@@ -38,7 +38,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         type: 'hillshade',
         source: RELIEF,
         paint: {
-          'hillshade-exaggeration': 0.45,
+          'hillshade-exaggeration': 0.65,
           'hillshade-shadow-color': '#485b44',
           'hillshade-highlight-color': '#e6e5bc',
         },
@@ -56,7 +56,18 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         type: 'fill',
         source: VECTOR,
         'source-layer': 'water',
-        paint: {'fill-color': '#629bb7'},
+        paint: {'fill-color': '#478fb6', 'fill-antialias': true},
+      },
+      {
+        id: 'shoreline',
+        type: 'line',
+        source: VECTOR,
+        'source-layer': 'water',
+        paint: {
+          'line-color': '#316d90',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 14, 1.5],
+          'line-opacity': 0.8,
+        },
       },
       {
         id: 'roads',
