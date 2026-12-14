@@ -240,7 +240,8 @@ export function Scene(props: Props) {
       )
       if (mapConfig.vectorEnabled && mapConfig.landmarksUrl) {
         // Landmarks owns its attribution source; discard any stale copy restored with the style.
-        if (map.getLayer('open-landmarks-attribution')) map.removeLayer('open-landmarks-attribution')
+        if (map.getLayer('open-landmarks-attribution'))
+          map.removeLayer('open-landmarks-attribution')
         if (map.getSource('open-landmarks-attribution'))
           map.removeSource('open-landmarks-attribution')
         const layer = new LandmarksLayer({
