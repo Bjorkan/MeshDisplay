@@ -11,7 +11,7 @@ PR #15 targets one geographic/rendering stack: MapLibre GL JS 6.22.0, MapLibre L
 | Native station symbols, placement, collision and symbol hit testing            | MapLibre                 |
 | Source attribution collection, fullscreen and map controls                     | MapLibre                 |
 | WebGL renderer, render origin, camera matrices, lighting and module lifecycle  | Landmarks ModuleLayer    |
-| Woodland meshes, instancing, visual LOD, shaders and disposal                  | Landmarks TreesLayer     |
+| Woodland scattering, instancing, visual LOD, shaders and disposal              | Landmarks TreesLayer     |
 | Water surface geometry and materials                                           | Landmarks WaterLayer     |
 | Tagged roof geometry and wall adjustment                                       | Landmarks RoofsLayer     |
 | Catalogue model loading, residency and removal                                 | Landmarks LandmarksLayer |
@@ -19,7 +19,7 @@ PR #15 targets one geographic/rendering stack: MapLibre GL JS 6.22.0, MapLibre L
 
 ## Necessary application integration
 
-- Keep the validated woodland point feed until TreesLayer supports OpenMapTiles classification, building exclusions and a coverage-aware elevation callback. Its native scatterer currently requires `kind` and uses `queryTerrainElevation() ?? 0`. Do not replace the input adapter with unsafe implicit-zero placement. Tree assets remain original blocky art, not a second renderer.
+- TreesLayer owns forest scattering and elevation sampling. The only woodland adapter passes existing OpenMapTiles forest polygons through unchanged and maps `class=wood` to `kind=wood`. The library's separate vector water mask is unavailable for this GeoJSON source; polygon holes remain intact. Extra building and per-tree DEM exclusions have been removed at the owner's direction. Station elevation checks are unchanged.
 - Keep the terrain coverage check and last-known station anchors. Zero metres is a valid sample, not the missing-data sentinel. MapLibre refreshes failed tiles; the application sets bounded retry and degraded-status policies.
 - Use Landmarks localPosition/originAt for station coordinates. Apply MapLibre's local metre scale at each geographic anchor because the upstream origin-relative height is otherwise insufficient for our sub-metre fixture tolerance.
 - Retain the application camera-distance/framing policy and station symbol-size policy. The libraries perform projection and actual camera rendering.

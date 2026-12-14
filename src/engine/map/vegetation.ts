@@ -1,13 +1,11 @@
 import {TreesLayer, type TreeModel, type TreeParts} from 'maplibre-landmarks'
-import type {GeoJSONSource, Map as LibreMap} from 'maplibre-gl'
+import type {GeoJSONSource, Map as LibreMap, MapGeoJSONFeature} from 'maplibre-gl'
 import * as THREE from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {renderedElevation} from '../geo/mapElevation'
-import {insideArea, treeCandidates, treeFeatureId} from './vegetationGrid'
 import {VECTOR} from './style'
 
-const SOURCE = 'woodland-points'
-const SOURCE_LAYER = 'woodland-point-feed'
+const SOURCE = 'woodland-polygons'
+const SOURCE_LAYER = 'woodland-polygon-feed'
 export const TREE_LAYER = 'woodland-3d'
 const LIMIT = 120
 
@@ -34,37 +32,49 @@ const spruce: TreeModel = {
   impostor: () => voxelTree(0),
 }
 
-/**
- * OpenMapTiles uses class=wood; Landmarks expects kind=tree/wood.
- * Feed only valid illustrative points for now: the upstream scatterer lacks
- * building exclusion and a distinction between missing DEM and zero metres.
- * The library owns all instancing, shaders, LOD, lighting and mesh lifecycle.
- */
-export function addWoodland(map: LibreMap, terrainEnabled: boolean): () => void {
-  // Native style restoration may retain GeoJSON layers but drop custom layers.
+/** Schema translation only. Landmarks scatters trees inside these source polygons. */
+export function woodlandPolygons(features: Pick<MapGeoJSONFeature, 'geometry' | 'properties'>[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: features.flatMap(({geometry, properties}) => {
+      if (
+        properties.class !== 'wood' ||
+        (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon')
+      )
+        return []
+      return [{type: 'Feature' as const, geometry, properties: {kind: 'wood'}}]
+    }),
+  }
+}
+
+/** All forest placement, density, LOD and elevation sampling belong to TreesLayer. */
+export function addWoodland(map: LibreMap): () => void {
   if (map.getLayer(SOURCE_LAYER)) map.removeLayer(SOURCE_LAYER)
   if (map.getSource(SOURCE)) map.removeSource(SOURCE)
   map.addSource(SOURCE, {
     type: 'geojson',
-    data: {type: 'FeatureCollection', features: []},
+    maxzoom: 14,
+    buffer: 0,
+    data: woodlandPolygons([]),
   })
   map.addLayer({
     id: SOURCE_LAYER,
-    type: 'circle',
+    type: 'fill',
     source: SOURCE,
     minzoom: 14,
-    paint: {'circle-opacity': 0, 'circle-radius': 1},
+    paint: {'fill-opacity': 0},
   })
   const trees = new TreesLayer({
     id: TREE_LAYER,
     source: SOURCE,
     sourceLayers: {points: '', polygons: '', water: ''},
-    scatter: false,
+    scatter: {wood: 1 / 120},
     models: [spruce],
     weights: {[spruce.id]: 1},
     density: 1,
     maxTrees: LIMIT,
     minZoom: 14,
+    fullDensityZoom: 16,
     lodDistanceM: 300,
     riseMs: 0,
     wind: {strength: 0},
@@ -74,46 +84,23 @@ export function addWoodland(map: LibreMap, terrainEnabled: boolean): () => void 
   map.addLayer(trees)
   let signature = ''
   const update = () => {
-    const center = map.getCenter()
-    const points = []
-    if (map.getZoom() >= 14 && map.getSource(VECTOR) && map.isSourceLoaded(VECTOR)) {
-      const areas = (sourceLayer: string) =>
-        map
-          .querySourceFeatures(VECTOR, {sourceLayer})
-          .map((feature) => feature.geometry)
-          .filter((geometry) => geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')
-      const forest = map
-        .querySourceFeatures(VECTOR, {
-          sourceLayer: 'landcover',
-          filter: ['==', ['get', 'class'], 'wood'],
-        })
-        .map((feature) => feature.geometry)
-        .filter((geometry) => geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')
-      const excluded = [...areas('water'), ...areas('building')]
-      const bounds = map.getBounds()
-      for (const {lon, lat} of treeCandidates(center.lng, center.lat, map.getZoom())) {
-        if (
-          !bounds.contains([lon, lat]) ||
-          !forest.some((area) => insideArea(lon, lat, area)) ||
-          excluded.some((area) => insideArea(lon, lat, area)) ||
-          (terrainEnabled && renderedElevation(map, [lon, lat]) === null)
-        )
-          continue
-        points.push({
-          type: 'Feature' as const,
-          id: treeFeatureId(lon, lat),
-          geometry: {type: 'Point' as const, coordinates: [lon, lat]},
-          properties: {kind: 'tree'},
-        })
-      }
-    }
-    const next = JSON.stringify(points)
+    const features =
+      map.getZoom() >= 14 && map.getSource(VECTOR)
+        ? map.querySourceFeatures(VECTOR, {
+            sourceLayer: 'landcover',
+            filter: ['==', ['get', 'class'], 'wood'],
+          })
+        : []
+    const polygons = woodlandPolygons(features)
+    const next = JSON.stringify(polygons)
     if (signature === next) return
     signature = next
-    map.getSource<GeoJSONSource>(SOURCE)?.setData({type: 'FeatureCollection', features: points})
+    map.getSource<GeoJSONSource>(SOURCE)?.setData(polygons)
   }
   const stats = () => {
-    map.getContainer().dataset.treeCount = String(trees.getStats().drawn)
+    const {drawn, scattered} = trees.getStats()
+    map.getContainer().dataset.treeCount = String(drawn)
+    map.getContainer().dataset.treeScattered = String(scattered)
   }
   map.on('idle', update)
   map.on('render', stats)

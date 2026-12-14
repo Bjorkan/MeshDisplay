@@ -229,7 +229,7 @@ export function Scene(props: Props) {
           maxBuildings: 500,
         })
         addCustom(roofsLayer)
-        disposeWoodland = addWoodland(map, mapConfig.terrainEnabled)
+        disposeWoodland = addWoodland(map)
       }
       addCustom(
         stationLayer(
@@ -292,6 +292,7 @@ export function Scene(props: Props) {
       diagnostics.stationCount = '0'
       diagnostics.linkCount = '0'
       diagnostics.treeCount = '0'
+      diagnostics.treeScattered = '0'
       diagnostics.roofCount = '0'
       diagnostics.waterPieces = '0'
       diagnostics.visibleLabels = ''

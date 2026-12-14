@@ -211,7 +211,11 @@ try {
       await page.waitForFunction(
         () => {
           const h = document.querySelector('.map-host')?.dataset
-          return Number(h?.treeCount) >= 5 && Number(h?.treeCount) <= 120
+          return (
+            Number(h?.treeCount) >= 5 &&
+            Number(h?.treeCount) <= 120 &&
+            Number(h?.treeScattered) >= 5
+          )
         },
         undefined,
         {timeout: 30000},
@@ -230,7 +234,10 @@ try {
       await page.evaluate(() => window.restoreMeshDisplayContext())
       await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
       await page.waitForFunction(
-        () => Number(document.querySelector('.map-host')?.dataset.treeCount) >= 5,
+        () => {
+          const h = document.querySelector('.map-host')?.dataset
+          return Number(h?.treeCount) >= 5 && Number(h?.treeScattered) >= 5
+        },
         undefined,
         {timeout: 30000},
       )
