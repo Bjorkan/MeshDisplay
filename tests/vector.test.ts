@@ -9,7 +9,21 @@ import {
   resolveVectorTemplate,
   type VectorDeps,
 } from '../backend/geo/vector'
-import {terrainInfo, vectorTile} from '../backend/http'
+
+// backend/http pulls in backend/database, which reads env at import time
+// (config + SQLite open). Set an isolated DATA_DIR first and import
+// dynamically — the same pattern as beacon-store.test.ts — so this file
+// never initialises the shared backend modules with the ambient
+// environment, regardless of test-file execution order. Observer positions
+// mirror beacon-store.test.ts so a first-run initialisation here stays
+// compatible with its site-local assertions.
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'meshdisplay-vectors-db-'))
+process.env.OBSERVER_POSITIONS = JSON.stringify({
+  ['aa'.repeat(32)]: {lat: 57.79, lon: 14.17},
+  ['bb'.repeat(32)]: {lat: 57.77, lon: 14.15},
+})
+process.env.BEACON_URL = ''
+const {terrainInfo, vectorTile} = await import('../backend/http')
 
 function tileBytes(seed: number, length: number): Buffer {
   const buf = Buffer.alloc(length)
