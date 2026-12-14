@@ -28,8 +28,9 @@ try {
           const response = await fetch('/api/snapshot', {cache: 'no-store'})
           if (!response.ok) return false
           const snapshot = await response.json()
-          return snapshot.source === 'connected' && snapshot.nodes?.some(
-            (node) => Number.isFinite(node.lat) && Number.isFinite(node.lon),
+          return (
+            snapshot.source === 'connected' &&
+            snapshot.nodes?.some((node) => Number.isFinite(node.lat) && Number.isFinite(node.lon))
           )
         },
         undefined,
