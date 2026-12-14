@@ -220,9 +220,11 @@ try {
       await page.getByRole('button', {name: 'labels', exact: true}).getAttribute('aria-pressed'),
       'true',
     )
-    await page
-      .getByText('North repeater', {exact: true})
-      .waitFor({state: 'visible', timeout: 15000})
+    await page.waitForFunction(
+      (id) => document.querySelector('.map-host')?.dataset.visibleLabels?.split(',').includes(id),
+      ids[0],
+      {timeout: 30000},
+    )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     await page.waitForFunction(
       () =>
@@ -238,7 +240,7 @@ try {
     await capture('03-radio-activity', page.locator('.activity'))
     await capture('04-controls', page.locator('footer'))
     await page.getByRole('button', {name: 'labels', exact: true}).click()
-    await page.waitForFunction(() => !document.querySelector('.node-label'))
+    await page.locator('.map-host[data-label-mode="dots"]').waitFor()
     await page.getByRole('button', {name: 'traffic', exact: true}).click()
     await page
       .locator('button[aria-pressed="false"]')
@@ -252,6 +254,9 @@ try {
       () => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0',
     )
     await capture('05-layers-hidden')
+    await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
+    await page.locator('.focus-card').waitFor()
+    await page.getByRole('heading', {name: 'North repeater', exact: true}).waitFor()
   })
   await scenario('kiosk', desktop, fixture, async (page, capture) => {
     await ready(page, '/?kiosk=true&orbit=false&labels=true&traffic=true', fixture.site.name)

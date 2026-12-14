@@ -2,7 +2,6 @@ import {LandmarksLayer, setTheme, WaterLayer, RoofsLayer} from 'maplibre-landmar
 import {createPortal} from 'react-dom'
 import {
   Map as LibreMap,
-  Marker,
   NavigationControl,
   type RasterDEMTileSource,
   type VectorTileSource,
@@ -15,7 +14,7 @@ import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
 import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
 import {cameraRangeAtZoom} from './geo/mapFrame'
-import {visibleLabels} from './map/labels'
+import {addStationLabels, updateStationLabels} from './map/labels'
 import {addWoodland} from './map/vegetation'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
@@ -39,7 +38,6 @@ export function Scene(props: Props) {
   const mapRef = useRef<LibreMap | null>(null)
   const latest = useRef(props)
   latest.current = props
-  const markers = useRef(new Map<string, {marker: Marker; button: HTMLButtonElement}>())
   const [status, setStatus] = useState<TerrainStatus>(
     mapConfig.terrainEnabled ? 'loading' : 'disabled',
   )
@@ -84,6 +82,7 @@ export function Scene(props: Props) {
     const hasFailures = (id: string) => failedMetadata.has(id) || !!failedTiles.get(id)?.size
 
     let disposeWoodland: (() => void) | undefined
+    let disposeLabels: (() => void) | undefined
     let disposed = false
     let sampled = false
     let expired = false
@@ -237,6 +236,9 @@ export function Scene(props: Props) {
         })
         map.addLayer(layer, 'mesh-stations')
       }
+      disposeLabels = addStationLabels(map, lat, (id) => {
+        latest.current.onSelect(latest.current.selectedId === id ? null : id)
+      })
       setTheme(map, 'day', {sky: true})
       setLoaded(true)
       updateStatus()
@@ -249,8 +251,7 @@ export function Scene(props: Props) {
       disposed = true
       window.clearTimeout(timer)
       window.clearInterval(retry)
-      for (const {marker} of markers.current.values()) marker.remove()
-      markers.current.clear()
+      disposeLabels?.()
       disposeWoodland?.()
       for (const id of ['open-landmarks', 'mesh-stations', 'building-roofs', 'water-3d']) {
         if (map.getLayer(id)) map.removeLayer(id)
@@ -263,66 +264,8 @@ export function Scene(props: Props) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !loaded) return
-    const visible = new Set<string>()
-    for (const node of data.nodes.slice(0, 500)) {
-      if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
-        continue
-      visible.add(node.id)
-      let entry = markers.current.get(node.id)
-      if (!entry) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.addEventListener('click', (event) => {
-          event.stopPropagation()
-          latest.current.onSelect(latest.current.selectedId === node.id ? null : node.id)
-        })
-        const marker = new Marker({element: button, anchor: 'left', offset: [9, 0]})
-          .setLngLat([node.lon, node.lat])
-          .addTo(map)
-        entry = {marker, button}
-        markers.current.set(node.id, entry)
-      }
-      entry.marker.setLngLat([node.lon, node.lat])
-      entry.button.classList.toggle('node-label', labels)
-      entry.button.classList.toggle('map-station-dot', !labels)
-      entry.button.textContent = labels ? node.name : '•'
-      entry.button.setAttribute('aria-label', node.name)
-      entry.button.setAttribute('aria-pressed', String(node.id === selectedId))
-    }
-    for (const [id, entry] of markers.current) {
-      if (visible.has(id)) continue
-      entry.marker.remove()
-      markers.current.delete(id)
-    }
+    updateStationLabels(map, data.nodes, selectedId, labels)
     map.triggerRepaint()
-
-    let frame = 0
-    const layout = () => {
-      frame = 0
-      const candidates = Array.from(markers.current, ([id, {button}]) => {
-        const {left, top, right, bottom} = button.getBoundingClientRect()
-        return {id, left, top, right, bottom, priority: id === selectedId ? 1 : 0}
-      })
-      const shown = labels
-        ? visibleLabels(candidates, map.getContainer().getBoundingClientRect())
-        : new Set(markers.current.keys())
-      for (const [id, {button}] of markers.current) {
-        button.style.visibility = shown.has(id) ? '' : 'hidden'
-      }
-    }
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(layout)
-    }
-    map.on('move', schedule)
-    map.on('resize', schedule)
-    map.on('idle', schedule)
-    schedule()
-    return () => {
-      cancelAnimationFrame(frame)
-      map.off('move', schedule)
-      map.off('resize', schedule)
-      map.off('idle', schedule)
-    }
   }, [data, labels, selectedId, loaded, traffic])
 
   const selectedNode = data.nodes.find((item) => item.id === selectedId)

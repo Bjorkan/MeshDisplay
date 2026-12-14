@@ -1,27 +1,24 @@
 import {expect, test} from 'bun:test'
-import {visibleLabels} from '../src/engine/map/labels'
+import {stationFeatures, stationLabelStyle} from '../src/engine/map/labels'
 
-const viewport = {left: 0, top: 0, right: 200, bottom: 200}
-const candidate = (id: string, left: number, priority = 0) => ({
-  id,
-  left,
-  top: 20,
-  right: left + 40,
-  bottom: 40,
-  priority,
+const nodes = [
+  {id: 'a', name: 'Jönköping Åäö', kind: 'repeater', lon: 14.16, lat: 57.78, lastSeen: 0},
+  {id: 'b', name: 'Observer', kind: 'observer', lon: 14.2, lat: 57.79, lastSeen: 0},
+  {id: 'bad', name: 'Invalid', kind: 'room', lon: null, lat: 57.78, lastSeen: 0},
+]
+
+test('native label source preserves Unicode and geographical coordinates; selected sorts first', () => {
+  const features = stationFeatures(nodes, 'b').features
+  expect(features.map((f) => f.id)).toEqual(['a', 'b'])
+  expect(features[0]?.geometry.coordinates).toEqual([14.16, 57.78])
+  expect(features[0]?.properties.name).toBe('Jönköping Åäö')
+  expect(features.map((f) => f.properties.priority)).toEqual([1, 0])
 })
 
-test('selected station wins collisions regardless of input order', () => {
-  const nodes = [candidate('a', 10), candidate('b', 20, 1), candidate('c', 100)]
-  expect([...visibleLabels(nodes, viewport)]).toEqual(['b', 'c'])
-  expect([...visibleLabels(nodes.reverse(), viewport)]).toEqual(['b', 'c'])
-})
-
-test('labels outside viewport and inside the spacing margin are suppressed', () => {
-  expect([
-    ...visibleLabels(
-      [candidate('a', 10), candidate('b', 52), candidate('c', 54), candidate('d', 210)],
-      viewport,
-    ),
-  ]).toEqual(['a', 'c'])
+test('native label style uses terrain height, collision placement and selected priority', () => {
+  const layout = stationLabelStyle(57.78).layout
+  expect(layout?.['symbol-height-anchor']).toBe('ground')
+  expect(layout?.['symbol-height-offset']).toBeDefined()
+  expect(layout?.['symbol-sort-key']).toEqual(['get', 'priority'])
+  expect(layout?.['text-allow-overlap']).toBeUndefined()
 })

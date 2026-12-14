@@ -250,6 +250,22 @@ function Display() {
                 {n}
               </button>
             ))}
+          {!prefs.kiosk && data.nodes.length > 0 && (
+            <select
+              aria-label="Select station"
+              value={prefs.selected ?? ''}
+              onChange={(event) => select(event.target.value || null)}
+            >
+              <option value="">Select station…</option>
+              {data.nodes
+                .filter((node) => node.lat != null && node.lon != null)
+                .map((node) => (
+                  <option key={node.id} value={node.id}>
+                    {node.name}
+                  </option>
+                ))}
+            </select>
+          )}
           <button type="button" onClick={() => toggle('kiosk')}>
             {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
           </button>

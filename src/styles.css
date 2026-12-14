@@ -93,35 +93,6 @@ small {
   gap: 3px;
   font-size: 13px;
 }
-.node-label {
-  white-space: nowrap;
-  background: #101e2be8;
-  border: 1px solid #4f8391;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-button.node-label {
-  pointer-events: auto;
-  cursor: pointer;
-  font-family: inherit;
-}
-button.node-label::before {
-  content: '';
-  position: absolute;
-  right: 100%;
-  top: 50%;
-  width: 9px;
-  height: 1px;
-  background: #294453;
-}
-button.node-label:hover {
-  border-color: #63e1ff;
-}
-button.node-label[aria-pressed='true'] {
-  border-color: #ffffff;
-  color: #ffffff;
-}
 .focus-card {
   position: absolute;
   top: 140px;
@@ -258,21 +229,9 @@ button[aria-pressed='true'] {
     font-size: 22px;
   }
 }
-.world,
-.node-label-layer {
+.world {
   position: absolute;
   inset: 0;
-}
-.node-label-layer {
-  pointer-events: none;
-  overflow: hidden;
-}
-.node-label-layer .node-label {
-  position: absolute;
-  top: 0;
-  left: 0;
-  visibility: hidden;
-  will-change: transform;
 }
 
 .world > .map-host {
@@ -281,10 +240,6 @@ button[aria-pressed='true'] {
   width: 100%;
   height: 100%;
   background: #a7bc86;
-}
-.map-station-dot {
-  padding: 1px 5px;
-  color: #66e5ff;
 }
 footer {
   flex-wrap: wrap;
@@ -310,4 +265,13 @@ footer {
 
 .legend span:nth-child(3) {
   color: #d7aadf;
+}
+
+.controls select {
+  max-width: 180px;
+  background: #1b3341;
+  border: 1px solid #456472;
+  border-radius: 6px;
+  color: #e5f1f8;
+  padding: 8px;
 }
