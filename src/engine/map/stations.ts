@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
 import {localFrame} from '../geo/mapFrame'
+import {stationModels} from './stationModels'
 import {symbolHeight} from './symbolHeight'
 import {miniatureForest} from './vegetation'
 import type {MapConfig} from '../../shared/mapConfig'
@@ -27,24 +28,18 @@ export function stationLayer(
   const sun = new THREE.DirectionalLight('#fff0d4', 2)
   sun.position.set(-1, 3, 2)
   scene.add(sun)
-  const mastGeometry = new THREE.BoxGeometry(0.22, 1, 0.22)
-  const capGeometry = new THREE.BoxGeometry(0.48, 0.24, 0.48)
-  const baseGeometry = new THREE.BoxGeometry(0.62, 0.12, 0.62)
-  const armGeometry = new THREE.BoxGeometry(0.75, 0.08, 0.12)
-  const pulseGeometry = new THREE.SphereGeometry(0.12, 8, 6)
-  const mastMaterial = new THREE.MeshStandardMaterial({color: '#c4bcb0', flatShading: true})
-  const normalMaterial = new THREE.MeshBasicMaterial({color: '#66e5ff'})
-  const observerMaterial = new THREE.MeshBasicMaterial({color: '#ffd08a'})
+  const models = stationModels()
+  const pulseGeometry = new THREE.SphereGeometry(0.1, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
   const linkMaterials = {
-    'direct-advert': new THREE.LineBasicMaterial({
-      color: '#66e5ff',
+    'direct-advert': new THREE.MeshBasicMaterial({
+      color: '#137e99',
       transparent: true,
       opacity: 0.9,
     }),
-    inferred: new THREE.LineBasicMaterial({color: '#ffd08a', transparent: true, opacity: 0.9}),
-    'neighbor-report': new THREE.LineBasicMaterial({
-      color: '#a5b2b5',
+    inferred: new THREE.MeshBasicMaterial({color: '#c06a24', transparent: true, opacity: 0.9}),
+    'neighbor-report': new THREE.MeshBasicMaterial({
+      color: '#653b7c',
       transparent: true,
       opacity: 0.65,
     }),
@@ -120,29 +115,10 @@ export function stationLayer(
     clearObjects()
     const tops = new Map<string, THREE.Vector3>()
     for (const {node, anchor, coord} of anchors) {
-      const group = new THREE.Group()
+      const group = models.mesh(node.kind, node.id === selectedId)
       group.position.copy(frame.point(...coord, anchor.modelBaseMeters))
       const scale = size * frame.scale(...coord)
       group.scale.setScalar(scale)
-      const mast = new THREE.Mesh(mastGeometry, mastMaterial)
-      mast.position.y = 0.5
-      const cap = new THREE.Mesh(
-        capGeometry,
-        node.id === selectedId
-          ? selectedMaterial
-          : node.kind === 'observer'
-            ? observerMaterial
-            : normalMaterial,
-      )
-      cap.position.y = 1
-      const base = new THREE.Mesh(baseGeometry, mastMaterial)
-      base.position.y = 0.06
-      const arm = new THREE.Mesh(armGeometry, mastMaterial)
-      arm.position.y = 0.72
-      const cross = new THREE.Mesh(armGeometry, mastMaterial)
-      cross.position.y = 0.72
-      cross.rotation.y = Math.PI / 2
-      group.add(base, mast, arm, cross, cap)
       objects.add(group)
       tops.set(node.id, group.position.clone().add(new THREE.Vector3(0, scale, 0)))
     }
@@ -157,11 +133,15 @@ export function stationLayer(
       const midpoint = a.clone().lerp(b, 0.5)
       midpoint.y += Math.max(size, a.distanceTo(b) * 0.15)
       const curve = new THREE.QuadraticBezierCurve3(a, midpoint, b)
-      const geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32))
+      const geometry = new THREE.TubeGeometry(curve, 32, size * 0.024, 4, false)
       dynamicGeometries.push(geometry)
-      objects.add(new THREE.Line(geometry, linkMaterials[link.confidence]))
+      objects.add(new THREE.Mesh(geometry, linkMaterials[link.confidence]))
       linkCount++
-      if (link.confidence !== 'neighbor-report' && Date.now() - link.time < 3500) {
+      if (
+        !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        link.confidence !== 'neighbor-report' &&
+        Date.now() - link.time < 3500
+      ) {
         const mesh = new THREE.Mesh(pulseGeometry, selectedMaterial)
         mesh.scale.setScalar(size)
         objects.add(mesh)
@@ -208,7 +188,7 @@ export function stationLayer(
         const t = (Date.now() - time) / 3500
         mesh.visible = t >= 0 && t <= 1
         if (mesh.visible) {
-          mesh.position.copy(curve.getPoint(t))
+          curve.getPoint(t, mesh.position)
           animating = true
         }
       }
@@ -221,21 +201,11 @@ export function stationLayer(
       map?.off('move', invalidate)
       map?.off('sourcedata', invalidate)
       map?.off('idle', updateForest)
+      models.dispose()
       forest.dispose()
       lastGood.clear()
       clearObjects()
-      for (const resource of [
-        mastGeometry,
-        capGeometry,
-        baseGeometry,
-        armGeometry,
-        pulseGeometry,
-        mastMaterial,
-        normalMaterial,
-        observerMaterial,
-        selectedMaterial,
-        ...Object.values(linkMaterials),
-      ])
+      for (const resource of [pulseGeometry, selectedMaterial, ...Object.values(linkMaterials)])
         resource.dispose()
       renderer?.dispose()
       renderer = undefined

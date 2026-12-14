@@ -106,6 +106,15 @@ button.node-label {
   cursor: pointer;
   font-family: inherit;
 }
+button.node-label::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  width: 9px;
+  height: 1px;
+  background: #294453;
+}
 button.node-label:hover {
   border-color: #63e1ff;
 }
@@ -188,7 +197,7 @@ footer {
   font-size: 12px;
 }
 .legend span:first-child {
-  color: #63e1ff;
+  color: #6ac5df;
 }
 .legend span:nth-child(2) {
   color: #ffc679;
@@ -298,4 +307,8 @@ button[aria-pressed='true'] {
 .map-host .maplibregl-ctrl-top-right {
   top: 125px;
   right: 10px;
+}
+
+.legend span:nth-child(3) {
+  color: #d7aadf;
 }

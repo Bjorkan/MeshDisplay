@@ -157,14 +157,15 @@ export function Scene(props: Props) {
           event.stopPropagation()
           latest.current.onSelect(latest.current.selectedId === node.id ? null : node.id)
         })
-        const marker = new Marker({element: button, anchor: 'bottom'})
+        const marker = new Marker({element: button, anchor: 'left', offset: [9, 0]})
           .setLngLat([node.lon, node.lat])
           .addTo(map)
         entry = {marker, button}
         markers.current.set(node.id, entry)
       }
       entry.marker.setLngLat([node.lon, node.lat])
-      entry.button.className = labels ? 'node-label' : 'map-station-dot'
+      entry.button.classList.toggle('node-label', labels)
+      entry.button.classList.toggle('map-station-dot', !labels)
       entry.button.textContent = labels ? node.name : '•'
       entry.button.setAttribute('aria-label', node.name)
       entry.button.setAttribute('aria-pressed', String(node.id === selectedId))
