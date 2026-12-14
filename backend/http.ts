@@ -45,7 +45,10 @@ function numParam(url: URL, name: string): number | null {
 /** Terrain height and grid API. Failures are nulls/incomplete grids, never errors, so the scene falls back to flat. */
 export function terrainInfo(terrain: TerrainDeps | null, vectorEnabled = false): Response {
   if (!terrain)
-    return Response.json({enabled: false, attribution: null, maxZoom: 0, vectorEnabled: false}, {headers: CACHE_HEADERS})
+    return Response.json(
+      {enabled: false, attribution: null, maxZoom: 0, vectorEnabled: false},
+      {headers: CACHE_HEADERS},
+    )
   return Response.json(
     {
       enabled: true,
