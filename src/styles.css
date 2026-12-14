@@ -275,3 +275,24 @@ footer {
   color: #e5f1f8;
   padding: 8px;
 }
+
+/* Native MapLibre controls mounted in the application's footer. */
+.map-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.native-attribution .maplibregl-ctrl-attrib {
+  background: transparent;
+  color: #b6c8cf;
+  padding: 0;
+  margin: 0;
+}
+.native-attribution .maplibregl-ctrl-attrib a {
+  color: #d3e2e8;
+}
+.native-fullscreen .maplibregl-ctrl {
+  margin: 0;
+  float: none;
+}

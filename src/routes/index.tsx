@@ -34,6 +34,7 @@ function Display() {
     client = useQueryClient()
   const [live, setLive] = useState(false)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
+  const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
   const [idle, setIdle] = useState(false)
   const mapSettings = useQuery({
     queryKey: ['map-config'],
@@ -121,10 +122,6 @@ function Display() {
       window.removeEventListener('keydown', wake)
     }
   }, [prefs.kiosk])
-  const full = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-    else void document.documentElement.requestFullscreen?.().catch(() => {})
-  }
   if (!data)
     return (
       <main className="loading">
@@ -155,6 +152,7 @@ function Display() {
             <Scene
               data={data}
               creditsHost={creditsHost}
+              fullscreenHost={fullscreenHost}
               mapConfig={mapSettings.data}
               labels={prefs.labels}
               traffic={prefs.traffic}
@@ -269,9 +267,7 @@ function Display() {
           <button type="button" onClick={() => toggle('kiosk')}>
             {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
           </button>
-          <button type="button" onClick={full}>
-            Fullscreen
-          </button>
+          <div className="native-fullscreen" ref={setFullscreenHost} />
         </div>
         <div className="map-meta" ref={setCreditsHost} />
       </footer>

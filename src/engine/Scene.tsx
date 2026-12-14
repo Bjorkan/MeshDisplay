@@ -2,6 +2,8 @@ import {LandmarksLayer, setTheme, WaterLayer, RoofsLayer} from 'maplibre-landmar
 import {createPortal} from 'react-dom'
 import {
   Map as LibreMap,
+  AttributionControl,
+  FullscreenControl,
   NavigationControl,
   type RasterDEMTileSource,
   type VectorTileSource,
@@ -16,6 +18,7 @@ import {stationLayer, type StationView} from './map/stations'
 import {cameraRangeAtZoom} from './geo/mapFrame'
 import {addStationLabels, updateStationLabels} from './map/labels'
 import {addWoodland} from './map/vegetation'
+import {mountFooterControl} from './map/controls'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
@@ -23,6 +26,7 @@ setWorkerUrl(workerUrl)
 
 type Props = StationView & {
   creditsHost: HTMLDivElement | null
+  fullscreenHost: HTMLDivElement | null
   mapConfig: MapConfig
   labels: boolean
   orbit: boolean
@@ -43,6 +47,7 @@ export function Scene(props: Props) {
   )
   const [loaded, setLoaded] = useState(false)
   const [landmarkCredit, setLandmarkCredit] = useState('')
+  const [attributionHost, setAttributionHost] = useState<HTMLDivElement | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -269,6 +274,33 @@ export function Scene(props: Props) {
     map.triggerRepaint()
   }, [data, labels, selectedId, loaded, traffic])
 
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !loaded || !attributionHost) return
+    const credits: string[] = []
+    if (mapConfig.terrainEnabled && mapConfig.demUrl === DEFAULT_DEM_URL)
+      credits.push('<a href="https://mapterhorn.com/attribution">Mapterhorn elevation</a>')
+    if (mapConfig.vectorEnabled && mapConfig.vectorUrl === DEFAULT_VECTOR_URL)
+      credits.push(
+        '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a>',
+      )
+    return mountFooterControl(
+      map,
+      new AttributionControl({compact: false, customAttribution: credits}),
+      attributionHost,
+    )
+  }, [loaded, attributionHost, mapConfig])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !loaded || !props.fullscreenHost) return
+    return mountFooterControl(
+      map,
+      new FullscreenControl({container: document.documentElement}),
+      props.fullscreenHost,
+    )
+  }, [loaded, props.fullscreenHost])
+
   const selectedNode = data.nodes.find((item) => item.id === selectedId)
   const focusLat = selectedNode?.lat
   const focusLon = selectedNode?.lon
@@ -316,23 +348,7 @@ export function Scene(props: Props) {
               Terrain: {status}
             </div>
             <div className="map-credits">
-              {mapConfig.terrainEnabled &&
-                (mapConfig.demUrl === DEFAULT_DEM_URL ? (
-                  <a href="https://mapterhorn.com/attribution">{mapConfig.demAttribution}</a>
-                ) : (
-                  mapConfig.demAttribution
-                ))}
-              {mapConfig.terrainEnabled && mapConfig.vectorEnabled && ' · '}
-              {mapConfig.vectorEnabled &&
-                (mapConfig.vectorUrl === DEFAULT_VECTOR_URL ? (
-                  <>
-                    <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
-                    <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>{' '}
-                    · <a href="https://openmaptiles.org/">OpenMapTiles</a>
-                  </>
-                ) : (
-                  mapConfig.vectorAttribution
-                ))}
+              <div className="native-attribution" ref={setAttributionHost} />
               {landmarkCredit && (
                 <>
                   {' '}
