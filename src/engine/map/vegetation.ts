@@ -1,6 +1,7 @@
 import {renderedElevation} from '../geo/mapElevation'
 import type {Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import type {localFrame} from '../geo/mapFrame'
 import {insideArea, treeCandidates} from './vegetationGrid'
 import {VECTOR} from './style'
@@ -10,10 +11,16 @@ const LIMIT = 120
 /** Near-view miniature forest sampled from actual mapped woodland polygons. */
 export function miniatureForest(frame: ReturnType<typeof localFrame>) {
   const group = new THREE.Group()
-  const trunkGeometry = new THREE.CylinderGeometry(0.07, 0.09, 0.3, 5)
-  const crownGeometry = new THREE.ConeGeometry(0.23, 0.85, 5)
+  const trunkGeometry = new THREE.BoxGeometry(0.1, 0.3, 0.1)
+  const tiers = [
+    new THREE.BoxGeometry(0.48, 0.24, 0.48).translate(0, 0.29, 0),
+    new THREE.BoxGeometry(0.34, 0.24, 0.34).translate(0, 0.53, 0),
+    new THREE.BoxGeometry(0.2, 0.23, 0.2).translate(0, 0.765, 0),
+  ]
+  const crownGeometry = mergeGeometries(tiers)
+  for (const tier of tiers) tier.dispose()
   const trunkMaterial = new THREE.MeshStandardMaterial({color: '#84684c', flatShading: true})
-  const crownMaterial = new THREE.MeshStandardMaterial({color: '#345c39', flatShading: true})
+  const crownMaterial = new THREE.MeshStandardMaterial({color: '#ffffff', flatShading: true})
   const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, LIMIT)
   const crowns = new THREE.InstancedMesh(crownGeometry, crownMaterial, LIMIT)
   trunks.count = 0
@@ -21,6 +28,7 @@ export function miniatureForest(frame: ReturnType<typeof localFrame>) {
   group.add(trunks, crowns)
   let signature = ''
   const dummy = new THREE.Object3D()
+  const palette = ['#345c39', '#466b40', '#527b48'].map((color) => new THREE.Color(color))
 
   function update(map: LibreMap, terrainEnabled: boolean) {
     const center = map.getCenter()
@@ -40,8 +48,8 @@ export function miniatureForest(frame: ReturnType<typeof localFrame>) {
         .filter((geometry) => geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')
       const excluded = [...areas('water'), ...areas('building')]
       const bounds = map.getBounds()
-      for (const tree of treeCandidates(center.lng, center.lat)) {
-        const {lon, lat, height} = tree
+      for (const tree of treeCandidates(center.lng, center.lat, map.getZoom())) {
+        const {lon, lat, height, variant} = tree
         if (
           !bounds.contains([lon, lat]) ||
           !forest.some((area) => insideArea(lon, lat, area)) ||
@@ -50,7 +58,7 @@ export function miniatureForest(frame: ReturnType<typeof localFrame>) {
           continue
         const ground = terrainEnabled ? renderedElevation(map, [lon, lat]) : 0
         if (ground === null) continue
-        trees.push({lon, lat, height, ground})
+        trees.push({lon, lat, height, variant, ground})
         if (trees.length >= LIMIT) break
       }
     }
@@ -67,12 +75,14 @@ export function miniatureForest(frame: ReturnType<typeof localFrame>) {
       dummy.position.y += scale * 0.15
       dummy.updateMatrix()
       trunks.setMatrixAt(i, dummy.matrix)
-      dummy.position.y = position.y + scale * 0.575
+      dummy.position.copy(position)
       dummy.updateMatrix()
       crowns.setMatrixAt(i, dummy.matrix)
+      crowns.setColorAt(i, palette[tree.variant]!)
     }
     trunks.instanceMatrix.needsUpdate = true
     crowns.instanceMatrix.needsUpdate = true
+    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true
     trunks.computeBoundingSphere()
     crowns.computeBoundingSphere()
     map.getContainer().dataset.treeCount = String(trees.length)

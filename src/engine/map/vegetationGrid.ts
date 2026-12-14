@@ -22,21 +22,24 @@ export function insideArea(lon: number, lat: number, area: Area): boolean {
 }
 
 /** Stable geographic lattice. Trees are illustrative samples of mapped forest, not inventoried trees. */
-export function treeCandidates(lon: number, lat: number) {
-  const latStep = 70 / 111320
+export function treeCandidates(lon: number, lat: number, zoom = 14) {
+  // Nested LODs share the same fine lattice and jitter, so retained trees do not move.
+  const stride = zoom >= 17 ? 1 : zoom >= 15.5 ? 2 : 4
+  const latStep = 18 / 111320
   const lonStep = latStep / Math.cos((60 * Math.PI) / 180)
-  const x = Math.round(lon / lonStep)
-  const y = Math.round(lat / latStep)
+  const x = Math.round(lon / (lonStep * stride)) * stride
+  const y = Math.round(lat / (latStep * stride)) * stride
   const cells = []
   for (let dy = -9; dy <= 9; dy++) {
     for (let dx = -9; dx <= 9; dx++) {
-      const col = x + dx
-      const row = y + dy
+      const col = x + dx * stride
+      const row = y + dy * stride
       const seed = ((Math.imul(col, 73856093) ^ Math.imul(row, 19349663)) >>> 0) % 1000
       cells.push({
         lon: (col + (seed / 1000 - 0.5) * 0.5) * lonStep,
         lat: (row + (((seed * 7) % 1000) / 1000 - 0.5) * 0.5) * latStep,
         height: 9 + (seed % 7),
+        variant: seed % 3,
         distance: dx * dx + dy * dy,
       })
     }
