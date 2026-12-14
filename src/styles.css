@@ -265,3 +265,45 @@ button[aria-pressed='true'] {
   visibility: hidden;
   will-change: transform;
 }
+.node-label.selected {
+  font-size: 15px;
+  border-color: #63e1ff;
+  color: #eaf6ff;
+}
+.node-label.related small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.node-label.dimmed {
+  opacity: 0.75;
+}
+.edge-indicator-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.edge-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  will-change: transform;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  background: #101e2bd9;
+  border: 1px solid #4f8391;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+}
+.edge-indicator [data-arrow] {
+  display: inline-block;
+  color: #63e1ff;
+}
+.edge-indicator small {
+  opacity: 0.8;
+}

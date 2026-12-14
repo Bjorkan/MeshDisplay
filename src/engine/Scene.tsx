@@ -3,10 +3,12 @@ import {Canvas} from '@react-three/fiber'
 import {useMemo, useRef} from 'react'
 import * as THREE from 'three'
 import {position, sampleGridHeight, TERRAIN_EXAGGERATION} from './geo/projection'
+import {haversineDistanceM} from './geo/geographic'
 import {Sky} from './atmosphere/Sky'
 import {lightingPreset} from './atmosphere/lighting'
 import {CameraDirector, useCameraDirector} from './camera/Director'
-import {LabelProjection, NodeLabelLayer} from './labels/Labels'
+import {EdgeIndicators, LabelProjection, NodeLabelLayer} from './labels/Labels'
+import {formatDistanceKm, labelPriority, type LabelPriority} from './labels/layout'
 import {emitterY} from './nodes/anchors'
 import {Station} from './nodes/Station'
 import {TerrainMesh} from './terrain/Terrain'
@@ -74,11 +76,67 @@ export function Scene({
     [data.nodes, data.site, groundY],
   )
   const elements = useRef(new Map<string, HTMLElement>())
+  const edgeElements = useRef(new Map<string, HTMLElement>())
   const director = useCameraDirector()
   const selectedPoint = selectedId ? points.get(selectedId) : undefined
   const linkSelection = useMemo(
     () => selectLinks(data.links, selectedId, 80),
     [data.links, selectedId],
+  )
+  const relatedIds = useMemo(() => {
+    const set = new Set<string>()
+    for (const {link, focused} of linkSelection.visible) {
+      if (!focused || !selectedId) continue
+      set.add(link.from === selectedId ? link.to : link.from)
+    }
+    return set
+  }, [linkSelection, selectedId])
+  const activeIds = useMemo(() => {
+    const set = new Set<string>()
+    for (const e of data.recent) {
+      set.add(e.observerId)
+      if (e.senderId) set.add(e.senderId)
+    }
+    return set
+  }, [data.recent])
+  const priority = useMemo(() => {
+    const map = new Map<string, LabelPriority>()
+    for (const n of data.nodes)
+      map.set(n.id, labelPriority(n.id, selectedId, relatedIds, activeIds))
+    return map
+  }, [data.nodes, selectedId, relatedIds, activeIds])
+  const selectedNode = selectedId ? data.nodes.find((n) => n.id === selectedId) : undefined
+  const distanceLabels = useMemo(() => {
+    const map = new Map<string, string>()
+    if (!selectedNode || selectedNode.lat === null || selectedNode.lon === null) return map
+    for (const id of relatedIds) {
+      const n = data.nodes.find((x) => x.id === id)
+      if (!n || n.lat === null || n.lon === null) continue
+      map.set(
+        id,
+        formatDistanceKm(
+          haversineDistanceM(
+            {lat: selectedNode.lat, lon: selectedNode.lon},
+            {lat: n.lat, lon: n.lon},
+          ),
+        ),
+      )
+    }
+    return map
+  }, [data.nodes, relatedIds, selectedNode])
+  // Render budget: priority order, selected always included.
+  const labelNodes = useMemo(
+    () =>
+      [...data.nodes]
+        .sort(
+          (a, b) => (priority.get(a.id) ?? 3) - (priority.get(b.id) ?? 3) || (a.id < b.id ? -1 : 1),
+        )
+        .slice(0, 120),
+    [data.nodes, priority],
+  )
+  const edgeNodes = useMemo(
+    () => data.nodes.filter((n) => relatedIds.has(n.id)),
+    [data.nodes, relatedIds],
   )
   // data-terrain keeps the established contract ('ready' vs 'fallback') so
   // existing visual regression waits stay valid; data-geo exposes the new
@@ -169,15 +227,33 @@ export function Scene({
           orbit={orbit}
           siteRadiusKm={r}
         />
-        {labels && <LabelProjection points={points} elements={elements.current} />}
+        {labels && (
+          <LabelProjection
+            points={points}
+            elements={elements.current}
+            edges={edgeElements.current}
+            priority={priority}
+            maxLabels={48}
+          />
+        )}
       </Canvas>
       {labels && (
-        <NodeLabelLayer
-          nodes={data.nodes}
-          elements={elements.current}
-          selectedId={selectedId}
-          onSelect={onSelect}
-        />
+        <>
+          <NodeLabelLayer
+            nodes={labelNodes}
+            elements={elements.current}
+            selectedId={selectedId}
+            relatedIds={relatedIds}
+            priority={priority}
+            distanceLabels={distanceLabels}
+            onSelect={onSelect}
+          />
+          <EdgeIndicators
+            nodes={edgeNodes}
+            elements={edgeElements.current}
+            distanceLabels={distanceLabels}
+          />
+        </>
       )}
     </div>
   )
