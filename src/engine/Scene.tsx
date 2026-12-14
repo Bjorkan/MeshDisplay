@@ -73,7 +73,15 @@ export function Scene(props: Props) {
     }
     mapRef.current = map
     const loggedErrors = new Set<string>()
-    const failedSources = new Set<string>()
+    const failedMetadata = new Set<string>()
+    type FailedTile = {
+      uses: number
+      state: string
+      tileID: {canonical: {x: number; y: number; z: number}}
+    }
+    const failedTiles = new Map<string, Set<FailedTile>>()
+    const hasFailures = (id: string) => failedMetadata.has(id) || !!failedTiles.get(id)?.size
+
     let disposed = false
     let sampled = false
     let expired = false
@@ -83,8 +91,8 @@ export function Scene(props: Props) {
       map.getContainer().dataset.centerElevation = height === null ? 'unavailable' : String(height)
       if (height !== null) {
         sampled = true
-        setStatus(failedSources.size ? 'degraded' : 'ready')
-      } else if (expired || failedSources.has(DEM)) {
+        setStatus([DEM, RELIEF, VECTOR].some(hasFailures) ? 'degraded' : 'ready')
+      } else if (expired || hasFailures(DEM)) {
         setStatus(sampled ? 'degraded' : 'fallback')
       } else {
         setStatus(sampled ? 'partial' : 'loading')
@@ -95,17 +103,27 @@ export function Scene(props: Props) {
       updateStatus()
     }, 12000)
     const retry = window.setInterval(() => {
-      for (const id of failedSources) {
+      for (const id of failedMetadata) {
         const source = map.getSource<RasterDEMTileSource | VectorTileSource>(id)
         source?.setUrl(id === VECTOR ? mapConfig.vectorUrl : mapConfig.demUrl)
       }
+      for (const [id, tiles] of failedTiles) {
+        const retryIds = []
+        for (const tile of tiles) {
+          if (!tile.uses || tile.state === 'loaded') tiles.delete(tile)
+          else if (tile.state === 'errored') retryIds.push(tile.tileID.canonical)
+        }
+        if (retryIds.length && map.getSource(id)) map.refreshTiles(id, retryIds)
+      }
+      updateStatus()
     }, 8000)
     map.on('sourcedata', (event) => {
-      if (event.tile?.state === 'loaded') failedSources.delete(event.sourceId)
+      if (event.sourceDataType === 'metadata') failedMetadata.delete(event.sourceId)
+      if (event.tile?.state === 'loaded') failedTiles.get(event.sourceId)?.delete(event.tile)
       updateStatus()
     })
     map.on('error', (event) => {
-      const source = (event as {sourceId?: string}).sourceId
+      const {sourceId: source, tile} = event as {sourceId?: string; tile?: FailedTile}
       const category = source ?? 'map'
       if (!loggedErrors.has(category)) {
         loggedErrors.add(category)
@@ -115,8 +133,13 @@ export function Scene(props: Props) {
           event.error.message.replace(/https?:\/\/\S+/g, '[provider URL]').slice(0, 240),
         )
       }
-      if (source === DEM || source === RELIEF || source === VECTOR) failedSources.add(source)
-      else if (!map.isStyleLoaded()) setStatus('fallback')
+      if (source === DEM || source === RELIEF || source === VECTOR) {
+        if (tile) {
+          let tiles = failedTiles.get(source)
+          if (!tiles) failedTiles.set(source, (tiles = new Set()))
+          tiles.add(tile)
+        } else failedMetadata.add(source)
+      } else if (!map.isStyleLoaded()) setStatus('fallback')
       updateStatus()
     })
     const updateCamera = () => {
@@ -192,7 +215,7 @@ export function Scene(props: Props) {
       updateStatus()
     }
     map.on('style.load', addLayers)
-    map.on('webglcontextrestored', addLayers)
+
     setLandmarkCredit('')
     map.addControl(new NavigationControl({showCompass: true}), 'top-right')
     return () => {
@@ -274,23 +297,31 @@ export function Scene(props: Props) {
     }
   }, [data, labels, selectedId, loaded, traffic])
 
+  const selectedNode = data.nodes.find((item) => item.id === selectedId)
+  const focusLat = selectedNode?.lat
+  const focusLon = selectedNode?.lon
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !loaded || !selectedId) return
-    const node = latest.current.data.nodes.find((item) => item.id === selectedId)
-    if (node?.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return
+    if (
+      !map ||
+      !loaded ||
+      focusLat == null ||
+      focusLon == null ||
+      !validMapCoordinate(focusLon, focusLat)
+    )
+      return
     const zoom = Math.log2(
       cameraRangeAtZoom(
-        node.lat,
+        focusLat,
         map.getContainer().clientHeight,
         map.getVerticalFieldOfView(),
         0,
       ) / 240,
     )
-    const target = {center: [node.lon, node.lat] as [number, number], zoom, pitch: 55}
+    const target = {center: [focusLon, focusLat] as [number, number], zoom, pitch: 55}
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) map.jumpTo(target)
     else map.easeTo({...target, duration: 1800})
-  }, [selectedId, loaded])
+  }, [selectedId, focusLat, focusLon, loaded])
 
   useEffect(() => {
     const map = mapRef.current
