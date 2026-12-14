@@ -2,79 +2,108 @@ import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
 
-const base = 'http://127.0.0.1:3000'
-const output = 'live-ui-artifacts'
+const base = process.env.UI_BASE_URL || 'http://127.0.0.1:3000'
+const output = process.env.UI_ARTIFACT_DIR || 'live-ui-artifacts'
 await mkdir(output, {recursive: true})
 const browser = await chromium.launch({
-  headless: true,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
+const regional = {width: 1920, height: 1080}
+const detail = {width: 1280, height: 800}
 const results = []
 let failed = false
 try {
-  for (const [name, viewport, query] of [
-    ['desktop', {width: 1920, height: 1080}, 'kiosk=false'],
-    ['kiosk', {width: 1920, height: 1080}, 'kiosk=true'],
-    ['mobile', {width: 390, height: 844}, 'kiosk=false'],
+  for (const [name, viewport, hash, expectation] of [
+    ['desktop', regional, '', 'stations'],
+    ['vattern', detail, '11/57.876/14.196/-12/54', 'stations'],
+    ['huskvarna', detail, '13/57.792/14.283/-28/57', 'stations'],
+    ['woodland', detail, '17.8/57.7816/14.0611/-30/54', 'trees'],
+    ['urban', detail, '17.8/57.7819/14.1704/-23/50', 'buildings'],
+    ['station-focus', detail, '', 'focus'],
+    ['kiosk', regional, '', 'stations'],
+    ['mobile', {width: 390, height: 844}, '', 'stations'],
   ]) {
     const page = await browser.newPage({viewport, reducedMotion: 'reduce'})
     const errors = []
-    const diagnostics = []
-    page.on('console', (message) => {
-      if (message.type() === 'warning' || message.type() === 'error') {
-        diagnostics.push(
-          message
+    const diagnostics = new Set()
+    const requests = {tiles: 0}
+    page.on('request', (req) => {
+      if (/\/(\d+)\/(\d+)\/(\d+)\.(webp|pbf)/.test(req.url())) requests.tiles++
+    })
+    page.on('console', (m) => {
+      if ((m.type() === 'warning' || m.type() === 'error') && diagnostics.size < 30)
+        diagnostics.add(
+          m
             .text()
             .replace(/https?:\/\/\S+/g, '[URL]')
             .slice(0, 300),
         )
-      }
     })
     page.on('pageerror', (error) => errors.push(error.message))
+    const host = page.locator('.map-host')
     try {
-      const response = await page.goto(base + '/?orbit=false&labels=true&traffic=true&' + query)
-      assert(response?.ok(), 'Document request failed')
-      await page.waitForFunction(
-        async () => {
-          const response = await fetch('/api/snapshot', {cache: 'no-store'})
-          if (!response.ok) return false
-          const snapshot = await response.json()
-          return (
-            snapshot.source === 'connected' &&
-            snapshot.nodes?.some((node) => Number.isFinite(node.lat) && Number.isFinite(node.lon))
-          )
-        },
-        undefined,
-        {timeout: 90000, polling: 3000},
-      )
-      await page.locator('.scene canvas').waitFor({state: 'visible', timeout: 30000})
-      await page.evaluate(() => document.fonts.ready)
-      const map = page.locator('.map-host')
-      if (await map.count()) {
-        await page.waitForFunction(
-          () => {
-            const host = document.querySelector('.map-host')
-            return (
-              Number(host?.getAttribute('data-station-count')) > 0 &&
-              Number.isFinite(Number(host?.getAttribute('data-center-elevation'))) &&
-              Number(host?.getAttribute('data-center-elevation')) !== 0
-            )
-          },
-          undefined,
-          {timeout: 90000},
+      const url = new URL(base)
+      url.search = 'orbit=false&labels=true&traffic=true&kiosk=' + (name === 'kiosk')
+      if (hash) url.hash = 'map=' + hash
+      if (expectation === 'focus') {
+        const snapshot = await (await page.request.get(base + '/api/snapshot')).json()
+        const node = snapshot.nodes.find(
+          (n) => n.kind === 'repeater' && Number.isFinite(n.lon) && Number.isFinite(n.lat),
         )
+        assert.ok(node, 'Expected a mapped production repeater')
+        url.searchParams.set('selected', node.id)
       }
-      await page.waitForTimeout(5000)
+      const response = await page.goto(url.href, {waitUntil: 'domcontentloaded'})
+      assert.ok(response?.ok(), 'Document request failed')
+      await page.getByText('CONNECTED', {exact: true}).waitFor({timeout: 90000})
+      if (name === 'kiosk') await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
+      if (expectation === 'focus') await page.locator('.focus-card').waitFor()
+      await page.waitForFunction(
+        ({expectation, zoom}) => {
+          const h = document.querySelector('.world[data-terrain="ready"] .map-host')?.dataset
+          if (!h || h.centerElevation == null || !Number.isFinite(Number(h.centerElevation)))
+            return false
+          if (zoom && Math.abs(Number(h.cameraZoom) - zoom) > 0.02) return false
+          if (expectation === 'trees') return Number(h.treeCount) >= 1 && Number(h.treeCount) <= 120
+          if (expectation === 'buildings') return Number(h.nearbyBuildings) > 0
+          if (
+            expectation === 'focus' &&
+            !(Number(h.cameraRange) >= 50 && Number(h.cameraRange) <= 300)
+          )
+            return false
+          return Number(h.stationCount) > 0
+        },
+        {expectation, zoom: Number(hash.split('/')[0])},
+        {timeout: 90000, polling: 250},
+      )
+      await page.evaluate(() => document.fonts.ready)
       await page.screenshot({path: output + '/' + name + '.png', timeout: 45000})
+      const rendering = await host.evaluate((element) => ({...element.dataset}))
       assert.deepEqual(errors, [], 'Browser errors')
-      const rendering = (await map.count())
-        ? await map.evaluate((host) => ({...host.dataset}))
-        : null
-      results.push({name, status: 'success', rendering, diagnostics})
+      results.push({
+        name,
+        status: 'success',
+        cameraHash: new URL(page.url()).hash,
+        rendering,
+        requests,
+        diagnostics: [...diagnostics],
+      })
+      console.log('PASS:', name, rendering)
     } catch (error) {
       failed = true
-      console.error('FAIL:', name, String(error), diagnostics)
-      results.push({name, status: 'failure', error: String(error), diagnostics})
+      const rendering = await host
+        .evaluate((h) => ({...h.dataset}), undefined, {timeout: 1000})
+        .catch(() => null)
+      console.error('FAIL:', name, String(error), rendering, [...diagnostics])
+      results.push({
+        name,
+        status: 'failure',
+        error: String(error),
+        errors,
+        rendering,
+        requests,
+        diagnostics: [...diagnostics],
+      })
       await page
         .screenshot({path: output + '/failed-' + name + '.png', timeout: 30000})
         .catch(() => {})
