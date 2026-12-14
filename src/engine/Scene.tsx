@@ -1,141 +1,166 @@
-import {OrbitControls} from '@react-three/drei'
-import {Canvas} from '@react-three/fiber'
-import {useMemo, useRef} from 'react'
-import * as THREE from 'three'
-import {position, sampleGridHeight, TERRAIN_EXAGGERATION} from './geo/projection'
-import {CameraDirector, useCameraDirector} from './camera/Director'
-import {LabelProjection, NodeLabelLayer} from './labels/Labels'
-import {Station} from './nodes/Station'
-import {TerrainMesh} from './terrain/Terrain'
-import {useTerrainGrid} from './terrain/useTerrain'
-import {Arc} from './traffic/Arc'
-import {Pulse} from './traffic/Pulse'
+import {Map as LibreMap, Marker, NavigationControl} from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import {useEffect, useRef, useState} from 'react'
+import {validMapCoordinate} from './geo/mapElevation'
+import {DEM, VECTOR, landscapeStyle} from './map/style'
+import {stationLayer, type StationView} from './map/stations'
 import type {Snapshot} from '../shared/types'
 
-/**
- * Composition root for the geographic scene. Terrain, vector layers,
- * vegetation, atmosphere and the camera director plug in here as M2-M4 land;
- * this file stays free of geometry details.
- */
-export function Scene({
-  data,
-  labels,
-  traffic,
-  orbit,
-  selectedId,
-  onSelect,
-}: {
-  data: Snapshot
+type Props = StationView & {
   labels: boolean
-  traffic: boolean
   orbit: boolean
-  selectedId: string | undefined
   onSelect: (id: string | null) => void
-}) {
-  const r = data.site.radiusKm
-  const terrain = useTerrainGrid(data.site)
-  const groundY = useMemo(() => {
-    const heights = new Map<string, number>()
-    for (const n of data.nodes) {
-      if (!terrain.grid || n.lat === null || n.lon === null) {
-        heights.set(n.id, 0)
-        continue
-      }
-      const h = sampleGridHeight(terrain.grid, terrain.bounds, n.lon, n.lat)
-      heights.set(n.id, ((h ?? 0) / 1000) * TERRAIN_EXAGGERATION)
+}
+
+type TerrainStatus = 'loading' | 'partial' | 'ready' | 'degraded' | 'fallback'
+
+export function Scene(props: Props) {
+  const {data, selectedId, labels, orbit, traffic} = props
+  const {lat, lon, radiusKm} = data.site
+  const host = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<LibreMap | null>(null)
+  const latest = useRef(props)
+  latest.current = props
+  const markers = useRef(new Map<string, {marker: Marker; button: HTMLButtonElement}>())
+  const [status, setStatus] = useState<TerrainStatus>('loading')
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!host.current || !validMapCoordinate(lon, lat)) return
+    setStatus('loading')
+    setLoaded(false)
+    setFailed(false)
+    let map: LibreMap
+    try {
+      map = new LibreMap({
+        container: host.current,
+        style: landscapeStyle(),
+        center: [lon, lat],
+        zoom: Math.max(5, Math.min(15, Math.log2(20000 / Math.max(1, radiusKm)))),
+        pitch: 55,
+        bearing: -25,
+        maxPitch: 75,
+        renderWorldCopies: false,
+        canvasContextAttributes: {antialias: true},
+        attributionControl: false,
+      })
+    } catch {
+      setFailed(true)
+      setStatus('fallback')
+      return
     }
-    return heights
-  }, [data.nodes, terrain])
-  const points = useMemo(
-    () =>
-      new Map(
-        data.nodes.map((n) => {
-          const [x, , z] = position(n, data.site)
-          return [n.id, new THREE.Vector3(x, (groundY.get(n.id) ?? 0) + 1.3, z)]
-        }),
-      ),
-    [data.nodes, data.site, groundY],
-  )
-  const elements = useRef(new Map<string, HTMLElement>())
-  const director = useCameraDirector()
-  const selectedPoint = selectedId ? points.get(selectedId) : undefined
+    mapRef.current = map
+    let demContent = false
+    let demError = false
+    let vectorError = false
+    let disposed = false
+    const timer = window.setTimeout(() => {
+      if (!disposed && !demContent) setStatus('fallback')
+    }, 12000)
+    const updateStatus = () => {
+      if (!map.getSource(DEM)) return
+      const height = map.queryTerrainElevation(map.getCenter())
+      const hasHeight = height !== null && Number.isFinite(height) && height !== 0
+      if (demError) setStatus(demContent ? 'degraded' : 'fallback')
+      else if (demContent && hasHeight && map.isSourceLoaded(DEM)) {
+        setStatus(vectorError ? 'degraded' : 'ready')
+      } else if (demContent) setStatus('partial')
+    }
+    map.on('sourcedata', (event) => {
+      if (event.sourceId === DEM && event.sourceDataType === 'content') {
+        demContent = true
+        demError = false
+      }
+      if (event.sourceId === VECTOR && event.sourceDataType === 'content') vectorError = false
+      updateStatus()
+    })
+    map.on('error', (event) => {
+      const source = (event as {sourceId?: string}).sourceId
+      if (source === DEM) demError = true
+      else if (source === VECTOR) vectorError = true
+      else if (!map.isStyleLoaded()) setStatus('fallback')
+      updateStatus()
+    })
+    map.on('idle', updateStatus)
+    map.on('load', () => {
+      if (disposed) return
+      map.addLayer(stationLayer({lat, lon, radiusKm, name: latest.current.data.site.name}, () => latest.current, () => demContent && !demError))
+      setLoaded(true)
+      updateStatus()
+    })
+    map.addControl(new NavigationControl({showCompass: true}), 'top-right')
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+      for (const {marker} of markers.current.values()) marker.remove()
+      markers.current.clear()
+      map.remove()
+      mapRef.current = null
+    }
+  }, [lat, lon, radiusKm])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !loaded) return
+    const visible = new Set<string>()
+    for (const node of data.nodes.slice(0, 500)) {
+      if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat)) continue
+      visible.add(node.id)
+      let entry = markers.current.get(node.id)
+      if (!entry) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.addEventListener('click', (event) => {
+          event.stopPropagation()
+          latest.current.onSelect(latest.current.selectedId === node.id ? null : node.id)
+        })
+        const marker = new Marker({element: button, anchor: 'bottom'}).setLngLat([node.lon, node.lat]).addTo(map)
+        entry = {marker, button}
+        markers.current.set(node.id, entry)
+      }
+      entry.marker.setLngLat([node.lon, node.lat])
+      entry.button.className = labels ? 'node-label' : 'map-station-dot'
+      entry.button.textContent = labels ? node.name : '•'
+      entry.button.setAttribute('aria-label', node.name)
+      entry.button.setAttribute('aria-pressed', String(node.id === selectedId))
+    }
+    for (const [id, entry] of markers.current) {
+      if (visible.has(id)) continue
+      entry.marker.remove()
+      markers.current.delete(id)
+    }
+    map.triggerRepaint()
+  }, [data.nodes, labels, selectedId, loaded, traffic])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !loaded || !selectedId) return
+    const node = latest.current.data.nodes.find((item) => item.id === selectedId)
+    if (node?.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return
+    map.easeTo({center: [node.lon, node.lat], zoom: 15, pitch: 65, duration: 1800})
+  }, [selectedId, loaded])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !loaded || !orbit || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const interval = window.setInterval(() => {
+      if (!map.isMoving()) map.rotateTo(map.getBearing() + 1, {duration: 950})
+    }, 1000)
+    return () => window.clearInterval(interval)
+  }, [orbit, loaded])
+
   return (
-    <div className="world" data-terrain={terrain.grid ? 'ready' : 'fallback'}>
-      <Canvas
-        camera={{position: [r * 0.65, r * 0.68, r * 0.75], fov: 48, near: 0.1, far: r * 12}}
-        dpr={[1, 1.5]}
-        onPointerMissed={() => onSelect(null)}
-        fallback={<div className="loading">WebGL unavailable</div>}
-      >
-        <color attach="background" args={['#101e2b']} />
-        <fog attach="fog" args={['#101e2b', r * 1.6, r * 4]} />
-        <ambientLight intensity={1.1} />
-        <directionalLight position={[30, 60, 15]} intensity={2} />
-        {terrain.grid ? (
-          <TerrainMesh grid={terrain.grid} bounds={terrain.bounds} />
-        ) : (
-          <>
-            <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[r * 2.6, r * 2.6]} />
-              <meshStandardMaterial color="#233a36" />
-            </mesh>
-            <gridHelper args={[r * 2.6, 26, '#496761', '#344f4b']} position={[0, 0.015, 0]} />
-          </>
-        )}
-        {data.nodes.map((n) => (
-          <Station
-            key={n.id}
-            node={n}
-            site={data.site}
-            groundY={groundY.get(n.id) ?? 0}
-            selected={selectedId === n.id}
-            onSelect={onSelect}
-          />
-        ))}
-        {traffic &&
-          data.links.slice(0, 60).map((l) => {
-            const a = points.get(l.from),
-              b = points.get(l.to)
-            return a && b ? <Arc key={l.id} a={a} b={b} link={l} /> : null
-          })}
-        {traffic &&
-          data.recent
-            .filter(
-              (event) =>
-                !event.senderId &&
-                data.generatedAt - event.time < 5000 &&
-                points.has(event.observerId),
-            )
-            .slice(0, 30)
-            .map((event) => <Pulse key={event.id} point={points.get(event.observerId)!} />)}
-        <OrbitControls
-          ref={(c) => {
-            director.controls.current = c
-          }}
-          onStart={director.onStart}
-          autoRotate={false}
-          autoRotateSpeed={0.22}
-          enableDamping
-          minDistance={2}
-          maxDistance={r * 3}
-          maxPolarAngle={Math.PI / 2 - 0.05}
-        />
-        <CameraDirector
-          director={director}
-          focus={selectedPoint ?? null}
-          orbit={orbit}
-          siteRadiusKm={r}
-        />
-        {labels && <LabelProjection points={points} elements={elements.current} />}
-      </Canvas>
-      {labels && (
-        <NodeLabelLayer
-          nodes={data.nodes}
-          elements={elements.current}
-          selectedId={selectedId}
-          onSelect={onSelect}
-        />
-      )}
+    <div className="world" data-terrain={status}>
+      <div ref={host} className="map-host" />
+      {failed && <div className="loading">WebGL unavailable</div>}
+      <div className="map-status" role="status">Terrain: {status}</div>
+      <div className="map-credits">
+        <a href="https://mapterhorn.com/attribution">Mapterhorn</a> ·{' '}
+        <a href="https://openfreemap.org/">OpenFreeMap</a> ·{' '}
+        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> ·{' '}
+        <a href="https://openmaptiles.org/">OpenMapTiles</a>
+      </div>
     </div>
   )
 }

@@ -4,7 +4,6 @@ import {lazy, Suspense, useEffect, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {parseSnapshot} from '../shared/api'
-import {useTerrainInfo} from '../engine/terrain/useTerrain'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
@@ -34,7 +33,6 @@ function Display() {
     client = useQueryClient()
   const [live, setLive] = useState(false)
   const [idle, setIdle] = useState(false)
-  const terrainInfo = useTerrainInfo()
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
@@ -226,11 +224,6 @@ function Display() {
             /min across {data.observers.length} observers. Excludes single-byte paths. Animation is
             illustrative.
           </small>
-          {terrainInfo.data?.enabled && (
-            <small title={terrainInfo.data.attribution ?? undefined}>
-              {terrainInfo.data.attribution}
-            </small>
-          )}
         </div>
         <div className="controls">
           {!prefs.kiosk &&

@@ -265,3 +265,35 @@ button[aria-pressed='true'] {
   visibility: hidden;
   will-change: transform;
 }
+
+.map-host {
+  position: absolute;
+  inset: 0;
+  background: #a7bc86;
+}
+.map-station-dot {
+  padding: 1px 5px;
+  color: #66e5ff;
+}
+.map-status,
+.map-credits {
+  position: absolute;
+  right: 16px;
+  background: #101e2be8;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.map-status {
+  bottom: 106px;
+}
+.map-credits {
+  bottom: 2px;
+}
+.map-credits a {
+  color: #d3e2e8;
+}
+.map-host .maplibregl-ctrl-top-right {
+  top: 125px;
+  right: 10px;
+}
