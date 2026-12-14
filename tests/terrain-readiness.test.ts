@@ -1,5 +1,10 @@
 import {expect, test} from 'bun:test'
-import {coverageState, hasUsableGround, missingTiles, terrainRenderSource} from '../src/engine/terrain/readiness'
+import {
+  coverageState,
+  hasUsableGround,
+  missingTiles,
+  terrainRenderSource,
+} from '../src/engine/terrain/readiness'
 
 test('zero or failed ground coverage is not usable even after init resolves', () => {
   expect(hasUsableGround(() => undefined)).toBe(false)

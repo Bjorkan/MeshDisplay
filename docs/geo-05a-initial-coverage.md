@@ -14,3 +14,14 @@ Tests cover coverage classification and fallback selection; the screenshot recov
 - Partial coverage, last-good parent/detail swaps, camera-driven LOD, independent vector/layer status, site-switch and unmount browser tests remain GEO-05/GEO-03 work.
 - GEO-02's local unpushed implementation is not included or replaced.
 - Local Bun/WebGL and independent subagent reviews were unavailable to the takeover environment. GitHub CI and actual visual review are required before integrating this draft into PR #1.
+
+
+### Partial-coverage browser regression
+
+The `terrain-partial-coverage` scenario blocks a single non-centre tile and
+its elevation-ancestor fallback path, leaving the other initial tiles usable.
+It requires the rendered-tile source to report `partial`, captures the
+incomplete landscape, restores the simulated provider, then requires `ready`
+without a full-world reset. The original complete-outage scenario remains
+separate. Both use the production render path with labelled synthetic API
+responses; neither is human visual acceptance.

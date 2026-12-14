@@ -170,6 +170,49 @@ try {
     assert(tileAttempts > attemptsBeforeRecovery, 'Tile engine should retry after the outage')
     await capture('13-terrain-recovered')
   })
+  await scenario('terrain-partial-coverage', desktop, fixture, async (page, capture) => {
+    // All healthy tiles stay visible when one non-centre elevation tile
+    // and its ancestor fallback paths are temporarily unavailable.
+    let blocked = true
+    let blockedRequests = 0
+    let failedTile = null
+    const site = fixture.site
+    await page.route('**/api/terrain/tiles/**', (route) => {
+      const match = route.request().url().match(/\\/tiles\\/(\\d+)\\/(\\d+)\\/(\\d+)\\.png/)
+      if (!match) return route.continue()
+      const [, zText, xText, yText] = match
+      const z = Number(zText)
+      const x = Number(xText)
+      const y = Number(yText)
+      const n = 2 ** z
+      const latRad = (site.lat * Math.PI) / 180
+      const centreX = Math.floor(((site.lon + 180) / 360) * n)
+      const centreY = Math.floor(
+        ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n,
+      )
+      if (!failedTile && (x !== centreX || y !== centreY)) failedTile = {z, x, y}
+      if (blocked && failedTile && z <= failedTile.z) {
+        const shift = 2 ** (failedTile.z - z)
+        if (x === Math.floor(failedTile.x / shift) && y === Math.floor(failedTile.y / shift)) {
+          blockedRequests++
+          return route.fulfill({status: 503})
+        }
+      }
+      return route.continue()
+    })
+    await ready(page, '/?orbit=false', site.name)
+    await page
+      .locator('.world[data-geo-coverage="partial"][data-terrain-source="tiles"]')
+      .waitFor({timeout: 45000})
+    assert(failedTile !== null, 'A non-centre tile must be blocked')
+    assert(blockedRequests > 0, 'The fixture must exercise the failure path')
+    await capture('14-terrain-partial')
+    blocked = false
+    await page
+      .locator('.world[data-geo-coverage="ready"][data-terrain-source="tiles"]')
+      .waitFor({timeout: 45000})
+    await capture('15-terrain-partial-recovered')
+  })
   await scenario('desktop', desktop, fixture, async (page, capture) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
     await page.getByText('CONNECTED', {exact: true}).waitFor()
