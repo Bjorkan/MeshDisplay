@@ -104,6 +104,20 @@ export function tileWidthMeters(lat: number, zoom: number): number {
 }
 
 /**
+ * Shallowest vector-source zoom the product may request. The library
+ * (`three-map-terrain` `SourceTiles.covering`, `TileFeatureSource`) refuses
+ * source tiles more than two levels deeper than the terrain tile, so a
+ * source default of 14 silently yields zero features at regional zooms
+ * (e.g. map zoom 11 at 8 km radius). This floor covers the whole supported
+ * envelope (`isValidOrigin`: radius ≤ 250 km, |lat| ≤ 85.05°):
+ * `zoomForSiteRadius(250, ±85.05°, 3, 15) = 4`. Pass it as each vector
+ * layer's source `minZoom` so the source always serves the terrain's own
+ * zoom 1:1, provided the source serves zoom 4..14 (fixture and provider
+ * hookup verified in PR #2/#3 and the QA-01b region scenario).
+ */
+export const VECTOR_SOURCE_MIN_ZOOM = 4
+
+/**
  * Highest zoom where `nTiles` tiles still cover the site diameter with a
  * margin factor. Regional sites get fewer, larger tiles; the engine loads
  * detail children on demand. Returns an integer zoom in [0, maxZoom].
