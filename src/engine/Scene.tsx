@@ -621,7 +621,12 @@ export function Scene(props: Props) {
     const destination = new LngLat(focusLon, focusLat)
     const camera = new LngLat(focusLon, Math.max(-85, focusLat - 0.0016 * STATION_FOCUS_SCALE))
     const ground = map.queryTerrainElevation(destination) ?? 0
-    const target = map.calculateCameraOptionsFromTo(camera, ground + 137 * STATION_FOCUS_SCALE, destination, ground)
+    const target = map.calculateCameraOptionsFromTo(
+      camera,
+      ground + 137 * STATION_FOCUS_SCALE,
+      destination,
+      ground,
+    )
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) map.jumpTo(target)
     else map.easeTo({...target, duration: 1800})
   }, [selectedId, focusLat, focusLon, loaded])

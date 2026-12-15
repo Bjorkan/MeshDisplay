@@ -248,7 +248,9 @@ test('Actual rendered instance matrices retain enlarged fixed dimensions at ever
       const matrix = new THREE.Matrix4()
       mesh.getMatrixAt(0, matrix)
       expect(new THREE.Vector3().applyMatrix4(matrix).distanceTo(ground)).toBeLessThan(0.001)
-      expect(new THREE.Vector3(0, reference, 0).applyMatrix4(matrix).y - ground.y).toBe(family === 'observer' ? 90 : 180)
+      expect(new THREE.Vector3(0, reference, 0).applyMatrix4(matrix).y - ground.y).toBe(
+        family === 'observer' ? 90 : 180,
+      )
     }
     mesh.dispose()
     geometry.dispose()

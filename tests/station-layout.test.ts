@@ -60,8 +60,13 @@ test('extreme co-location is bounded and safely falls back to markers', () => {
 })
 
 test('larger footprints remain separate across spatial hash boundaries', () => {
-  const east = (metres: number) => 14.16 + metres / (111319.49 * Math.cos(57.78 * Math.PI / 180))
-  const nodes = [node('a', east(0)), node('b', east(195)), node('c', east(205)), node('d', east(390))]
+  const east = (metres: number) => 14.16 + metres / (111319.49 * Math.cos((57.78 * Math.PI) / 180))
+  const nodes = [
+    node('a', east(0)),
+    node('b', east(195)),
+    node('c', east(205)),
+    node('d', east(390)),
+  ]
   const positions = stationLayout(nodes)
   for (const a of nodes) {
     const p = positions.get(a.id)!

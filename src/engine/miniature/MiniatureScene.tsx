@@ -478,7 +478,14 @@ export function MiniatureScene(props: Props) {
           )
           wheelGoal = undefined
           targetHeight = undefined
-          placeCamera(x, z, 17.5 - Math.log2(STATION_FOCUS_SCALE), start.bearing, 40, chunks.height(x, z) ?? 0)
+          placeCamera(
+            x,
+            z,
+            17.5 - Math.log2(STATION_FOCUS_SCALE),
+            start.bearing,
+            40,
+            chunks.height(x, z) ?? 0,
+          )
           changed()
         }
       }
