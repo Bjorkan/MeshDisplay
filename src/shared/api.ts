@@ -17,6 +17,8 @@ export const SNAPSHOT_VERSION = 2
  * 1-byte hashes are ambiguous by construction and never draw.
  */
 export const LINK_WINDOW_MS = 5 * 60 * 1000
+export const TRAFFIC_EVENT_WINDOW_MS = 15000
+export const MAX_TRAFFIC_EVENTS = 128
 
 const siteSchema = z.object({
   name: z.string(),
@@ -60,13 +62,41 @@ const receptionSchema = z.object({
   lastHop: z.string().nullable(),
   packetHash: z.string().nullable(),
 })
+const linkQualitySchema = z.object({
+  snr: z.number().nullable(),
+  rssi: z.number().nullable(),
+  samples: z.number().int().nonnegative(),
+  lastSeen: z.number(),
+  source: z.enum(['receptions', 'neighbor', 'unknown']),
+  direction: z.enum(['directed', 'combined', 'unknown']),
+})
 const linkSchema = z.object({
   id: z.string(),
   from: z.string(),
   to: z.string(),
   time: z.number(),
   confidence: z.enum(['inferred', 'direct-advert']),
+  quality: linkQualitySchema.optional(),
+  persistent: z.boolean().optional(),
+  trafficAt: z.number().nullable().optional(),
+  payloadType: z.number().int().nullable().optional(),
 })
+const trafficEventSchema = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  heardAt: z.number(),
+  payloadType: z.number().int().nullable(),
+  confidence: z.enum(['inferred', 'direct-advert']),
+  previousId: z.string().optional(),
+  receivedAt: z.number().optional(),
+})
+export const trafficMessageSchema = z.object({
+  type: z.literal('traffic-events'),
+  generatedAt: z.number(),
+  events: z.array(trafficEventSchema).max(MAX_TRAFFIC_EVENTS),
+})
+export type TrafficMessage = z.infer<typeof trafficMessageSchema>
 const logicalPacketSchema = z.object({
   id: z.string(),
   hash: z.string().nullable(),
@@ -89,6 +119,8 @@ export const snapshotSchema = z.object({
   observers: z.array(observerSchema),
   recent: z.array(receptionSchema),
   links: z.array(linkSchema),
+  trafficEvents: z.array(trafficEventSchema).max(MAX_TRAFFIC_EVENTS).optional(),
+  qualityLinks: z.array(linkSchema).optional(),
   packets: z.array(logicalPacketSchema),
   siteStats: siteStatsSchema,
   receptionsPerMinute: z.number(),
@@ -101,4 +133,32 @@ export type SnapshotWire = z.infer<typeof snapshotSchema>
 /** Validate an unknown HTTP payload as the current snapshot contract. */
 export function parseSnapshot(payload: unknown): SnapshotWire {
   return snapshotSchema.parse(payload)
+}
+
+/** Section-level deltas preserve the existing versioned HTTP snapshot contract. */
+export const snapshotDeltaSchema = z.object({
+  type: z.literal('snapshot-delta'),
+  version: z.literal(SNAPSHOT_VERSION),
+  baseGeneratedAt: z.number(),
+  generatedAt: z.number(),
+  changes: snapshotSchema.omit({version: true, generatedAt: true}).partial(),
+})
+
+export type SnapshotDelta = z.infer<typeof snapshotDeltaSchema>
+
+export function applySnapshotDelta(
+  current: import('./types').Snapshot | undefined,
+  payload: unknown,
+): import('./types').Snapshot | null {
+  const result = snapshotDeltaSchema.safeParse(payload)
+  if (!result.success || !current) return null
+  const delta = result.data
+  if (
+    current.version !== delta.version ||
+    current.generatedAt !== delta.baseGeneratedAt ||
+    delta.generatedAt <= current.generatedAt
+  ) {
+    return null
+  }
+  return {...current, ...delta.changes, generatedAt: delta.generatedAt}
 }

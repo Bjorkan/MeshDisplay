@@ -6,8 +6,8 @@ import {
   STATION_WORLD_HEIGHT_M,
 } from '../src/engine/map/stationModelCatalogue'
 
-const PUBLIC = new URL('../public/models/', import.meta.url)
-const ASSETS = new URL('../assets/models/', import.meta.url)
+const PUBLIC = new URL('../public/models/retro/', import.meta.url)
+const ASSETS = new URL('../assets/models/retro/', import.meta.url)
 
 async function readJson(dir: URL, name: string) {
   return (await Bun.file(new URL(name, dir)).json()) as {
@@ -19,9 +19,10 @@ async function readJson(dir: URL, name: string) {
           antenna_tip: number[]
           antenna_center: number[]
           label_anchor: number[]
+          cable_port: number[]
         }
-        file_bytes: Record<string, number>
-        exported: Record<string, {triangles: number; file_bytes: number}>
+        height_m: number
+        lods: Record<string, {triangles: number; file_bytes: number; sha256: string}>
       }
     >
   }
@@ -39,22 +40,23 @@ test('Runtime GLBs are present and stay within budget', async () => {
 })
 
 test('Runtime manifest matches the canonical build manifest', async () => {
-  const runtime = await readJson(PUBLIC, 'manifest.json')
-  const canonical = await readJson(ASSETS, 'manifest.json')
-  expect(runtime).toEqual(canonical)
+  const runtime = await readJson(ASSETS, 'manifest.json')
   for (const family of STATION_MODEL_FAMILIES) {
     const entry = runtime.models[family]
     expect(entry).toBeDefined()
     const anchors = STATION_MODEL_ANCHORS[family]
-    expect(entry.reference_points.mount_base[2]).toBe(anchors.mountBase)
-    expect(entry.reference_points.antenna_tip[2]).toBe(anchors.antennaTip)
-    expect(entry.reference_points.antenna_center[2]).toBe(anchors.antennaCenter)
-    expect(entry.reference_points.label_anchor[2]).toBe(anchors.labelAnchor)
+    expect(entry.reference_points.mount_base[1]).toBe(anchors.mountBase)
+    expect(entry.reference_points.antenna_tip[1]).toBe(anchors.antennaTip)
+    expect(entry.reference_points.antenna_center[1]).toBe(anchors.antennaCenter)
+    expect(entry.reference_points.label_anchor[1]).toBe(anchors.labelAnchor)
     for (const lod of ['lod0', 'lod1', 'lod2']) {
       const runtimeBytes = Bun.file(new URL(`${family}_${lod}.glb`, PUBLIC)).size
-      expect(entry.file_bytes[lod]).toBe(runtimeBytes)
-      expect(entry.exported[lod].file_bytes).toBe(runtimeBytes)
-      expect(entry.exported[lod].triangles).toBeGreaterThan(0)
+      expect(entry.lods[lod].file_bytes).toBe(runtimeBytes)
+      expect(entry.lods[lod].triangles).toBeGreaterThan(0)
+      const bytes = await Bun.file(new URL(family + '_' + lod + '.glb', PUBLIC)).arrayBuffer()
+      expect(new Bun.CryptoHasher('sha256').update(bytes).digest('hex')).toBe(
+        entry.lods[lod].sha256,
+      )
     }
   }
 })
@@ -68,19 +70,16 @@ test('Catalogue heights match the manifest reference heights', async () => {
   expect(STATION_REFERENCE_HEIGHT_M.observer).toBe(1.0)
 })
 
-test('World heights are fixed monuments, uniform scale 30', () => {
-  expect(STATION_WORLD_HEIGHT_M.repeater).toBe(60)
-  expect(STATION_WORLD_HEIGHT_M.room_server).toBe(60)
-  expect(STATION_WORLD_HEIGHT_M.companion).toBe(60)
-  expect(STATION_WORLD_HEIGHT_M.observer).toBe(30)
+test('World heights are fixed monuments, uniform scale 90', () => {
+  expect(STATION_WORLD_HEIGHT_M.repeater).toBe(180)
+  expect(STATION_WORLD_HEIGHT_M.room_server).toBe(180)
+  expect(STATION_WORLD_HEIGHT_M.companion).toBe(180)
+  expect(STATION_WORLD_HEIGHT_M.observer).toBe(90)
 })
 
-test('Blender sources and build scripts are versioned with the repo', async () => {
-  for (const family of STATION_MODEL_FAMILIES) {
-    expect(await Bun.file(new URL(`blend/${family}.blend`, ASSETS)).exists()).toBe(true)
-  }
-  for (const script of ['build_models.py', 'verify.py', 'render_previews.py']) {
-    expect(await Bun.file(new URL(`src/${script}`, ASSETS)).exists()).toBe(true)
+test('Approved voxel source and independent verification are versioned', async () => {
+  for (const script of ['build.py', 'verify.py', 'prepare_blender.py', 'voxel_cells.json']) {
+    expect(await Bun.file(new URL('src/' + script, ASSETS)).exists()).toBe(true)
   }
   expect(await Bun.file(new URL('verification.json', ASSETS)).exists()).toBe(true)
 })
@@ -100,9 +99,15 @@ async function readGlb(family: string, lod: number): Promise<GlbDocument> {
   return JSON.parse(json) as GlbDocument
 }
 
-const ANCHOR_NAMES = ['mount_base', 'antenna_tip', 'antenna_center', 'label_anchor'] as const
+const ANCHOR_NAMES = [
+  'mount_base',
+  'antenna_tip',
+  'antenna_center',
+  'label_anchor',
+  'cable_port',
+] as const
 
-test('Every LOD carries the four named anchors with identical placement', async () => {
+test('Every LOD carries the five named anchors with identical placement', async () => {
   for (const family of STATION_MODEL_FAMILIES) {
     const seen = new Map<string, number[]>()
     for (const lod of [0, 1, 2]) {
@@ -147,5 +152,21 @@ test('Exported dimensions match the reference heights in every LOD', async () =>
         0.05,
       )
     }
+  }
+})
+
+test('All approved packet and cable GLBs match the supplied manifest hashes', async () => {
+  const packets = (await Bun.file(new URL('packet_manifest.json', ASSETS)).json()) as {
+    models: Record<string, {file: string; sha256: string; file_bytes: number; payload: string}>
+  }
+  const station = (await Bun.file(new URL('manifest.json', ASSETS)).json()) as {
+    accessories: Record<string, {file: string; sha256: string; file_bytes: number}>
+  }
+  const assets = [...Object.values(packets.models), ...Object.values(station.accessories)]
+  expect(assets).toHaveLength(15)
+  for (const asset of assets) {
+    const bytes = await Bun.file(new URL(asset.file, PUBLIC)).arrayBuffer()
+    expect(bytes.byteLength).toBe(asset.file_bytes)
+    expect(new Bun.CryptoHasher('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
   }
 })

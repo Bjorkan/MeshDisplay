@@ -1,10 +1,10 @@
 # MeshDisplay
 
-A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party; powered by a configured Beacon instance. Bun, TypeScript, TanStack Start/Router/Query, MapLibre GL JS, MapLibre Landmarks, Three.js, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
+A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party; powered by a configured Beacon instance. Bun, TypeScript, TanStack Start/Router/Query, Three.js, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
 
 ## Development preview
 
-This is a development preview. MapLibre loads real elevation and vector tiles directly in the browser; MapLibre Landmarks renders the 3D environment. No simulated nodes or traffic are injected. Select a station for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
+This is a development preview. The Miniature renderer loads real elevation and vector tiles directly in the browser and renders a simplified retro world in Three.js. No simulated nodes or traffic are injected. Select a station for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
 
 ```sh
 cp .env.example .env
@@ -44,10 +44,10 @@ CI exercises Beacon contract fixtures, build, type check and container startup. 
 
 ## Production UI screenshots
 
-**UI screenshots** (desktop, kiosk, mobile), **Live Beacon screenshots** (geographic detail and station focus) and **Production appearance screenshots** (dawn, dusk, night, fog, cloud, rain and snow) run on PRs and dev/main pushes. They build and launch the actual production Docker image with a fresh database and the public read-only Beacon at `https://beacon.meshat.se`. All geographic sources and visual defaults are the same as production. Playwright opens the normal application, using only existing public navigation preferences for detail views. There is no screenshot-specific application mode, mocked data, synthetic tiles or injected styling. Appearance captures select the same illustrative weather and theme presets offered in the UI.
+**UI screenshots** (desktop, kiosk, mobile), **Live Beacon screenshots** (geographic detail and station focus) and **Production appearance screenshots** (day and night) run on PRs and dev/main pushes. They build and launch the actual production Docker image with a fresh database and the public read-only Beacon at `https://beacon.meshat.se`. All geographic sources and visual defaults are the same as production. Playwright opens the normal application, using only existing public navigation preferences for detail views. There is no screenshot-specific application mode, mocked data, synthetic tiles or injected styling. Appearance captures select the same day/night lighting offered in the UI.
 
 Download the `meshdisplay-ui` or `meshdisplay-live-ui` artifacts (PNGs, logs and manifest) from the respective workflow runs. The main overview artifact is linked in the PR comment. Artifacts expire after 14 days. A failed view may contain an actual production failure screenshot, marked as failed.
 
-The separate **UI regression** workflow runs deterministic browser assertions against local fixtures, including terrain recovery, native layers and controls. It uploads logs and diagnostics only, never synthetic PNGs. The landmark pixel assertion uses an in-memory image solely for testing. It does not expose a test mode in the application.
+The separate **UI regression** workflow runs deterministic browser assertions against local fixtures, including terrain and WebGL recovery, city navigation, terrain seams, voxel sculptures, packet animations and controls. It uploads fixture screenshots, logs and diagnostics separately from live production captures. It does not expose a test mode in the application.
 
 For local screenshots, run the production container normally against Beacon, install browser tooling with `bun install --frozen-lockfile` and `bunx playwright install chromium`, then run `bun run ui:screenshots`. Output defaults to `live-ui-artifacts/`. `UI_BASE_URL` can target another running production deployment. `UI_VIEW_GROUP` selects overview, detail, appearance or all; it is a browser runner setting, not an application setting.

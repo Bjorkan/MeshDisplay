@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {
   STATION_MODEL_ANCHORS,
+  STATION_CABLE_PORT,
   STATION_REFERENCE_HEIGHT_M,
   modelUrl,
   type LodIndex,
@@ -14,6 +15,7 @@ export type StationAnchorSet = {
   antennaTip: THREE.Vector3
   antennaCenter: THREE.Vector3
   labelAnchor: THREE.Vector3
+  cablePort: THREE.Vector3
 }
 
 export type StationPrimitive = {
@@ -59,10 +61,18 @@ export function loadStationAsset(family: StationModelFamily, lod: LodIndex): Pro
   if (cached) return cached
   const load = loader
     .loadAsync(modelUrl(family, lod))
-    .then((gltf) => validateStationAsset(family, lod, gltf.scene, 0))
+    .then((gltf) => {
+      const asset = validateStationAsset(family, lod, gltf.scene, 0)
+      const errorIndex = errors.findIndex((entry) => entry.family === family && entry.lod === lod)
+      if (errorIndex !== -1) errors.splice(errorIndex, 1)
+      return asset
+    })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
-      errors.push({family, lod, message})
+      cache.delete(cacheKey)
+      if (!errors.some((entry) => entry.family === family && entry.lod === lod)) {
+        errors.push({family, lod, message})
+      }
       throw error
     })
   cache.set(cacheKey, load)
@@ -82,6 +92,7 @@ export function validateStationAsset(
     antennaTip: findAnchor(object, 'antenna_tip'),
     antennaCenter: findAnchor(object, 'antenna_center'),
     labelAnchor: findAnchor(object, 'label_anchor'),
+    cablePort: findAnchor(object, 'cable_port'),
   }
   const nominal = STATION_MODEL_ANCHORS[family]
   const tolerance = 0.02
@@ -99,6 +110,9 @@ export function validateStationAsset(
       )
     }
   }
+  if (anchors.cablePort.distanceTo(new THREE.Vector3(...STATION_CABLE_PORT[family])) > tolerance) {
+    throw new Error('cable_port differs from approved manifest')
+  }
   const bounds = new THREE.Box3().setFromObject(object)
   const size = bounds.getSize(new THREE.Vector3())
   const heightM = size.y
@@ -106,6 +120,13 @@ export function validateStationAsset(
   if (Math.abs(heightM - reference) > 0.05) {
     throw new Error(`asset height ${heightM.toFixed(3)} m differs from reference ${reference} m`)
   }
+  const primitives = flattenPrimitives(object)
+  if (primitives.length === 0) throw new Error('no renderable mesh primitives found')
+  return {family, lod, anchors, primitives, heightM, bytes}
+}
+
+export function flattenPrimitives(object: THREE.Object3D): StationPrimitive[] {
+  object.updateMatrixWorld(true)
   const primitives: StationPrimitive[] = []
   object.traverse((child) => {
     if (!(child as THREE.Mesh).isMesh) return
@@ -117,8 +138,7 @@ export function validateStationAsset(
     if (!mesh.material) return
     primitives.push({geometry, material: mesh.material, matrix: mesh.matrixWorld.clone()})
   })
-  if (primitives.length === 0) throw new Error('no renderable mesh primitives found')
-  return {family, lod, anchors, primitives, heightM, bytes}
+  return primitives
 }
 
 /** Visible asset load failures for diagnostics. */
@@ -168,18 +188,20 @@ const scratchMatrix = new THREE.Matrix4()
 const scratchPosition = new THREE.Vector3()
 const scratchQuaternion = new THREE.Quaternion()
 const scratchScale = new THREE.Vector3()
+const up = new THREE.Vector3(0, 1, 0)
 
 /** Write one instance transform: uniform world scale about the ground
- * anchor, fixed authored heading. Never varies with zoom or LOD. */
+ * anchor, stable per-station heading. Never varies with zoom or LOD. */
 export function writeInstanceTransform(
   mesh: THREE.InstancedMesh,
   index: number,
   ground: THREE.Vector3,
   scale: number,
   primitiveMatrix: THREE.Matrix4,
+  yaw = 0,
 ) {
   scratchPosition.copy(ground)
-  scratchQuaternion.identity()
+  scratchQuaternion.setFromAxisAngle(up, yaw)
   scratchScale.setScalar(scale)
   scratchMatrix.compose(scratchPosition, scratchQuaternion, scratchScale)
   scratchMatrix.multiply(primitiveMatrix)

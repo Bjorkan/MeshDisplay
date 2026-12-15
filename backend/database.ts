@@ -9,9 +9,17 @@ import type {
   Presence,
   Reception,
   Snapshot,
+  TrafficEvent,
 } from '../src/shared/types'
-import {SNAPSHOT_VERSION, LINK_WINDOW_MS} from '../src/shared/api'
+import {
+  SNAPSHOT_VERSION,
+  LINK_WINDOW_MS,
+  TRAFFIC_EVENT_WINDOW_MS,
+  MAX_TRAFFIC_EVENTS,
+} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
+import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
+import {aggregateSignals, decorateLinks, type SignalRow, type NeighborRow} from './linkQuality'
 import {config, observerPositions, site} from './config'
 import {noteFlushed} from './diagnostics'
 import type {BeaconNode, BeaconObserver, BeaconPacketSummary} from './beacon/types'
@@ -27,6 +35,8 @@ CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,
 CREATE INDEX IF NOT EXISTS observations_time ON observations(time);
 CREATE INDEX IF NOT EXISTS observations_packet ON observations(packetHash);
 CREATE INDEX IF NOT EXISTS observations_observer ON observations(observerId,time);
+CREATE INDEX IF NOT EXISTS packets_last_heard ON packets(lastHeard DESC);
+CREATE INDEX IF NOT EXISTS observers_last_seen ON observers(lastSeen DESC);
 CREATE TABLE IF NOT EXISTS neighbors(observerId TEXT NOT NULL,peerId TEXT NOT NULL,time INTEGER NOT NULL,snr REAL,PRIMARY KEY(observerId,peerId));
 CREATE INDEX IF NOT EXISTS neighbors_time ON neighbors(time);
 CREATE TABLE IF NOT EXISTS observer_nodes(observerUuid TEXT PRIMARY KEY,nodeId TEXT NOT NULL,time INTEGER NOT NULL);
@@ -56,6 +66,9 @@ if (
 ) {
   db.exec('ALTER TABLE observations ADD COLUMN resolvedPath TEXT')
 }
+
+db.exec(`CREATE INDEX IF NOT EXISTS observations_conflicts ON observations(packetHash,time)
+WHERE resolvedConfidence IN ('ambiguous','conflict')`)
 
 const upNode = db.query(
   `INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET uuid=coalesce(excluded.uuid,nodes.uuid),name=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.name ELSE nodes.name END,kind=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.kind ELSE nodes.kind END,lat=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lat ELSE nodes.lat END,lon=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lon ELSE nodes.lon END,lastSeen=max(nodes.lastSeen,excluded.lastSeen),advertTs=max(nodes.advertTs,excluded.advertTs)`,
@@ -267,6 +280,8 @@ export type ObservationRow = {
   /** Compact per-hop resolution: JSON array of [confidence, nodeUuid|null]. */
   resolvedPath?: string | null
   live?: boolean
+  /** Local arrival time, used for presentation only; not stored as RF time. */
+  receivedAt?: number
 }
 
 /** Route-type integers from the Beacon API to the display vocabulary. */
@@ -385,7 +400,147 @@ export function presenceOf(status: string, lastSeen: number, now: number): Prese
   return 'stale'
 }
 
-export function snapshot(source: Snapshot['source']): Snapshot {
+// The production snapshot refreshes every second. Historical signal aggregation
+// is shared across clients, bounded, and refreshed at most once per 30 seconds.
+let signalCache:
+  {key: string; expires: number; data: ReturnType<typeof aggregateSignals>} | undefined
+function historicalSignals(
+  ids: Set<string>,
+  uuid: Map<string, string>,
+  now: number,
+  cache: boolean,
+) {
+  const key = [...ids].sort().join(',')
+  if (cache && signalCache?.key === key && now < signalCache.expires) return signalCache.data
+  if (!ids.size) return new Map<string, never>()
+  const localIds = [...ids]
+  const placeholders = localIds.map(() => '?').join(',')
+  const rows = db
+    .query<SignalRow, (number | string)[]>(
+      `SELECT id,observerId,time,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,packetHash,resolvedPath
+       FROM observations o
+       WHERE o.time>=? AND o.time<=? AND o.snr IS NOT NULL AND o.kind<>9
+       AND (o.hops=0 OR o.hashSize IN (2,3))
+       AND NOT EXISTS (SELECT 1 FROM observations bad
+         WHERE bad.packetHash=o.packetHash AND bad.time>=?
+         AND bad.time<=o.time AND bad.resolvedConfidence IN ('ambiguous','conflict'))
+       AND o.observerId IN (${placeholders})
+       ORDER BY o.time DESC,o.id DESC LIMIT 20000`,
+    )
+    .all(now - QUALITY_WINDOW_MS, now, now - QUALITY_WINDOW_MS, ...localIds)
+  const data = aggregateSignals(rows, (id) => uuid.get(id), ids, now)
+  if (cache) signalCache = {key, expires: now + 30000, data}
+  return data
+}
+
+function parseTrafficPath(raw: string | null): [string, string | null][] {
+  if (!raw) return []
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (!Array.isArray(value)) return []
+    return value
+      .filter(
+        (e): e is [string, string | null] =>
+          Array.isArray(e) &&
+          typeof e[0] === 'string' &&
+          (typeof e[1] === 'string' || e[1] === null),
+      )
+      .slice(0, 24)
+  } catch {
+    return []
+  }
+}
+
+type TrafficObservation = Pick<
+  Reception,
+  'id' | 'observerId' | 'time' | 'kind' | 'hops' | 'senderId' | 'packetHash'
+> & {resolvedPath: string | null}
+
+function observationLegs(
+  row: TrafficObservation,
+  ids: Set<string>,
+  resolve: (uuid: string) => string | null,
+): TrafficEvent[] {
+  const events: TrafficEvent[] = []
+  if (!ids.has(row.observerId)) return events
+  let previousId: string | undefined
+  const push = (from: string, to: string, confidence: Link['confidence']) => {
+    if (!ids.has(from) || !ids.has(to) || from === to) {
+      previousId = undefined
+      return
+    }
+    const pair = from + '>' + to
+    const id = row.packetHash
+      ? row.packetHash + '@' + Math.floor(row.time / 30000) + ':' + pair
+      : 'obs:' + row.id + ':' + pair
+    events.push({
+      id,
+      from,
+      to,
+      heardAt: row.time,
+      payloadType: Number.isInteger(row.kind) ? row.kind : null,
+      confidence,
+      ...(previousId && previousId !== id ? {previousId} : {}),
+    })
+    previousId = id
+  }
+  if (row.hops === 0) {
+    if (row.senderId && /^[0-9a-f]{64}$/i.test(row.senderId))
+      push(row.senderId, row.observerId, row.kind === 4 ? 'direct-advert' : 'inferred')
+    return events
+  }
+  const resolved = parseTrafficPath(row.resolvedPath)
+  if (resolved.length !== row.hops) return events
+  const chain = resolved.map(([confidence, uuid]) =>
+    confidence === 'high' && uuid ? resolve(uuid) : null,
+  )
+  chain.push(row.observerId)
+  for (let i = 1; i < chain.length; i++) {
+    const from = chain[i - 1]
+    const to = chain[i]
+    if (from && to) push(from, to, 'inferred')
+    else previousId = undefined
+  }
+  return events
+}
+
+/** Fast path after committed WebSocket observations: reuse the published
+ * geographic scope, read only affected rows, and apply the same
+ * attribution and conflict checks as the historical snapshot. */
+export function liveTrafficEvents(
+  rows: ObservationRow[],
+  nodes: Node[],
+  now = Date.now(),
+): TrafficEvent[] {
+  const ids = new Set(nodes.map((node) => node.id))
+  const query = db.query<TrafficObservation, [string, string, number, number]>(
+    `SELECT id,observerId,time,kind,hops,senderId,packetHash,resolvedPath FROM observations o
+     WHERE o.packetHash=? AND o.observerId=? AND o.time=? AND o.live=1
+     AND (o.hops=0 OR o.hashSize IN (2,3))
+     AND NOT EXISTS (SELECT 1 FROM observations bad
+       WHERE bad.packetHash=o.packetHash AND bad.time>=? AND bad.time<=o.time
+       AND bad.resolvedConfidence IN ('ambiguous','conflict'))`,
+  )
+  const resolveNode = db.query<{id: string}, [string]>('SELECT id FROM nodes WHERE uuid=?')
+  const events = new Map<string, TrafficEvent>()
+  for (const row of rows) {
+    const receivedAt = row.receivedAt ?? now
+    if (
+      !row.live ||
+      receivedAt < now - TRAFFIC_EVENT_WINDOW_MS ||
+      row.time < now - LINK_WINDOW_MS ||
+      row.time > now + 5000
+    )
+      continue
+    const stored = query.get(row.packetHash, row.observerId, row.time, now - LINK_WINDOW_MS)
+    if (!stored) continue
+    for (const event of observationLegs(stored, ids, (uuid) => resolveNode.get(uuid)?.id ?? null))
+      events.set(event.id, {...event, receivedAt})
+  }
+  return [...events.values()].sort((a, b) => a.heardAt - b.heardAt).slice(-MAX_TRAFFIC_EVENTS)
+}
+
+export function snapshot(source: Snapshot['source'], cacheQuality = false): Snapshot {
   const now = Date.now(),
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
   const observers = db
@@ -396,6 +551,20 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     .all()
     .map((o) => ({...o, presence: presenceOf(o.status, o.lastSeen, now)}))
   const byId = new Map(all.map((n) => [n.id, n]))
+  const nodeByUuid = new Map(
+    db
+      .query<{uuid: string; id: string}, []>('SELECT uuid,id FROM nodes WHERE uuid IS NOT NULL')
+      .all()
+      .map((node) => [node.uuid, node.id]),
+  )
+  const associatedNodes = new Map(
+    db
+      .query<{observerUuid: string; nodeId: string}, []>(
+        'SELECT observerUuid,nodeId FROM observer_nodes',
+      )
+      .all()
+      .map((row) => [row.observerUuid, row.nodeId]),
+  )
   // Reverse observer association: primary node id -> associated observer keys.
   // Built from the same trustworthy Beacon association the observer anchoring
   // below uses, so the frontend places accessories without guessing.
@@ -420,7 +589,7 @@ export function snapshot(source: Snapshot['source']): Snapshot {
       // Same-radio observer: trustworthy association where the observer key
       // is the node itself. The primary keeps its data and gains the
       // accessory; no fictitious independent node is created.
-      if (n.kind !== 'observer' && resolveObserverNode(o.uuid) === o.id) {
+      if (n.kind !== 'observer' && associatedNodes.get(o.uuid) === o.id) {
         const list = observerForNode.get(o.id) ?? []
         if (!list.includes(o.id)) list.push(o.id)
         observerForNode.set(o.id, list)
@@ -429,7 +598,7 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     }
     // Beacon-associated observer radio: the observer software runs on (or
     // next to) this node, so the node position anchors the observer.
-    const nodeId = resolveObserverNode(o.uuid)
+    const nodeId = associatedNodes.get(o.uuid)
     if (nodeId && byId.has(nodeId)) {
       const n = byId.get(nodeId)!
       byId.set(o.id, {
@@ -471,41 +640,9 @@ export function snapshot(source: Snapshot['source']): Snapshot {
   // nothing, as does anything after it that cannot anchor both ends.
   // 1-byte relayed hashes never reach storage. Every arch fades out over
   // LINK_WINDOW_MS unless a new packet refreshes the pair.
-  const FULL_KEY = /^[0-9a-f]{64}$/i
-  const uuidToId = new Map<string, string | null>()
-  const nodeIdFor = (uuid: string): string | null => {
-    let id = uuidToId.get(uuid)
-    if (id === undefined) {
-      id = resolveNodeUuid(uuid)
-      uuidToId.set(uuid, id)
-    }
-    return id
-  }
-  const parsePath = (raw: string | null): [string, string | null][] => {
-    if (!raw) return []
-    try {
-      const value: unknown = JSON.parse(raw)
-      if (!Array.isArray(value)) return []
-      return value
-        .filter(
-          (e): e is [string, string | null] =>
-            Array.isArray(e) &&
-            typeof e[0] === 'string' &&
-            (typeof e[1] === 'string' || e[1] === null),
-        )
-        .slice(0, 24)
-    } catch {
-      return []
-    }
-  }
   const seenPairs = new Set<string>()
-  const pushLeg = (from: string, to: string, time: number, confidence: Link['confidence']) => {
-    if (!ids.has(from) || !ids.has(to) || from === to) return
-    const pair = from + '>' + to
-    if (seenPairs.has(pair)) return
-    seenPairs.add(pair)
-    links.push({id: pair + '@' + String(time), from, to, time, confidence})
-  }
+  const trafficEvents: TrafficEvent[] = []
+  const seenEvents = new Set<string>()
   const linkCandidates = db
     .query<Reception & {resolvedPath: string | null}, [number, number]>(
       `SELECT id,observerId,time,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,packetHash,resolvedPath FROM observations o
@@ -516,26 +653,37 @@ export function snapshot(source: Snapshot['source']): Snapshot {
        ORDER BY o.time DESC,o.id DESC LIMIT 1000`,
     )
     .all(now - LINK_WINDOW_MS, now - LINK_WINDOW_MS)
-  for (const r of linkCandidates) {
-    if (!ids.has(r.observerId)) continue
-    if (r.hops === 0) {
-      if (!r.senderId || !FULL_KEY.test(r.senderId) || r.senderId === r.observerId) continue
-      pushLeg(r.senderId, r.observerId, r.time, r.kind === 4 ? 'direct-advert' : 'inferred')
-      continue
-    }
-    const resolved = parsePath(r.resolvedPath)
-    if (resolved.length !== r.hops) continue
-    const chain: (string | null)[] = resolved.map(([confidence, uuid]) =>
-      confidence === 'high' && uuid ? nodeIdFor(uuid) : null,
-    )
-    chain.push(r.observerId)
-    for (let i = 1; i < chain.length; i++) {
-      const from = chain[i - 1]
-      const to = chain[i]
-      if (!from || !to) continue
-      pushLeg(from, to, r.time, 'inferred')
+  for (const row of linkCandidates) {
+    for (const event of observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null)) {
+      if (
+        event.heardAt >= now - TRAFFIC_EVENT_WINDOW_MS &&
+        event.heardAt <= now &&
+        trafficEvents.length < MAX_TRAFFIC_EVENTS &&
+        !seenEvents.has(event.id)
+      ) {
+        seenEvents.add(event.id)
+        trafficEvents.push(event)
+      }
+      const pair = event.from + '>' + event.to
+      if (seenPairs.has(pair)) continue
+      seenPairs.add(pair)
+      links.push({
+        id: pair + '@' + event.heardAt,
+        from: event.from,
+        to: event.to,
+        time: event.heardAt,
+        confidence: event.confidence,
+        payloadType: event.payloadType,
+      })
     }
   }
+  const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality)
+  const neighborRows = db
+    .query<NeighborRow, [number]>(
+      'SELECT observerId,peerId,time,snr FROM neighbors WHERE time>=? AND snr IS NOT NULL ORDER BY time DESC LIMIT 10000',
+    )
+    .all(now - QUALITY_WINDOW_MS)
+  const presentation = decorateLinks(links, signalData, neighborRows, ids, now)
   const packets = db
     .query<LogicalPacket, [number]>(
       `SELECT 'pkt:' || hash AS id, hash, firstHeard AS firstTime, lastHeard AS lastTime,
@@ -577,7 +725,9 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     nodes,
     observers,
     recent,
-    links,
+    links: presentation.links,
+    trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
+    qualityLinks: presentation.qualityLinks,
     packets,
     siteStats: {
       nodes: localNodes.length,

@@ -1,0 +1,419 @@
+import * as THREE from 'three'
+import {buildingGeometry} from './buildingGeometry'
+import {BUILDING_COLORS} from './retro'
+import {fadeProgress, installLodFade, LOD_FADE_MS, type FadeMode} from './lodTransition'
+import {
+  DRAPE,
+  GRID,
+  MAX_CACHE,
+  cover,
+  meshLayout,
+  surfaceHeight,
+  terrainPositions,
+  terrainEdgeMatches,
+  tileAt,
+  tileKey,
+  type ChunkData,
+  type ChunkRequest,
+  type Frame,
+} from './geometry'
+
+type Chunk = {
+  data: ChunkData
+  positions: Float32Array
+  group: THREE.Group
+  texture: THREE.DataTexture
+  ground: THREE.Mesh
+  fadeMode: FadeMode
+  buildings: THREE.InstancedMesh[]
+}
+type Result = {key: string; data?: ChunkData; error?: string}
+
+const layout = meshLayout(new Float32Array((GRID + 1) ** 2), 1)
+
+/** A bounded resident set, with one worker and at most four requests in
+ * flight. Keep the previous complete cover until the next is available.
+ * A zoom gesture itself never creates, disposes or uploads chunk geometry. */
+export class MiniatureChunks {
+  private readonly worker = new Worker(new URL('./chunk.worker.ts', import.meta.url), {
+    type: 'module',
+  })
+  private readonly cache = new Map<string, Chunk>()
+  private readonly pending = new Set<string>()
+  private readonly staged = new Map<string, ChunkData>()
+  private readonly fade = {value: 1}
+  private readonly oldWalls: THREE.MeshLambertMaterial
+  private readonly newWalls: THREE.MeshLambertMaterial
+  private outgoing = new Set<string>()
+  private fadeStart = 0
+  private level: number | undefined
+  private transitions = 0
+  private seamMismatches = 0
+  private readonly failed = new Map<string, number>()
+  private readonly archetypes = {flat: buildingGeometry('flat'), gable: buildingGeometry('gable')}
+  private readonly walls = new THREE.MeshLambertMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    flatShading: true,
+  })
+  private active = new Set<string>()
+  private wanted = new Map<string, ChunkRequest>()
+  private moving = false
+  private disposed = false
+  private readonly root = new THREE.Group()
+  private retry: ReturnType<typeof setTimeout> | undefined
+
+  constructor(
+    private readonly frame: Frame,
+    private readonly options: Omit<ChunkRequest, 'tile' | 'metres'>,
+    scene: THREE.Scene,
+    private readonly changed: () => void,
+    private readonly invalidate: () => void,
+    private readonly status: (status: 'loading' | 'ready' | 'degraded' | 'fallback') => void,
+  ) {
+    scene.add(this.root)
+    this.oldWalls = this.walls.clone()
+    this.newWalls = this.walls.clone()
+    installLodFade(this.walls, this.fade, {value: 0})
+    installLodFade(this.oldWalls, this.fade, {value: -1})
+    installLodFade(this.newWalls, this.fade, {value: 1})
+    this.worker.onmessage = ({data}: MessageEvent<Result>) => {
+      if (this.disposed) return
+      this.pending.delete(data.key)
+      if (data.data) {
+        this.failed.delete(data.key)
+        if (!this.cache.has(data.key) && this.wanted.has(data.key))
+          this.staged.set(data.key, data.data)
+      } else {
+        this.failed.set(data.key, Date.now() + 8000)
+      }
+      this.evict()
+      this.pump()
+      this.invalidate()
+    }
+    this.worker.onerror = () => {
+      if (!this.disposed) this.status(this.active.size ? 'degraded' : 'fallback')
+    }
+  }
+
+  setMoving(moving: boolean) {
+    this.moving = moving
+    if (!moving) this.invalidate()
+  }
+
+  request(x: number, z: number, zoom: number) {
+    const tiles = cover(
+      this.frame.x + x / this.frame.metres,
+      this.frame.y + z / this.frame.metres,
+      zoom,
+      this.level,
+    )
+    this.level = tiles[0]?.z
+    this.wanted = new Map(
+      tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
+    )
+    for (const key of this.staged.keys()) if (!this.wanted.has(key)) this.staged.delete(key)
+    // Refresh access order for the target inventory.
+    for (const key of this.wanted.keys()) {
+      const chunk = this.cache.get(key)
+      if (chunk) {
+        this.cache.delete(key)
+        this.cache.set(key, chunk)
+      }
+    }
+    if (!this.active.size) this.status('loading')
+    this.commit()
+    this.pump()
+  }
+
+  private pump() {
+    if (this.disposed || this.outgoing.size) return
+    clearTimeout(this.retry)
+    let retryAt = Infinity
+    for (const [key, request] of this.wanted) {
+      if (this.cache.has(key) || this.pending.has(key) || this.staged.has(key)) continue
+      const failedUntil = this.failed.get(key) ?? 0
+      if (failedUntil > Date.now()) {
+        retryAt = Math.min(retryAt, failedUntil)
+        continue
+      }
+      if (this.pending.size >= (this.moving ? 2 : 4)) break
+      this.pending.add(key)
+      this.worker.postMessage(request)
+    }
+    if (Number.isFinite(retryAt)) {
+      if (!this.active.size) this.status('fallback')
+      else this.status('degraded')
+      this.retry = setTimeout(() => this.pump(), Math.max(50, retryAt - Date.now()))
+    }
+  }
+
+  private create(data: ChunkData): Chunk {
+    const size = this.frame.metres / 2 ** data.tile.z
+    const geometry = new THREE.BufferGeometry()
+    const positions = terrainPositions(data.heights, size, {tile: data.tile, frame: this.frame})
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    geometry.setAttribute('uv', new THREE.BufferAttribute(layout.uv, 2))
+    geometry.setIndex(new THREE.BufferAttribute(layout.indices, 1))
+    geometry.computeVertexNormals()
+    geometry.computeBoundingSphere()
+    const texture = new THREE.DataTexture(data.colors, DRAPE, DRAPE, THREE.RGBAFormat)
+    texture.colorSpace = THREE.SRGBColorSpace
+    texture.magFilter = THREE.NearestFilter
+    texture.minFilter = THREE.LinearMipmapLinearFilter
+    texture.generateMipmaps = true
+    texture.needsUpdate = true
+    const ground = new THREE.Mesh(
+      geometry,
+      new THREE.MeshLambertMaterial({map: texture, flatShading: true, side: THREE.DoubleSide}),
+    )
+    const fadeMode = {value: 0}
+    installLodFade(ground.material, this.fade, fadeMode)
+    const group = new THREE.Group()
+    const buildingGroup = new THREE.Group()
+    buildingGroup.position.set(
+      (data.tile.x / 2 ** data.tile.z - this.frame.x) * this.frame.metres,
+      0,
+      (data.tile.y / 2 ** data.tile.z - this.frame.y) * this.frame.metres,
+    )
+    // Ground positions are already in the common site-local frame. Only
+    // building instances need the old tile-local translation.
+    group.add(ground, buildingGroup)
+    const buildings: THREE.InstancedMesh[] = []
+    for (const roof of ['flat', 'gable'] as const) {
+      const items = data.buildings.filter((building) => building.roof === roof)
+      if (!items.length) continue
+      const batch = new THREE.InstancedMesh(this.archetypes[roof], this.walls, items.length)
+      const dummy = new THREE.Object3D()
+      const color = new THREE.Color()
+      for (const [i, b] of items.entries()) {
+        // Use the rendered terrain and extend the base to the lowest corner.
+        const center = surfaceHeight(data.heights, b.u, b.v)
+        let base = center
+        const cos = Math.cos(b.rotation)
+        const sin = Math.sin(b.rotation)
+        for (const dx of [-b.width / 2, b.width / 2]) {
+          for (const dz of [-b.depth / 2, b.depth / 2]) {
+            base = Math.min(
+              base,
+              surfaceHeight(data.heights, b.u + cos * dx + sin * dz, b.v - sin * dx + cos * dz),
+            )
+          }
+        }
+        dummy.position.set(b.u * size, base, b.v * size)
+        dummy.rotation.set(0, b.rotation, 0)
+        dummy.scale.set(b.width * size, b.height + center - base, b.depth * size)
+        dummy.updateMatrix()
+        batch.setMatrixAt(i, dummy.matrix)
+        batch.setColorAt(i, color.set(BUILDING_COLORS[b.color]))
+      }
+      batch.instanceMatrix.needsUpdate = true
+      if (batch.instanceColor) batch.instanceColor.needsUpdate = true
+      batch.computeBoundingSphere()
+      buildingGroup.add(batch)
+      buildings.push(batch)
+    }
+    return {data, positions, group, texture, ground, fadeMode, buildings}
+  }
+
+  private commit() {
+    if (this.disposed || this.moving || this.outgoing.size || !this.wanted.size) return
+    const complete = [...this.wanted.keys()].every((key) => this.cache.has(key))
+    // First load: progressively reveal terrain as it arrives. Later zoom
+    // transitions are atomic, keeping the previous LOD visible.
+    if (!complete && this.active.size && [...this.active].some((key) => !this.wanted.has(key)))
+      return
+    const next = new Set([...this.wanted.keys()].filter((key) => this.cache.has(key)))
+    if (!next.size) return
+    if (next.size === this.active.size && [...next].every((key) => this.active.has(key))) return
+    const oldLevel = this.cache.get(this.active.values().next().value ?? '')?.data.tile.z
+    const newLevel = this.cache.get(next.values().next().value ?? '')?.data.tile.z
+    const fade =
+      complete &&
+      oldLevel !== undefined &&
+      oldLevel !== newLevel &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (fade) {
+      this.outgoing = new Set(this.active)
+      this.fade.value = 0
+      this.fadeStart = performance.now()
+      this.transitions++
+      for (const key of this.outgoing) this.setFade(key, -1)
+    } else {
+      for (const key of this.active)
+        if (!next.has(key)) this.cache.get(key)?.group.removeFromParent()
+    }
+    for (const key of next) {
+      if (!this.active.has(key)) this.root.add(this.cache.get(key)!.group)
+      if (fade) this.setFade(key, 1)
+    }
+    this.active = next
+    this.checkSeams()
+    this.evict()
+    const degraded = [...next].some((key) => {
+      const data = this.cache.get(key)!.data
+      return !data.vectorReady || data.seamFallback
+    })
+    this.status(degraded ? 'degraded' : complete ? 'ready' : 'loading')
+    this.changed()
+  }
+
+  /** Only on cover changes, never during camera movement or each frame. */
+  private checkSeams() {
+    this.seamMismatches = 0
+    for (const key of this.active) {
+      const chunk = this.cache.get(key)!
+      const {x, y, z} = chunk.data.tile
+      for (const direction of ['east', 'south'] as const) {
+        const neighbor = tileKey({
+          z,
+          x: x + Number(direction === 'east'),
+          y: y + Number(direction === 'south'),
+        })
+        if (!this.active.has(neighbor)) continue
+        if (!terrainEdgeMatches(chunk.positions, this.cache.get(neighbor)!.positions, direction))
+          this.seamMismatches++
+      }
+    }
+  }
+
+  private setFade(key: string, mode: number) {
+    const chunk = this.cache.get(key)
+    if (!chunk) return
+    chunk.fadeMode.value = mode
+    for (const batch of chunk.buildings) {
+      batch.material = mode < 0 ? this.oldWalls : mode > 0 ? this.newWalls : this.walls
+    }
+  }
+
+  /** Materialize at most two prepared chunks per frame, outside the gesture.
+   * Keep worker preparation independent of GPU upload. */
+  advance(now: number): boolean {
+    if (this.disposed) return false
+    if (this.outgoing.size) {
+      this.fade.value = fadeProgress(now - this.fadeStart)
+      if (now - this.fadeStart >= LOD_FADE_MS) {
+        for (const key of this.outgoing) {
+          this.setFade(key, 0)
+          this.cache.get(key)?.group.removeFromParent()
+        }
+        this.outgoing.clear()
+        for (const key of this.active) this.setFade(key, 0)
+        this.evict()
+      }
+    }
+    if (!this.moving && !this.outgoing.size) {
+      let count = 0
+      for (const [key, data] of this.staged) {
+        this.staged.delete(key)
+        if (!this.wanted.has(key)) continue
+        this.cache.set(key, this.create(data))
+        if (++count >= 2) break
+      }
+      this.evict()
+      this.commit()
+      this.pump()
+    }
+    return this.outgoing.size > 0 || (!this.moving && this.staged.size > 0)
+  }
+
+  height(x: number, z: number): number | null {
+    if (!this.options.demUrl) return 0
+    const key = this.active.values().next().value
+    if (!key) return null
+    const level = this.cache.get(key)!.data.tile.z
+    const wx = this.frame.x + x / this.frame.metres
+    const wy = this.frame.y + z / this.frame.metres
+    const tile = tileAt(wx, wy, level)
+    const id = tileKey(tile)
+    if (!this.active.has(id)) return null
+    return surfaceHeight(
+      this.cache.get(id)!.data.heights,
+      wx * 2 ** level - tile.x,
+      wy * 2 ** level - tile.y,
+    )
+  }
+
+  /** Traffic can use a retained coarser tile after zooming in. No requests
+   * are made and no additional terrain meshes are allocated. */
+  trafficHeight(x: number, z: number): number | null {
+    const active = this.height(x, z)
+    if (active !== null) return active
+    const wx = this.frame.x + x / this.frame.metres
+    const wy = this.frame.y + z / this.frame.metres
+    if (wx < 0 || wx >= 1 || wy < 0 || wy >= 1) return null
+    // Prefer the most detailed available real DEM sample.
+    for (let level = 14; level >= 3; level--) {
+      const tile = tileAt(wx, wy, level)
+      const data = this.cache.get(tileKey(tile))?.data
+      if (!data?.elevationReady) continue
+      return surfaceHeight(data.heights, wx * 2 ** level - tile.x, wy * 2 ** level - tile.y)
+    }
+    return null
+  }
+
+  stats() {
+    const chunks = [...this.active].map((key) => this.cache.get(key)!)
+    return {
+      chunks: chunks.length,
+      transitions: this.transitions,
+      seamMismatches: this.seamMismatches,
+      seamFallbacks: chunks.filter((chunk) => chunk.data.seamFallback).length,
+      fading: this.outgoing.size > 0,
+      staged: this.staged.size,
+      cached: this.cache.size,
+      level: chunks[0]?.data.tile.z ?? 0,
+      triangles: (chunks.length * layout.indices.length) / 3,
+      buildings: chunks.reduce((n, c) => n + c.data.buildings.length, 0),
+      gabledBuildings: chunks.reduce(
+        (n, c) => n + c.data.buildings.filter((b) => b.roof === 'gable').length,
+        0,
+      ),
+      buildingBatches: chunks.reduce((n, c) => n + c.buildings.length, 0),
+      vectorTiles: chunks.filter((c) => c.data.vectorReady && this.options.vectorUrl).length,
+    }
+  }
+
+  private release(chunk: Chunk) {
+    chunk.group.removeFromParent()
+    chunk.ground.geometry.dispose()
+    const material = chunk.ground.material as THREE.Material
+    material.dispose()
+    chunk.texture.dispose()
+    for (const batch of chunk.buildings) batch.dispose()
+  }
+
+  private evict() {
+    for (const [key, chunk] of this.cache) {
+      if (this.cache.size + this.staged.size <= MAX_CACHE) break
+      if (this.active.has(key) || this.wanted.has(key) || this.outgoing.has(key)) continue
+      this.cache.delete(key)
+      this.release(chunk)
+    }
+    // In a rapid third-cover request during a fade, both visible covers
+    // are pinned. Drop unmaterialized results rather than exceed the budget.
+    for (const key of this.staged.keys()) {
+      if (this.cache.size + this.staged.size <= MAX_CACHE) break
+      this.staged.delete(key)
+    }
+    for (const [key, until] of this.failed) {
+      if (!this.wanted.has(key) || until < Date.now() - 60000) this.failed.delete(key)
+    }
+  }
+
+  dispose() {
+    this.disposed = true
+    clearTimeout(this.retry)
+    this.worker.terminate()
+    for (const chunk of this.cache.values()) this.release(chunk)
+    this.cache.clear()
+    this.pending.clear()
+    this.staged.clear()
+    this.outgoing.clear()
+    this.root.removeFromParent()
+    for (const geometry of Object.values(this.archetypes)) geometry.dispose()
+    this.walls.dispose()
+    this.oldWalls.dispose()
+    this.newWalls.dispose()
+  }
+}

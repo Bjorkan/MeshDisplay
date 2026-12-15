@@ -24,7 +24,7 @@ body {
 .world > .map-host {
   width: 100%;
   height: 100%;
-  background: #a5be82;
+  background: #a0aaa2;
 }
 .header,
 .activity,
@@ -255,25 +255,6 @@ select:focus-visible {
 .map-credits {
   min-width: 0;
 }
-.native-attribution .maplibregl-ctrl-attrib {
-  background: transparent;
-  color: #e1ece7;
-  padding: 0;
-  margin: 0;
-  line-height: 1.4;
-  font-size: 10px;
-}
-.native-attribution .maplibregl-ctrl-attrib a {
-  color: #d7eee6;
-}
-.native-fullscreen .maplibregl-ctrl {
-  margin: 0;
-  float: none;
-}
-.map-host .maplibregl-ctrl-top-right {
-  top: 5px;
-  right: 5px;
-}
 .kiosk .header {
   padding: 7px 10px;
 }
@@ -288,8 +269,9 @@ select:focus-visible {
 .kiosk.idle .controls {
   opacity: 0.65;
 }
-.kiosk.idle .native-fullscreen {
-  display: none;
+/* Preserve the exit button position when pointer activity wakes the kiosk. */
+.kiosk.idle .map-fullscreen {
+  visibility: hidden;
 }
 @media (max-width: 800px) {
   .header {
@@ -334,8 +316,7 @@ select:focus-visible {
   .legend small {
     display: none;
   }
-  .map-meta,
-  .native-attribution .maplibregl-ctrl-attrib {
+  .map-meta {
     font-size: 9px;
   }
   .controls {
@@ -349,4 +330,79 @@ select:focus-visible {
   .controls select {
     max-width: 150px;
   }
+}
+
+.performance .header,
+.performance footer,
+.performance .activity,
+.performance .focus-card,
+.performance .settings-panel,
+.balanced .header,
+.balanced footer,
+.balanced .activity,
+.balanced .focus-card,
+.balanced .settings-panel {
+  backdrop-filter: none;
+  background: #142525;
+  box-shadow: none;
+}
+
+/* Direct Three.js regional map. Labels never intercept drags. */
+.miniature-host {
+  overflow: hidden;
+  touch-action: none;
+}
+.miniature-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.miniature-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  color: #f7f4df;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow:
+    -1px -1px #253b31,
+    1px 1px #253b31,
+    0 2px #253b31;
+}
+.miniature-label[data-selected='true'] {
+  color: #fff5a8;
+  background: #293a32;
+  border: 1px solid #d5bd79;
+  padding: 2px 4px;
+  font-size: 13px;
+}
+.miniature-credits a {
+  color: #d7eee6;
+}
+
+.quality-legend {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.link-quality-details {
+  border-top: 1px solid #536a64;
+  margin-top: 8px;
+}
+.link-quality-details h3 {
+  font-size: 12px;
+}
+.link-quality-details div {
+  display: grid;
+  gap: 2px;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.link-quality-details strong {
+  font-size: 12px;
 }

@@ -21,6 +21,10 @@ export const REJECTION_REASONS = [
 export type RejectionReason = (typeof REJECTION_REASONS)[number]
 export type DiagnosticsSnapshot = {
   accepted: number
+  wsPacketObservations: number
+  lastWsPacketAt: number | null
+  liveLegsPublished: number
+  lastLivePublishedAt: number | null
   rejected: Record<RejectionReason, number>
   queued: number
   droppedQueue: number
@@ -34,6 +38,10 @@ export type DiagnosticsSnapshot = {
 
 const state: DiagnosticsSnapshot = {
   accepted: 0,
+  wsPacketObservations: 0,
+  lastWsPacketAt: null,
+  liveLegsPublished: 0,
+  lastLivePublishedAt: null,
   rejected: Object.fromEntries(REJECTION_REASONS.map((r) => [r, 0])) as Record<
     RejectionReason,
     number
@@ -45,6 +53,16 @@ const state: DiagnosticsSnapshot = {
   dbWriteMsMax: 0,
   lastAcceptedAt: null,
   startedAt: Date.now(),
+}
+
+export function noteWsPacket() {
+  state.wsPacketObservations++
+  state.lastWsPacketAt = Date.now()
+}
+
+export function noteLivePublished(count: number, at: number) {
+  state.liveLegsPublished += count
+  state.lastLivePublishedAt = at
 }
 
 export function noteQueued(depth: number) {

@@ -1,22 +1,30 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ClientOnly, createFileRoute} from '@tanstack/react-router'
-import {lazy, Suspense, useEffect, useRef, useState} from 'react'
+import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
-import {parseSnapshot} from '../shared/api'
+import {applySnapshotDelta, parseSnapshot, trafficMessageSchema} from '../shared/api'
+import {mergeTrafficMessages, trafficView, type TrafficBatch} from '../shared/liveTraffic'
 import {mapConfigSchema} from '../shared/mapConfig'
-import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
+import {effectiveTerrain, qualitySchema} from '../shared/quality'
+import {themeSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
+import {QUALITY_COLORS, QUALITY_LABELS} from '../shared/linkQuality'
 
-const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
+const MiniatureScene = lazy(() =>
+  import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})),
+)
 const search = z.object({
   kiosk: z.boolean().catch(false),
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
-  orbit: z.boolean().catch(true),
+  packetDisplay: z.enum(['auto', 'pulse', 'off']).catch('auto'),
+  packetSize: z.number().min(3).max(12).catch(6),
+  linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
+  orbit: z.boolean().catch(false),
+  quality: qualitySchema.optional().catch(undefined),
+  terrain: z.boolean().optional().catch(undefined),
   theme: themeSchema.catch('day'),
-  weather: weatherSchema.catch('clear'),
-  season: seasonSchema.catch('auto'),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -37,6 +45,7 @@ function Display() {
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
+  const [trafficBatch, setTrafficBatch] = useState<TrafficBatch | undefined>(undefined)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
   const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
   const [idle, setIdle] = useState(false)
@@ -52,27 +61,62 @@ function Display() {
     staleTime: Infinity,
     refetchInterval: (query) => (query.state.status === 'error' ? 10000 : false),
   })
+  const effectiveMapConfig = useMemo(() => {
+    if (!mapSettings.data) return undefined
+    const quality = prefs.quality ?? mapSettings.data.quality
+    return {
+      ...mapSettings.data,
+      quality,
+      terrainEnabled: effectiveTerrain(mapSettings.data.terrainEnabled, quality, prefs.terrain),
+    }
+  }, [mapSettings.data, prefs.quality, prefs.terrain])
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
       const r = await fetch('/api/snapshot', {signal})
       if (!r.ok) throw new Error('Snapshot unavailable')
-      return parseSnapshot(await r.json()) as Snapshot
+      const next = parseSnapshot(await r.json()) as Snapshot
+      const current = client.getQueryData<Snapshot>(key)
+      return current && current.generatedAt > next.generatedAt ? current : next
     },
-    refetchInterval: 5000,
-    staleTime: 500,
+    refetchInterval: live ? 15000 : 5000,
+    staleTime: 1000,
   })
   useEffect(() => {
     let socket: WebSocket | undefined,
       timer: ReturnType<typeof setTimeout> | undefined,
       stopped = false
+    let refresh: ReturnType<typeof setTimeout> | undefined
     const connect = () => {
       if (stopped) return
       socket = new WebSocket(
         (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/live',
       )
       socket.onopen = () => setLive(true)
-      socket.onmessage = () => void client.invalidateQueries({queryKey: key})
+      socket.onmessage = (event) => {
+        if (typeof event.data === 'string' && event.data !== 'changed') {
+          try {
+            const payload: unknown = JSON.parse(event.data)
+            const traffic = trafficMessageSchema.safeParse(payload)
+            if (traffic.success) {
+              setTrafficBatch((previous) => mergeTrafficMessages(previous, traffic.data))
+              return
+            }
+            const next = applySnapshotDelta(client.getQueryData<Snapshot>(key), payload)
+            if (next) {
+              client.setQueryData<Snapshot>(key, next)
+              return
+            }
+          } catch {
+            // Malformed or out-of-sequence messages recover via the full HTTP snapshot.
+          }
+        }
+        if (refresh !== undefined) return
+        refresh = setTimeout(() => {
+          refresh = undefined
+          void client.invalidateQueries({queryKey: key}, {cancelRefetch: false})
+        }, 100)
+      }
       socket.onclose = () => {
         setLive(false)
         if (!stopped) timer = setTimeout(connect, 3000)
@@ -83,10 +127,15 @@ function Display() {
     return () => {
       stopped = true
       clearTimeout(timer)
+      clearTimeout(refresh)
       socket?.close()
     }
   }, [client])
   const data = query.data
+  const mapData = useMemo(
+    () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
+    [data, trafficBatch, prefs.linkMode],
+  )
   const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) =>
@@ -152,19 +201,26 @@ function Display() {
   }
   return (
     <main
-      className={'display' + (prefs.kiosk ? ' kiosk' : '') + (idle && prefs.kiosk ? ' idle' : '')}
+      className={
+        'display ' +
+        (effectiveMapConfig?.quality ?? 'performance') +
+        (prefs.kiosk ? ' kiosk' : '') +
+        (idle && prefs.kiosk ? ' idle' : '')
+      }
     >
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
-          {mapSettings.data ? (
-            <Scene
-              data={data}
+          {effectiveMapConfig ? (
+            <MiniatureScene
+              data={mapData ?? data}
               creditsHost={creditsHost}
               fullscreenHost={fullscreenHost}
-              mapConfig={mapSettings.data}
-              appearance={{theme: prefs.theme, weather: prefs.weather, season: prefs.season}}
+              mapConfig={effectiveMapConfig}
+              appearance={{theme: prefs.theme}}
               labels={prefs.labels}
               traffic={prefs.traffic}
+              packetDisplay={prefs.packetDisplay}
+              packetSize={prefs.packetSize}
               orbit={prefs.orbit && !prefs.selected}
               selectedId={prefs.selected}
               onSelect={select}
@@ -240,7 +296,13 @@ function Display() {
           data.site,
         )
         return focus ? (
-          <FocusCard focus={focus} now={data.generatedAt} onClose={() => select(null)} />
+          <FocusCard
+            focus={focus}
+            now={data.generatedAt}
+            onClose={() => select(null)}
+            links={data.qualityLinks ?? data.links}
+            nodes={data.nodes}
+          />
         ) : null
       })()}
       {!data.nodes.length && (
@@ -252,8 +314,18 @@ function Display() {
       )}
       <footer>
         <div className="legend">
-          <span>● Direct advert</span>
-          <span>◇ Inferred source relationship</span>
+          <div className="quality-legend" aria-label="Link SNR quality">
+            {QUALITY_COLORS.map((color, i) => (
+              <span key={color} style={{color}}>
+                ■ {QUALITY_LABELS[i]}
+              </span>
+            ))}
+            <span style={{color: '#fff1ca'}}>■ Packet</span>
+          </div>
+          <small>
+            {prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h
+            received-packet mean or last reported neighbor SNR · Gray = unknown
+          </small>
           <small>
             * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
             observers · Illustrative links
@@ -296,6 +368,91 @@ function Display() {
                   ×
                 </button>
               </div>
+              <label>Link display</label>
+              <select
+                aria-label="Link display"
+                value={prefs.linkMode}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({
+                      ...old,
+                      linkMode: event.target.value === 'quality' ? 'quality' : 'traffic',
+                    }),
+                    replace: true,
+                  })
+                }
+              >
+                <option value="traffic">Live traffic</option>
+                <option value="quality">Network quality (24h)</option>
+              </select>
+              <label>Packet animation</label>
+              <select
+                aria-label="Packet animation"
+                value={prefs.packetDisplay}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({
+                      ...old,
+                      packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value),
+                    }),
+                    replace: true,
+                  })
+                }
+              >
+                <option value="auto">3D models / outlined pulses</option>
+                <option value="pulse">Outlined pulses only</option>
+                <option value="off">Off (keep links)</option>
+              </select>
+              <label>Packet size</label>
+              <select
+                aria-label="Packet size"
+                value={prefs.packetSize}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, packetSize: Number(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                <option value={3}>Small (40 px peak)</option>
+                <option value={6}>Normal (64 px peak)</option>
+                <option value={12}>Large (96 px peak)</option>
+              </select>
+              <label>Graphics quality</label>
+              <select
+                aria-label="Graphics quality"
+                value={effectiveMapConfig?.quality ?? 'performance'}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, quality: qualitySchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {qualitySchema.options.map((quality) => (
+                  <option key={quality}>{quality}</option>
+                ))}
+              </select>
+              <label>Terrain</label>
+              <select
+                aria-label="Terrain detail"
+                disabled={!mapSettings.data?.terrainEnabled}
+                value={prefs.terrain === undefined ? 'auto' : String(prefs.terrain)}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({
+                      ...old,
+                      terrain:
+                        event.target.value === 'auto' ? undefined : event.target.value === 'true',
+                    }),
+                    replace: true,
+                  })
+                }
+              >
+                <option value="auto">Profile default</option>
+                <option value="false">Flat map</option>
+                <option value="true">Real 3D terrain</option>
+              </select>
               <label>Lighting</label>
               <select
                 aria-label="Lighting theme"
@@ -309,36 +466,6 @@ function Display() {
               >
                 {themeSchema.options.map((theme) => (
                   <option key={theme}>{theme}</option>
-                ))}
-              </select>
-              <label>Illustrative weather</label>
-              <select
-                aria-label="Illustrative weather"
-                value={prefs.weather}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, weather: weatherSchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {weatherSchema.options.map((weather) => (
-                  <option key={weather}>{weather}</option>
-                ))}
-              </select>
-              <label>Season</label>
-              <select
-                aria-label="Vegetation season"
-                value={prefs.season}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, season: seasonSchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {seasonSchema.options.map((season) => (
-                  <option key={season}>{season}</option>
                 ))}
               </select>
             </section>
@@ -359,10 +486,10 @@ function Display() {
                 ))}
             </select>
           )}
-          <button type="button" onClick={() => toggle('kiosk')}>
+          <button type="button" onClick={prefs.kiosk ? exitKiosk : () => toggle('kiosk')}>
             {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
           </button>
-          <div className="native-fullscreen" ref={setFullscreenHost} />
+          <div className="map-fullscreen" ref={setFullscreenHost} />
         </div>
         <div className="map-meta" ref={setCreditsHost} />
       </footer>

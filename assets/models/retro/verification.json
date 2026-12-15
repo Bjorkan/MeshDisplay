@@ -1,0 +1,320 @@
+{
+  "cross_lod_anchors": "PASS",
+  "flat_ground_cable_layouts": {
+    "repeater": {
+      "cable_translation": [
+        0.075,
+        0.0,
+        -0.65
+      ],
+      "observer_translation": [
+        0.0,
+        0.0,
+        -2.1
+      ],
+      "grounded": true
+    },
+    "room_server": {
+      "cable_translation": [
+        0.075,
+        0.0,
+        -0.75
+      ],
+      "observer_translation": [
+        0.0,
+        0.0,
+        -2.2
+      ],
+      "grounded": true
+    },
+    "companion": {
+      "cable_translation": [
+        0.075,
+        0.0,
+        -0.65
+      ],
+      "observer_translation": [
+        0.0,
+        0.0,
+        -2.1
+      ],
+      "grounded": true
+    }
+  },
+  "passed": 27,
+  "failed": {},
+  "results": {
+    "repeater_lod0": {
+      "status": "PASS",
+      "triangles": 842,
+      "vertices": 1684,
+      "primitives": 2,
+      "file_bytes": 79680,
+      "voxel_face_connected_components": [
+        6550
+      ]
+    },
+    "repeater_lod1": {
+      "status": "PASS",
+      "triangles": 804,
+      "vertices": 1608,
+      "primitives": 2,
+      "file_bytes": 76184,
+      "voxel_face_connected_components": [
+        6520
+      ]
+    },
+    "repeater_lod2": {
+      "status": "PASS",
+      "triangles": 572,
+      "vertices": 1144,
+      "primitives": 2,
+      "file_bytes": 54840,
+      "voxel_face_connected_components": [
+        6094
+      ]
+    },
+    "room_server_lod0": {
+      "status": "PASS",
+      "triangles": 566,
+      "vertices": 1132,
+      "primitives": 2,
+      "file_bytes": 54324,
+      "voxel_face_connected_components": [
+        9873
+      ]
+    },
+    "room_server_lod1": {
+      "status": "PASS",
+      "triangles": 464,
+      "vertices": 928,
+      "primitives": 2,
+      "file_bytes": 44936,
+      "voxel_face_connected_components": [
+        9849
+      ]
+    },
+    "room_server_lod2": {
+      "status": "PASS",
+      "triangles": 310,
+      "vertices": 620,
+      "primitives": 2,
+      "file_bytes": 30764,
+      "voxel_face_connected_components": [
+        9869
+      ]
+    },
+    "companion_lod0": {
+      "status": "PASS",
+      "triangles": 494,
+      "vertices": 988,
+      "primitives": 1,
+      "file_bytes": 46800,
+      "voxel_face_connected_components": [
+        8232
+      ]
+    },
+    "companion_lod1": {
+      "status": "PASS",
+      "triangles": 378,
+      "vertices": 756,
+      "primitives": 1,
+      "file_bytes": 36124,
+      "voxel_face_connected_components": [
+        8182
+      ]
+    },
+    "companion_lod2": {
+      "status": "PASS",
+      "triangles": 342,
+      "vertices": 684,
+      "primitives": 1,
+      "file_bytes": 32812,
+      "voxel_face_connected_components": [
+        8164
+      ]
+    },
+    "observer_lod0": {
+      "status": "PASS",
+      "triangles": 512,
+      "vertices": 1024,
+      "primitives": 2,
+      "file_bytes": 49344,
+      "voxel_face_connected_components": [
+        6622
+      ]
+    },
+    "observer_lod1": {
+      "status": "PASS",
+      "triangles": 260,
+      "vertices": 520,
+      "primitives": 2,
+      "file_bytes": 26152,
+      "voxel_face_connected_components": [
+        6563
+      ]
+    },
+    "observer_lod2": {
+      "status": "PASS",
+      "triangles": 232,
+      "vertices": 464,
+      "primitives": 1,
+      "file_bytes": 22676,
+      "voxel_face_connected_components": [
+        6530
+      ]
+    },
+    "packet_request": {
+      "status": "PASS",
+      "triangles": 124,
+      "vertices": 248,
+      "primitives": 1,
+      "file_bytes": 12584,
+      "voxel_face_connected_components": [
+        148,
+        50
+      ]
+    },
+    "packet_response": {
+      "status": "PASS",
+      "triangles": 104,
+      "vertices": 208,
+      "primitives": 1,
+      "file_bytes": 10656,
+      "voxel_face_connected_components": [
+        150
+      ]
+    },
+    "packet_text": {
+      "status": "PASS",
+      "triangles": 436,
+      "vertices": 872,
+      "primitives": 1,
+      "file_bytes": 41204,
+      "voxel_face_connected_components": [
+        1574
+      ]
+    },
+    "packet_ack": {
+      "status": "PASS",
+      "triangles": 176,
+      "vertices": 352,
+      "primitives": 1,
+      "file_bytes": 17272,
+      "voxel_face_connected_components": [
+        124
+      ]
+    },
+    "packet_advert": {
+      "status": "PASS",
+      "triangles": 594,
+      "vertices": 1188,
+      "primitives": 1,
+      "file_bytes": 55828,
+      "voxel_face_connected_components": [
+        826
+      ]
+    },
+    "packet_group_text": {
+      "status": "PASS",
+      "triangles": 306,
+      "vertices": 612,
+      "primitives": 1,
+      "file_bytes": 29272,
+      "voxel_face_connected_components": [
+        1434
+      ]
+    },
+    "packet_group_data": {
+      "status": "PASS",
+      "triangles": 272,
+      "vertices": 544,
+      "primitives": 1,
+      "file_bytes": 26112,
+      "voxel_face_connected_components": [
+        1511
+      ]
+    },
+    "packet_anonymous_request": {
+      "status": "PASS",
+      "triangles": 150,
+      "vertices": 300,
+      "primitives": 1,
+      "file_bytes": 14904,
+      "voxel_face_connected_components": [
+        292
+      ]
+    },
+    "packet_path": {
+      "status": "PASS",
+      "triangles": 378,
+      "vertices": 756,
+      "primitives": 1,
+      "file_bytes": 35916,
+      "voxel_face_connected_components": [
+        556
+      ]
+    },
+    "packet_trace": {
+      "status": "PASS",
+      "triangles": 562,
+      "vertices": 1124,
+      "primitives": 1,
+      "file_bytes": 52852,
+      "voxel_face_connected_components": [
+        457
+      ]
+    },
+    "packet_multipart": {
+      "status": "PASS",
+      "triangles": 206,
+      "vertices": 412,
+      "primitives": 1,
+      "file_bytes": 20132,
+      "voxel_face_connected_components": [
+        922
+      ]
+    },
+    "packet_control": {
+      "status": "PASS",
+      "triangles": 338,
+      "vertices": 676,
+      "primitives": 1,
+      "file_bytes": 32276,
+      "voxel_face_connected_components": [
+        620
+      ]
+    },
+    "packet_raw": {
+      "status": "PASS",
+      "triangles": 294,
+      "vertices": 588,
+      "primitives": 1,
+      "file_bytes": 28180,
+      "voxel_face_connected_components": [
+        1115
+      ]
+    },
+    "packet_unknown": {
+      "status": "PASS",
+      "triangles": 194,
+      "vertices": 388,
+      "primitives": 1,
+      "file_bytes": 18960,
+      "voxel_face_connected_components": [
+        2063
+      ]
+    },
+    "observer_cable": {
+      "status": "PASS",
+      "triangles": 138,
+      "vertices": 276,
+      "primitives": 1,
+      "file_bytes": 13896,
+      "voxel_face_connected_components": [
+        116
+      ]
+    }
+  },
+  "scope": "GLB binary geometry, winding, normals, index ranges, colors, bounds, SHA-256, named anchors, measured counts, no external dependencies; separate face-connected authoring voxel check. Not a manifoldness or WebGL/Blender render test."
+}

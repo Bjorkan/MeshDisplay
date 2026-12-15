@@ -1,0 +1,411 @@
+{
+  "normalized_max_dimension_m": 0.4,
+  "models": {
+    "packet_request": {
+      "payload": "0x00",
+      "file": "packet_request.glb",
+      "triangles": 124,
+      "vertices": 248,
+      "primitives": 1,
+      "file_bytes": 12584,
+      "bounds": [
+        [
+          -0.115789,
+          -0.2,
+          -0.021053
+        ],
+        [
+          0.115789,
+          0.2,
+          0.021053
+        ]
+      ],
+      "dimensions": [
+        0.231578,
+        0.4,
+        0.042106
+      ],
+      "anchors": {},
+      "voxel_count": 198,
+      "sha256": "7b92d69ead3a9e61e4b62462a413e05b40ebdf62a6a7705aec6d8a793f5bd9c7",
+      "forward": "+Z"
+    },
+    "packet_response": {
+      "payload": "0x01",
+      "file": "packet_response.glb",
+      "triangles": 104,
+      "vertices": 208,
+      "primitives": 1,
+      "file_bytes": 10656,
+      "bounds": [
+        [
+          -0.2,
+          -0.1375,
+          -0.025
+        ],
+        [
+          0.2,
+          0.1375,
+          0.025
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.275,
+        0.05
+      ],
+      "anchors": {},
+      "voxel_count": 150,
+      "sha256": "f6f5e0b19bb9c880df9c80bdb353e1020cdbb744d53919308af88ee5812b03a6",
+      "forward": "+Z"
+    },
+    "packet_text": {
+      "payload": "0x02",
+      "file": "packet_text.glb",
+      "triangles": 436,
+      "vertices": 872,
+      "primitives": 1,
+      "file_bytes": 41204,
+      "bounds": [
+        [
+          -0.2,
+          -0.13125,
+          -0.025
+        ],
+        [
+          0.2,
+          0.13125,
+          0.025
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.2625,
+        0.05
+      ],
+      "anchors": {},
+      "voxel_count": 1574,
+      "sha256": "a3aa949a83150eedd82e483c1743883cf91e87b24ec33af45b65f9f905414f57",
+      "forward": "+Z"
+    },
+    "packet_ack": {
+      "payload": "0x03",
+      "file": "packet_ack.glb",
+      "triangles": 176,
+      "vertices": 352,
+      "primitives": 1,
+      "file_bytes": 17272,
+      "bounds": [
+        [
+          -0.2,
+          -0.1625,
+          -0.025
+        ],
+        [
+          0.2,
+          0.1625,
+          0.025
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.325,
+        0.05
+      ],
+      "anchors": {},
+      "voxel_count": 124,
+      "sha256": "13dac8808b93935821a833828855668ebc5872423a99b8e03589784b8f037884",
+      "forward": "+Z"
+    },
+    "packet_advert": {
+      "payload": "0x04",
+      "file": "packet_advert.glb",
+      "triangles": 594,
+      "vertices": 1188,
+      "primitives": 1,
+      "file_bytes": 55828,
+      "bounds": [
+        [
+          -0.2,
+          -0.157895,
+          -0.136842
+        ],
+        [
+          0.2,
+          0.157895,
+          0.136842
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.31579,
+        0.273684
+      ],
+      "anchors": {},
+      "voxel_count": 826,
+      "sha256": "538c956a50ff1a14b9e54e415bdbfa261b25abbf885e853a67397cd4de0dc6e2",
+      "forward": "+Z (horn mouth +X)"
+    },
+    "packet_group_text": {
+      "payload": "0x05",
+      "file": "packet_group_text.glb",
+      "triangles": 306,
+      "vertices": 612,
+      "primitives": 1,
+      "file_bytes": 29272,
+      "bounds": [
+        [
+          -0.2,
+          -0.16,
+          -0.072
+        ],
+        [
+          0.2,
+          0.16,
+          0.072
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.32,
+        0.144
+      ],
+      "anchors": {},
+      "voxel_count": 1434,
+      "sha256": "2708ea27df644ed3dfdec5e16dedb127e50595398eea4a8a76ea47d18ef1de5d",
+      "forward": "+Z"
+    },
+    "packet_group_data": {
+      "payload": "0x06",
+      "file": "packet_group_data.glb",
+      "triangles": 272,
+      "vertices": 544,
+      "primitives": 1,
+      "file_bytes": 26112,
+      "bounds": [
+        [
+          -0.2,
+          -0.13,
+          -0.07
+        ],
+        [
+          0.2,
+          0.13,
+          0.07
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.26,
+        0.14
+      ],
+      "anchors": {},
+      "voxel_count": 1511,
+      "sha256": "ed43d6f291cefa777d62d19b5941e1cc082c3d828c55d498b775c424653e9138",
+      "forward": "+Z"
+    },
+    "packet_anonymous_request": {
+      "payload": "0x07",
+      "file": "packet_anonymous_request.glb",
+      "triangles": 150,
+      "vertices": 300,
+      "primitives": 1,
+      "file_bytes": 14904,
+      "bounds": [
+        [
+          -0.2,
+          -0.125,
+          -0.05
+        ],
+        [
+          0.2,
+          0.125,
+          0.05
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.25,
+        0.1
+      ],
+      "anchors": {},
+      "voxel_count": 292,
+      "sha256": "aed31b619f4226730eadb797d4eb5ea636f405886f532c86f2af65c47b5a9e37",
+      "forward": "+Z"
+    },
+    "packet_path": {
+      "payload": "0x08",
+      "file": "packet_path.glb",
+      "triangles": 378,
+      "vertices": 756,
+      "primitives": 1,
+      "file_bytes": 35916,
+      "bounds": [
+        [
+          -0.2,
+          -0.12381,
+          -0.047619
+        ],
+        [
+          0.2,
+          0.12381,
+          0.047619
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.24762,
+        0.095238
+      ],
+      "anchors": {},
+      "voxel_count": 556,
+      "sha256": "7ddc480078e0bef31f0aaf1aa2894b940d1b637cdc6d38de395fe1ac9e4edad5",
+      "forward": "+Z"
+    },
+    "packet_trace": {
+      "payload": "0x09",
+      "file": "packet_trace.glb",
+      "triangles": 562,
+      "vertices": 1124,
+      "primitives": 1,
+      "file_bytes": 52852,
+      "bounds": [
+        [
+          -0.2,
+          -0.165217,
+          -0.034783
+        ],
+        [
+          0.2,
+          0.165217,
+          0.034783
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.330434,
+        0.069566
+      ],
+      "anchors": {},
+      "voxel_count": 457,
+      "sha256": "4665cdf3d9859963e7f9cbbe735fdf91005952fac51d38d7f0f0fe2acf14ae84",
+      "forward": "+Z"
+    },
+    "packet_multipart": {
+      "payload": "0x0A",
+      "file": "packet_multipart.glb",
+      "triangles": 206,
+      "vertices": 412,
+      "primitives": 1,
+      "file_bytes": 20132,
+      "bounds": [
+        [
+          -0.2,
+          -0.154545,
+          -0.063636
+        ],
+        [
+          0.2,
+          0.154545,
+          0.063636
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.30909,
+        0.127272
+      ],
+      "anchors": {},
+      "voxel_count": 922,
+      "sha256": "7328d7e1aee0d1b9824fb641b3203394d8f736c5d3e4cbc1590ab42e4b2bccbe",
+      "forward": "+Z"
+    },
+    "packet_control": {
+      "payload": "0x0B",
+      "file": "packet_control.glb",
+      "triangles": 338,
+      "vertices": 676,
+      "primitives": 1,
+      "file_bytes": 32276,
+      "bounds": [
+        [
+          -0.2,
+          -0.2,
+          -0.042105
+        ],
+        [
+          0.2,
+          0.2,
+          0.042105
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.4,
+        0.08421
+      ],
+      "anchors": {},
+      "voxel_count": 620,
+      "sha256": "3f058d2c22634200df4bc4f2b8ee179aabba712a6f7042476fbd9ab9058252e6",
+      "forward": "+Z"
+    },
+    "packet_raw": {
+      "payload": "0x0F",
+      "file": "packet_raw.glb",
+      "triangles": 294,
+      "vertices": 588,
+      "primitives": 1,
+      "file_bytes": 28180,
+      "bounds": [
+        [
+          -0.2,
+          -0.104762,
+          -0.07619
+        ],
+        [
+          0.2,
+          0.104762,
+          0.07619
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.209524,
+        0.15238
+      ],
+      "anchors": {},
+      "voxel_count": 1115,
+      "sha256": "8a72fb5a835e3435231ac23723003e3602ab88c8143cebeb5482e188d8d28504",
+      "forward": "+Z"
+    },
+    "packet_unknown": {
+      "payload": "fallback",
+      "file": "packet_unknown.glb",
+      "triangles": 194,
+      "vertices": 388,
+      "primitives": 1,
+      "file_bytes": 18960,
+      "bounds": [
+        [
+          -0.2,
+          -0.2,
+          -0.146667
+        ],
+        [
+          0.2,
+          0.2,
+          0.146667
+        ]
+      ],
+      "dimensions": [
+        0.4,
+        0.4,
+        0.293334
+      ],
+      "anchors": {},
+      "voxel_count": 2063,
+      "sha256": "5a1c93951fcc3cca9d6a48d3cdd35b60b354aa605f6c8dbb07063c79ee71ba7b",
+      "forward": "+Z"
+    }
+  }
+}

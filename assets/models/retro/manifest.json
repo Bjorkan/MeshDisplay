@@ -1,0 +1,814 @@
+{
+  "units": "metres",
+  "coordinate_system": "glTF Y up",
+  "models": {
+    "repeater": {
+      "lods": {
+        "lod0": {
+          "file": "repeater_lod0.glb",
+          "triangles": 842,
+          "vertices": 1684,
+          "primitives": 2,
+          "file_bytes": 79680,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.95
+            ],
+            [
+              0.45,
+              2.0,
+              0.9
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.85
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1.2,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.65
+            ]
+          },
+          "voxel_count": 6550,
+          "sha256": "83d5ef518fdca3f45ddff69e8c99635d357a441cb158c0290e89ba04c4c992dd"
+        },
+        "lod1": {
+          "file": "repeater_lod1.glb",
+          "triangles": 804,
+          "vertices": 1608,
+          "primitives": 2,
+          "file_bytes": 76184,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.95
+            ],
+            [
+              0.45,
+              2.0,
+              0.9
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.85
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1.2,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.65
+            ]
+          },
+          "voxel_count": 6520,
+          "sha256": "8017d9214bd640c67d25a1cc7a54c7d8bcc06367cb49ab8de62befa02d05f61c"
+        },
+        "lod2": {
+          "file": "repeater_lod2.glb",
+          "triangles": 572,
+          "vertices": 1144,
+          "primitives": 2,
+          "file_bytes": 54840,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.95
+            ],
+            [
+              0.45,
+              2.0,
+              0.9
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.85
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1.2,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.65
+            ]
+          },
+          "voxel_count": 6094,
+          "sha256": "793a087b2e0e2d2a982aec4203e588b8c31cb833be6fc397517773c98d3dcc31"
+        }
+      },
+      "height_m": 2,
+      "forward": "+X",
+      "reference_points": {
+        "mount_base": [
+          0,
+          0,
+          0
+        ],
+        "antenna_tip": [
+          0,
+          2,
+          0
+        ],
+        "antenna_center": [
+          0,
+          1.2,
+          0
+        ],
+        "label_anchor": [
+          0,
+          2.3,
+          0
+        ],
+        "cable_port": [
+          0.125,
+          0.375,
+          -0.65
+        ]
+      }
+    },
+    "room_server": {
+      "lods": {
+        "lod0": {
+          "file": "room_server_lod0.glb",
+          "triangles": 566,
+          "vertices": 1132,
+          "primitives": 2,
+          "file_bytes": 54324,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.95
+            ],
+            [
+              0.45,
+              2.0,
+              0.9
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.85
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1.55,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.75
+            ]
+          },
+          "voxel_count": 9873,
+          "sha256": "1f28fb86d44ae3151a9a5d5a1d6c5c91fbb535d9924e18fb0cc70611c8be76cd"
+        },
+        "lod1": {
+          "file": "room_server_lod1.glb",
+          "triangles": 464,
+          "vertices": 928,
+          "primitives": 2,
+          "file_bytes": 44936,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.95
+            ],
+            [
+              0.45,
+              2.0,
+              0.9
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.85
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1.55,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.75
+            ]
+          },
+          "voxel_count": 9849,
+          "sha256": "2f5ba1cd6d45712425a6d1a4a9396ed23c228bb93f27924cc3b3069aea0e079a"
+        },
+        "lod2": {
+          "file": "room_server_lod2.glb",
+          "triangles": 310,
+          "vertices": 620,
+          "primitives": 2,
+          "file_bytes": 30764,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.95
+            ],
+            [
+              0.45,
+              2.0,
+              0.9
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.85
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1.55,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.75
+            ]
+          },
+          "voxel_count": 9869,
+          "sha256": "29fef63b20d5b36881c906db3ff9ecce4ebce1daa6dec11b98038bdfecbe7834"
+        }
+      },
+      "height_m": 2,
+      "forward": "+X",
+      "reference_points": {
+        "mount_base": [
+          0,
+          0,
+          0
+        ],
+        "antenna_tip": [
+          0,
+          2,
+          0
+        ],
+        "antenna_center": [
+          0,
+          1.55,
+          0
+        ],
+        "label_anchor": [
+          0,
+          2.3,
+          0
+        ],
+        "cable_port": [
+          0.125,
+          0.375,
+          -0.75
+        ]
+      }
+    },
+    "companion": {
+      "lods": {
+        "lod0": {
+          "file": "companion_lod0.glb",
+          "triangles": 494,
+          "vertices": 988,
+          "primitives": 1,
+          "file_bytes": 46800,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.65
+            ],
+            [
+              0.5,
+              2.0,
+              0.6
+            ]
+          ],
+          "dimensions": [
+            0.95,
+            2.0,
+            1.25
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.65
+            ]
+          },
+          "voxel_count": 8232,
+          "sha256": "5668b804fe4eda292ddbfa5ea55d45b66389d54bbf7a8a03e2f205c02efdee85"
+        },
+        "lod1": {
+          "file": "companion_lod1.glb",
+          "triangles": 378,
+          "vertices": 756,
+          "primitives": 1,
+          "file_bytes": 36124,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.65
+            ],
+            [
+              0.45,
+              2.0,
+              0.6
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.25
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.65
+            ]
+          },
+          "voxel_count": 8182,
+          "sha256": "3d5109faa98ab07c5b82cd62292c9c424951964f9445bdc1d4ac19a5b0a372cb"
+        },
+        "lod2": {
+          "file": "companion_lod2.glb",
+          "triangles": 342,
+          "vertices": 684,
+          "primitives": 1,
+          "file_bytes": 32812,
+          "bounds": [
+            [
+              -0.45,
+              0.0,
+              -0.65
+            ],
+            [
+              0.45,
+              2.0,
+              0.6
+            ]
+          ],
+          "dimensions": [
+            0.9,
+            2.0,
+            1.25
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              2,
+              0
+            ],
+            "antenna_center": [
+              0,
+              1,
+              0
+            ],
+            "label_anchor": [
+              0,
+              2.3,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              -0.65
+            ]
+          },
+          "voxel_count": 8164,
+          "sha256": "e3fdc07af14bd1b243c487166b47bdc18fe8be71698f1acd6a8194541456fd14"
+        }
+      },
+      "height_m": 2,
+      "forward": "+X",
+      "reference_points": {
+        "mount_base": [
+          0,
+          0,
+          0
+        ],
+        "antenna_tip": [
+          0,
+          2,
+          0
+        ],
+        "antenna_center": [
+          0,
+          1,
+          0
+        ],
+        "label_anchor": [
+          0,
+          2.3,
+          0
+        ],
+        "cable_port": [
+          0.125,
+          0.375,
+          -0.65
+        ]
+      }
+    },
+    "observer": {
+      "lods": {
+        "lod0": {
+          "file": "observer_lod0.glb",
+          "triangles": 512,
+          "vertices": 1024,
+          "primitives": 2,
+          "file_bytes": 49344,
+          "bounds": [
+            [
+              -0.5,
+              0.0,
+              -0.65
+            ],
+            [
+              0.5,
+              1.0,
+              0.75
+            ]
+          ],
+          "dimensions": [
+            1.0,
+            1.0,
+            1.4
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              1,
+              0
+            ],
+            "antenna_center": [
+              0,
+              0.6,
+              0
+            ],
+            "label_anchor": [
+              0,
+              1.2,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              0.75
+            ]
+          },
+          "voxel_count": 6622,
+          "sha256": "113a47dac95b44aa3e5a5ca711ad32f309d222fa8ad03f21a6af2f71b344148f"
+        },
+        "lod1": {
+          "file": "observer_lod1.glb",
+          "triangles": 260,
+          "vertices": 520,
+          "primitives": 2,
+          "file_bytes": 26152,
+          "bounds": [
+            [
+              -0.5,
+              0.0,
+              -0.65
+            ],
+            [
+              0.5,
+              1.0,
+              0.75
+            ]
+          ],
+          "dimensions": [
+            1.0,
+            1.0,
+            1.4
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              1,
+              0
+            ],
+            "antenna_center": [
+              0,
+              0.6,
+              0
+            ],
+            "label_anchor": [
+              0,
+              1.2,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              0.75
+            ]
+          },
+          "voxel_count": 6563,
+          "sha256": "20be5a478a549066f24245c18262ab02ab0db67bb0e772d0c02b01cb018ebba4"
+        },
+        "lod2": {
+          "file": "observer_lod2.glb",
+          "triangles": 232,
+          "vertices": 464,
+          "primitives": 1,
+          "file_bytes": 22676,
+          "bounds": [
+            [
+              -0.5,
+              0.0,
+              -0.65
+            ],
+            [
+              0.5,
+              1.0,
+              0.75
+            ]
+          ],
+          "dimensions": [
+            1.0,
+            1.0,
+            1.4
+          ],
+          "anchors": {
+            "mount_base": [
+              0,
+              0,
+              0
+            ],
+            "antenna_tip": [
+              0,
+              1,
+              0
+            ],
+            "antenna_center": [
+              0,
+              0.6,
+              0
+            ],
+            "label_anchor": [
+              0,
+              1.2,
+              0
+            ],
+            "cable_port": [
+              0.125,
+              0.375,
+              0.75
+            ]
+          },
+          "voxel_count": 6530,
+          "sha256": "443c03e96b21ac5d3b728a84c272c88cd3b2e5b8073b0f2fe25f9927d0eb8799"
+        }
+      },
+      "height_m": 1,
+      "forward": "+X",
+      "reference_points": {
+        "mount_base": [
+          0,
+          0,
+          0
+        ],
+        "antenna_tip": [
+          0,
+          1,
+          0
+        ],
+        "antenna_center": [
+          0,
+          0.6,
+          0
+        ],
+        "label_anchor": [
+          0,
+          1.2,
+          0
+        ],
+        "cable_port": [
+          0.125,
+          0.375,
+          0.75
+        ]
+      }
+    }
+  },
+  "accessories": {
+    "observer_cable": {
+      "file": "observer_cable.glb",
+      "triangles": 138,
+      "vertices": 276,
+      "primitives": 1,
+      "file_bytes": 13896,
+      "bounds": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.7,
+          0.45,
+          0.1
+        ]
+      ],
+      "dimensions": [
+        0.7,
+        0.45,
+        0.1
+      ],
+      "anchors": {
+        "cable_start": [
+          0,
+          0.375,
+          0.05
+        ],
+        "cable_end": [
+          0.7,
+          0.375,
+          0.05
+        ]
+      },
+      "voxel_count": 116,
+      "sha256": "5f095d4a9de98c32a4120416747baecf9df2de5cb436f77546890583963a28f4"
+    }
+  }
+}

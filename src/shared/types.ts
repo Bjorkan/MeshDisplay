@@ -41,12 +41,24 @@ export type Reception = {
   lastHop: string | null
   packetHash: string | null
 }
+export type LinkQuality = {
+  snr: number | null
+  rssi: number | null
+  samples: number
+  lastSeen: number
+  source: 'receptions' | 'neighbor' | 'unknown'
+  direction: 'directed' | 'combined' | 'unknown'
+}
 export type Link = {
   id: string
   from: string
   to: string
   time: number
   confidence: 'inferred' | 'direct-advert'
+  quality?: LinkQuality
+  persistent?: boolean
+  trafficAt?: number | null
+  payloadType?: number | null
 }
 /**
  * One logical radio packet correlated across observers. Receptions that
@@ -69,6 +81,19 @@ export type SiteStats = {
   liveObservers: number
   receptionsPerMinute: number
 }
+/** One identifiable, geographically attributable packet leg; not a link refresh. */
+export type TrafficEvent = {
+  id: string
+  from: string
+  to: string
+  heardAt: number
+  payloadType: number | null
+  confidence: Link['confidence']
+  /** Previous consecutive resolved hop of the same packet, if available. */
+  previousId?: string
+  /** MeshDisplay receipt time for a genuine live WebSocket observation. */
+  receivedAt?: number
+}
 export type Snapshot = {
   version: number
   site: Site
@@ -77,6 +102,10 @@ export type Snapshot = {
   observers: Observer[]
   recent: Reception[]
   links: Link[]
+  trafficEvents?: TrafficEvent[]
+  /** Client-only live delivery clock, separate from snapshot generation. */
+  trafficGeneratedAt?: number
+  qualityLinks?: Link[]
   packets: LogicalPacket[]
   siteStats: SiteStats
   receptionsPerMinute: number

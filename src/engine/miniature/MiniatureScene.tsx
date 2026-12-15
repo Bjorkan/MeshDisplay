@@ -1,0 +1,595 @@
+import {useEffect, useRef, useState} from 'react'
+import {createPortal} from 'react-dom'
+import * as THREE from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import type {MapConfig} from '../../shared/mapConfig'
+import type {Appearance} from '../../shared/appearance'
+import type {Snapshot} from '../../shared/types'
+import type {PacketPresentation} from '../../shared/packetModels'
+import {stationGeometrySignature} from '../map/performance'
+import {StationPresentation} from './stationPresentation'
+import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
+import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
+import {MiniatureChunks} from './chunks'
+import {MiniatureNetwork} from './network'
+
+type Props = PacketPresentation & {
+  data: Snapshot
+  mapConfig: MapConfig
+  appearance: Appearance
+  creditsHost: HTMLDivElement | null
+  fullscreenHost: HTMLDivElement | null
+  labels: boolean
+  traffic: boolean
+  orbit: boolean
+  selectedId?: string
+  onSelect: (id: string | null) => void
+}
+type Status = 'loading' | 'ready' | 'disabled' | 'degraded' | 'fallback'
+
+/** Stable geographic camera bookmark syntax. */
+function bookmark(site: Snapshot['site']) {
+  const match = location.hash.match(/^#map=([^/]+)\/([^/]+)\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/)
+  if (match) {
+    const [zoom, lat, lon, bearing = -25, pitch = 40] = match.slice(1).map(Number)
+    if ([zoom, lat, lon].every(Number.isFinite) && Math.abs(lat) < 85 && Math.abs(lon) <= 180) {
+      return {
+        zoom: clamp(zoom, 5, 20),
+        lat,
+        lon,
+        bearing: Number.isFinite(bearing) ? bearing : -25,
+        pitch: Number.isFinite(pitch) ? clamp(pitch, 5, 55) : 40,
+      }
+    }
+  }
+  return {
+    zoom: clamp(Math.log2(32000 / Math.max(1, site.radiusKm)), 5, 15),
+    lat: site.lat,
+    lon: site.lon,
+    bearing: -25,
+    pitch: 40,
+  }
+}
+
+function Credits({config}: {config: MapConfig}) {
+  const parts = [
+    config.terrainEnabled ? config.demAttribution : '',
+    config.vectorEnabled ? config.vectorAttribution : '',
+  ].filter(Boolean)
+  const nodes = parts.flatMap((part, i) => {
+    const parsed = new DOMParser().parseFromString(part, 'text/html')
+    return [...parsed.body.childNodes]
+      .map((node, j) => {
+        if (node instanceof HTMLAnchorElement && /^https?:\/\//i.test(node.href)) {
+          return (
+            <a key={i + ':' + j} href={node.href} target="_blank" rel="noreferrer">
+              {node.textContent}
+            </a>
+          )
+        }
+        return <span key={i + ':' + j}>{node.textContent}</span>
+      })
+      .concat(<span key={i + ':space'}> · </span>)
+  })
+  return <div className="map-credits miniature-credits">{nodes}Miniature</div>
+}
+
+export function MiniatureScene(props: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const latest = useRef(props)
+  latest.current = props
+  const update = useRef<(() => void) | null>(null)
+  const [status, setStatus] = useState<Status>('loading')
+  const {lat, lon, radiusKm} = props.data.site
+  const config = props.mapConfig
+
+  useEffect(() => {
+    const element = host.current
+    if (!element) return
+    setStatus('loading')
+    const frame = frameAt(lon, lat)
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#a0aaa2')
+    scene.fog = new THREE.Fog('#a0aaa2', 1500, 5000)
+    let renderer: THREE.WebGLRenderer
+    try {
+      renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'})
+    } catch {
+      setStatus('fallback')
+      return
+    }
+    renderer.setPixelRatio(Math.min(1, window.devicePixelRatio || 1))
+    renderer.setSize(element.clientWidth, element.clientHeight)
+    element.append(renderer.domElement)
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      element.clientWidth / Math.max(1, element.clientHeight),
+      1,
+      5000000,
+    )
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = false
+    controls.enablePan = true
+    controls.screenSpacePanning = false
+    controls.minPolarAngle = 0.01
+    controls.maxPolarAngle = (55 * Math.PI) / 180
+    controls.mouseButtons.LEFT = THREE.MOUSE.PAN
+    controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE
+    controls.touches.ONE = THREE.TOUCH.PAN
+    controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE
+    controls.zoomSpeed = 1.5
+    const hemisphere = new THREE.HemisphereLight('#ffffff', '#b0b0b0', 1.4)
+    const sun = new THREE.DirectionalLight('#ffffff', 1.7)
+    sun.position.set(-1, 2, -1)
+    scene.add(hemisphere, sun)
+    let disposed = false
+    let contextLost = false
+    let raf = 0
+    let settle: ReturnType<typeof setTimeout> | undefined
+    let moving = false
+    let gesture = false
+    let adjusting = false
+    let wheelGoal: number | undefined
+    let lastFrame = 0
+    let lastPrefetch = -Infinity
+    let targetHeight: number | undefined
+    let pointer = {x: 0, y: 0}
+    let selected: string | undefined
+    let signature = ''
+    let lastTraffic: Snapshot['links'] | undefined
+    let lastLabels: boolean | undefined
+    let lastTrafficEnabled: boolean | undefined
+    let lastPacketSettings = ''
+    let lastTheme: Appearance['theme'] | undefined
+    let needsNetwork = true
+    const presentation = new StationPresentation()
+    let lastPresentationFrame = -Infinity
+
+    function rangeFor(zoom: number) {
+      return (
+        ((element!.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))) * frame.metres) /
+        (512 * 2 ** zoom)
+      )
+    }
+    function zoom(distance = camera.position.distanceTo(controls.target)) {
+      return Math.log2(
+        ((element!.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))) * frame.metres) /
+          (512 * Math.max(1, distance)),
+      )
+    }
+    function limits() {
+      controls.minDistance = Math.max(8, rangeFor(20))
+      controls.maxDistance = rangeFor(5)
+    }
+    function placeCamera(
+      x: number,
+      z: number,
+      level: number,
+      bearing: number,
+      pitch: number,
+      height = 0,
+    ) {
+      const p = (pitch * Math.PI) / 180
+      const b = (bearing * Math.PI) / 180
+      const distance = rangeFor(level)
+      controls.target.set(x, height, z)
+      camera.position.set(
+        x - Math.sin(b) * Math.sin(p) * distance,
+        height + Math.cos(p) * distance,
+        z + Math.cos(b) * Math.sin(p) * distance,
+      )
+      controls.update()
+      camera.updateMatrixWorld()
+    }
+    limits()
+    const start = bookmark(latest.current.data.site)
+    const [startX, startZ] = local(frame, start.lon, start.lat)
+    placeCamera(startX, startZ, start.zoom, start.bearing, start.pitch)
+
+    const invalidate = () => {
+      if (!disposed && !contextLost && !raf) raf = requestAnimationFrame(render)
+    }
+    const chunks = new MiniatureChunks(
+      frame,
+      {
+        demUrl: config.terrainEnabled ? config.demUrl : null,
+        vectorUrl: config.vectorEnabled ? config.vectorUrl : null,
+        exaggeration: config.exaggeration,
+      },
+      scene,
+      () => {
+        const y = chunks.height(controls.target.x, controls.target.z)
+        if (y !== null) {
+          targetHeight = y
+        }
+        needsNetwork = true
+        reconcile()
+        invalidate()
+      },
+      invalidate,
+      (next) => {
+        if (!disposed && !contextLost)
+          setStatus(config.terrainEnabled ? next : next === 'ready' ? 'disabled' : next)
+      },
+    )
+    const network = new MiniatureNetwork(
+      frame,
+      (x, z) => chunks.height(x, z),
+      (x, z) => chunks.trafficHeight(x, z),
+      () => chunks.height(controls.target.x, controls.target.z),
+      camera,
+      element,
+      scene,
+      invalidate,
+      () => {
+        needsNetwork = true
+        if (!moving) reconcile()
+      },
+    )
+
+    function diagnostics() {
+      const d = element!.dataset
+      const s = chunks.stats()
+      const n = network.stats()
+      d.engine = 'miniature'
+      d.quality = config.quality
+      d.theme = latest.current.appearance.theme
+      d.labelMode = latest.current.labels ? 'names' : 'dots'
+      d.cameraZoom = zoom().toFixed(3)
+      d.cameraRange = camera.position.distanceTo(controls.target).toFixed(2)
+      d.centerElevation = String(
+        chunks.height(controls.target.x, controls.target.z) ?? 'unavailable',
+      )
+      d.terrainMeshSize = String(GRID)
+      d.terrainDrapeSize = String(DRAPE)
+      d.pixelRatio = String(renderer.getPixelRatio())
+      d.miniatureChunks = String(s.chunks)
+      d.miniatureTransitions = String(s.transitions)
+      d.miniatureFading = String(s.fading)
+      d.miniatureStaged = String(s.staged)
+      d.miniatureCached = String(s.cached)
+      d.miniatureLevel = String(s.level)
+      d.miniatureTriangles = String(s.triangles)
+      d.miniatureSeamMismatches = String(s.seamMismatches)
+      d.miniatureSeamFallbacks = String(s.seamFallbacks)
+      d.miniatureBuildings = String(s.buildings)
+      d.miniatureGabledBuildings = String(s.gabledBuildings)
+      d.miniatureBuildingBatches = String(s.buildingBatches)
+      d.miniatureStyle = 'retro'
+      d.miniatureVectorTiles = String(s.vectorTiles)
+      d.stationCount = String(n.stationCount)
+      d.stationAccessory = String(n.stationAccessory)
+      d.stationCables = String(n.stationCables)
+      d.stationLod = n.stationLod
+      d.stationAssetSet = 'retro-v2'
+      d.stationWorldHeight = String(STATION_WORLD_HEIGHT_M.repeater)
+      d.stationDisplaced = String(n.stationDisplaced)
+      d.stationCloseCount = String(n.stationCloseCount)
+      d.stationScaleMode = presentation.close ? 'close' : 'regional'
+      d.stationScaleTransition = String(presentation.active)
+      d.stationMarkers = String(n.stationMarkers)
+      d.linkCount = String(n.linkCount)
+      d.linkGrowing = String(n.linkGrowing)
+      d.linkReveal = String(n.linkReveal)
+      d.packetModels = String(n.packetModels)
+      d.packetAssetNames = n.packetAssetNames
+      d.packetPulses = String(n.packetPulses)
+      d.linkTriangles = String(n.linkTriangles)
+      d.linkStyle = 'retro-beam'
+      d.drawCalls = String(renderer.info.render.calls)
+    }
+    function render(now: number) {
+      raf = 0
+      if (disposed || contextLost) return
+      const dt = lastFrame ? Math.min(50, Math.max(1, now - lastFrame)) : 16
+      lastFrame = now
+      const blend = 1 - Math.exp(-dt / 65)
+      if (wheelGoal !== undefined) {
+        const offset = camera.position.clone().sub(controls.target)
+        const distance = offset.length()
+        const done = Math.abs(distance - wheelGoal) <= Math.max(0.01, wheelGoal * 0.002)
+        offset.setLength(done ? wheelGoal : distance + (wheelGoal - distance) * blend)
+        adjusting = true
+        camera.position.copy(controls.target).add(offset)
+        controls.update()
+        adjusting = false
+        if (done) {
+          wheelGoal = undefined
+          settled()
+        } else invalidate()
+      }
+      if (targetHeight !== undefined) {
+        const delta = targetHeight - controls.target.y
+        const done = Math.abs(delta) < 0.05
+        const step = done ? delta : delta * blend
+        camera.position.y += step
+        controls.target.y += step
+        adjusting = true
+        controls.update()
+        adjusting = false
+        if (done) targetHeight = undefined
+        else invalidate()
+      }
+      if (moving && now - lastPrefetch >= 120) {
+        lastPrefetch = now
+        chunks.request(controls.target.x, controls.target.z, zoom(wheelGoal))
+      }
+      if (chunks.advance(now)) invalidate()
+      const range = camera.position.distanceTo(controls.target)
+      camera.near = Math.max(0.5, range / 10000)
+      camera.far = Math.max(20000, range * 15)
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.near = Math.max(1500, range * 3)
+        scene.fog.far = Math.max(5000, range * 9)
+      }
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+      const view = latest.current
+      // Update instance matrices during a short mode transition, at most
+      // 30 Hz. The collision layout is only solved when membership changes.
+      if (now - lastPresentationFrame >= 33) {
+        const layout = presentation.update(
+          view.data.nodes,
+          frame,
+          controls.target.x,
+          controls.target.z,
+          range,
+          now,
+          matchMedia('(prefers-reduced-motion: reduce)').matches,
+        )
+        if (layout) {
+          network.setPresentation(layout, presentation.active)
+          network.update(view.data, view.selectedId, view.labels, view.traffic, true)
+          lastPresentationFrame = now
+        }
+      }
+      if (presentation.active) invalidate()
+      network.prepareFrame(element!.clientHeight, view.data, view.traffic, view, config.quality)
+      renderer.render(scene, camera)
+      network.positionLabels(element!.clientWidth, element!.clientHeight)
+      diagnostics()
+    }
+    function reconcile() {
+      if (disposed || contextLost) return
+      const p = latest.current
+      if (moving) {
+        if (p.data.links !== lastTraffic || p.traffic !== lastTrafficEnabled) {
+          network.updateLinks(p.data, p.traffic)
+          lastTraffic = p.data.links
+          lastTrafficEnabled = p.traffic
+        }
+        return
+      }
+      const next = stationGeometrySignature(p.data.nodes)
+      const packetSettings = String(p.packetDisplay) + ':' + String(p.packetSize)
+      if (
+        needsNetwork ||
+        next !== signature ||
+        p.selectedId !== selected ||
+        p.labels !== lastLabels ||
+        p.traffic !== lastTrafficEnabled ||
+        packetSettings !== lastPacketSettings ||
+        p.data.links !== lastTraffic
+      ) {
+        network.update(
+          p.data,
+          p.selectedId,
+          p.labels,
+          p.traffic,
+          needsNetwork ||
+            next !== signature ||
+            p.selectedId !== selected ||
+            p.labels !== lastLabels,
+        )
+        lastPacketSettings = packetSettings
+        signature = next
+        lastTraffic = p.data.links
+        lastLabels = p.labels
+        lastTrafficEnabled = p.traffic
+        needsNetwork = false
+      }
+    }
+    function saveBookmark() {
+      const [lng, latitude] = geographic(
+        frame.x + controls.target.x / frame.metres,
+        frame.y + controls.target.z / frame.metres,
+      )
+      const delta = camera.position.clone().sub(controls.target)
+      const bearing = (Math.atan2(-delta.x, delta.z) * 180) / Math.PI
+      const pitch = (controls.getPolarAngle() * 180) / Math.PI
+      const hash =
+        '#map=' +
+        [
+          zoom().toFixed(2),
+          latitude.toFixed(5),
+          lng.toFixed(5),
+          bearing.toFixed(1),
+          pitch.toFixed(1),
+        ].join('/')
+      history.replaceState(history.state, '', location.pathname + location.search + hash)
+    }
+    function settled() {
+      if (disposed || contextLost) return
+      moving = false
+      // This regional view cannot be panned outside the finite Mercator world.
+      const x = clamp(controls.target.x, -frame.x * frame.metres, (1 - frame.x) * frame.metres)
+      const z = clamp(controls.target.z, -frame.y * frame.metres, (1 - frame.y) * frame.metres)
+      camera.position.x += x - controls.target.x
+      camera.position.z += z - controls.target.z
+      controls.target.x = x
+      controls.target.z = z
+      chunks.setMoving(false)
+      chunks.request(controls.target.x, controls.target.z, zoom())
+      needsNetwork = true
+      reconcile()
+      saveBookmark()
+      invalidate()
+    }
+    const changed = () => {
+      // OrbitControls emits end for each wheel event. Debounce the expensive
+      // chunk/network commit across the whole scroll gesture.
+      if (adjusting) return
+      moving = true
+      chunks.setMoving(true)
+      clearTimeout(settle)
+      if (!gesture && wheelGoal === undefined) settle = setTimeout(settled, 180)
+      invalidate()
+    }
+    controls.addEventListener('change', changed)
+    controls.addEventListener('start', () => {
+      wheelGoal = undefined
+      gesture = true
+      changed()
+    })
+    controls.addEventListener('end', () => {
+      gesture = false
+      changed()
+    })
+    const resize = new ResizeObserver(() => {
+      if (disposed) return
+      const width = Math.max(1, element.clientWidth)
+      const height = Math.max(1, element.clientHeight)
+      camera.aspect = width / height
+      limits()
+      renderer.setSize(width, height)
+      changed()
+    })
+    resize.observe(element)
+    const canvas = renderer.domElement
+    const wheel = (event: WheelEvent) => {
+      if (gesture || event.ctrlKey) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1
+      const distance = wheelGoal ?? camera.position.distanceTo(controls.target)
+      wheelGoal = clamp(
+        distance * Math.exp(event.deltaY * unit * 0.00077),
+        controls.minDistance,
+        controls.maxDistance,
+      )
+      changed()
+    }
+    canvas.addEventListener('wheel', wheel, {capture: true, passive: false})
+    const down = (e: PointerEvent) => {
+      pointer = {x: e.clientX, y: e.clientY}
+    }
+    const up = (e: PointerEvent) => {
+      if (e.button !== 0 || Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 5) return
+      const rect = canvas.getBoundingClientRect()
+      const id = network.pick(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height)
+      if (id) latest.current.onSelect(id === latest.current.selectedId ? null : id)
+    }
+    canvas.addEventListener('pointerdown', down)
+    canvas.addEventListener('pointerup', up)
+    const lost = (event: Event) => {
+      event.preventDefault()
+      contextLost = true
+      setStatus('fallback')
+    }
+    const restored = () => {
+      contextLost = false
+      setStatus(config.terrainEnabled ? 'ready' : 'disabled')
+      settled()
+    }
+    canvas.addEventListener('webglcontextlost', lost)
+    canvas.addEventListener('webglcontextrestored', restored)
+    function sync() {
+      const p = latest.current
+      if (p.appearance.theme !== lastTheme) {
+        const night = p.appearance.theme === 'night'
+        hemisphere.intensity = night ? 0.55 : 1.4
+        sun.intensity = night ? 0.25 : 1.7
+        const haze = night ? '#233438' : '#a0aaa2'
+        scene.background = new THREE.Color(haze)
+        if (scene.fog instanceof THREE.Fog) scene.fog.color.set(haze)
+        lastTheme = p.appearance.theme
+        invalidate()
+      }
+      if (selected !== p.selectedId) {
+        selected = p.selectedId
+        needsNetwork = true
+        const node = p.data.nodes.find((n) => n.id === selected)
+        if (node?.lon != null && node.lat != null) {
+          const [x, z] = local(frame, node.lon, node.lat)
+          wheelGoal = undefined
+          targetHeight = undefined
+          placeCamera(
+            x,
+            z,
+            17.5 - Math.log2(STATION_FOCUS_SCALE),
+            start.bearing,
+            40,
+            chunks.height(x, z) ?? 0,
+          )
+          changed()
+        }
+      }
+      reconcile()
+      invalidate()
+    }
+    const orbit = setInterval(() => {
+      if (disposed || moving || !latest.current.orbit) return
+      const offset = camera.position.clone().sub(controls.target)
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 180)
+      camera.position.copy(controls.target).add(offset)
+      controls.update()
+    }, 1000)
+    update.current = sync
+    chunks.request(controls.target.x, controls.target.z, zoom())
+    sync()
+    invalidate()
+    return () => {
+      disposed = true
+      update.current = null
+      cancelAnimationFrame(raf)
+      clearTimeout(settle)
+      clearInterval(orbit)
+      resize.disconnect()
+      controls.dispose()
+      canvas.removeEventListener('wheel', wheel, true)
+      canvas.removeEventListener('pointerdown', down)
+      canvas.removeEventListener('pointerup', up)
+      canvas.removeEventListener('webglcontextlost', lost)
+      canvas.removeEventListener('webglcontextrestored', restored)
+      network.dispose()
+      chunks.dispose()
+      renderer.dispose()
+      canvas.remove()
+    }
+  }, [lat, lon, radiusKm, config])
+
+  useEffect(() => {
+    update.current?.()
+  }, [
+    props.data,
+    props.selectedId,
+    props.labels,
+    props.traffic,
+    props.appearance.theme,
+    props.packetDisplay,
+    props.packetSize,
+  ])
+  return (
+    <div className="world" data-terrain={status}>
+      <div className="map-host miniature-host" ref={host} data-engine="miniature" />
+      {status === 'fallback' && (
+        <div className="loading">Miniature terrain unavailable. Retrying…</div>
+      )}
+      {props.creditsHost && createPortal(<Credits config={config} />, props.creditsHost)}
+      {props.fullscreenHost &&
+        createPortal(
+          <button
+            type="button"
+            aria-label="Toggle fullscreen"
+            onClick={() => {
+              if (document.fullscreenElement) void document.exitFullscreen()
+              else void document.documentElement.requestFullscreen()
+            }}
+          >
+            Fullscreen
+          </button>,
+          props.fullscreenHost,
+        )}
+    </div>
+  )
+}

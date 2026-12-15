@@ -372,12 +372,18 @@ test('arches are confirmed jumps: direct or uniquely-resolved path legs', () => 
   // One arch per pair, latest observation wins. The direct jump and the two
   // confirmed relay legs draw; the decoy sender draws nothing.
   expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
-  expect(links.find((l) => l.from === R1 && l.to === obsA)?.confidence).toBe('direct-advert')
+  expect(links.find((l) => l.from === R1 && l.to === obsA)).toMatchObject({
+    confidence: 'direct-advert',
+    payloadType: 4,
+  })
   expect(links.filter((l) => l.from === R2 && l.to === '44'.repeat(32))).toHaveLength(1)
   expect(links.filter((l) => l.from === '44'.repeat(32) && l.to === obsA)).toHaveLength(1)
   expect(links.filter((l) => ['direct-advert', 'inferred'].includes(l.confidence))).toHaveLength(
     links.length,
   )
+  // The actual receiver's signal belongs to the final leg only.
+  expect(links.find((l) => l.from === R2 && l.to === '44'.repeat(32))?.quality?.snr).toBeNull()
+  expect(links.find((l) => l.from === '44'.repeat(32) && l.to === obsA)?.quality?.snr).toBe(3)
   // No sender-based relay arch: the decoy sender draws nothing.
   expect(links.some((l) => l.from === R2 && l.to === obsA)).toBe(false)
   // The mixed packet drew nothing anywhere, despite its clean leg.
@@ -415,15 +421,24 @@ test('REST enrichment preserves one observation and adds attribution', () => {
   expect(recent[0]).toMatchObject({senderId: R1, snr: 8})
 })
 
-test('neighbor pairs never draw links; only recent 2-3 byte packets do', () => {
+test('neighbor pairs never invent live traffic; quality mode can show measured neighbors', () => {
   replaceNeighbors(obsA, [{id: R1, time: Date.now(), snr: 7}])
-  replaceNeighbors(obsB, [{id: 'ff'.repeat(32), time: Date.now(), snr: 5}])
-  const links = snapshot('connected').links
+  replaceNeighbors(obsB, [
+    {id: 'ff'.repeat(32), time: Date.now(), snr: 5},
+    {id: R2, time: Date.now(), snr: 0},
+  ])
+  const {links, qualityLinks} = snapshot('connected')
   expect(links.every((l) => l.confidence === 'direct-advert' || l.confidence === 'inferred')).toBe(
     true,
   )
   // The R1->obsA arch comes from packet observations, grouped to one arch.
   expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
+  const neighbor = qualityLinks?.find(
+    (l) => [l.from, l.to].includes(R2) && [l.from, l.to].includes(obsB),
+  )
+  expect(neighbor?.quality).toMatchObject({source: 'neighbor', samples: 0, snr: 0})
+  expect(neighbor?.trafficAt).toBeNull()
+  expect(neighbor?.persistent).toBe(true)
 })
 
 test('associated observer radios anchor observers at node positions', () => {
@@ -655,4 +670,33 @@ test('same-radio observers attach the accessory without a separate node', () => 
   expect(s.nodes.filter((n) => n.id === nodeKey)).toHaveLength(1)
   expect(s.nodes.find((n) => n.id === nodeKey)?.observerIds).toEqual([nodeKey])
   expect(parseSnapshot(JSON.parse(JSON.stringify(s)))).toBeTruthy()
+})
+
+test('traffic event batches retain different packets on the same geographic link', () => {
+  const time = Date.now() - 4000
+  const base = {
+    serverId: null,
+    time,
+    observerId: obsA,
+    kind: 4,
+    route: 'F',
+    hops: 0,
+    hashSize: 2,
+    rssi: -90,
+    snr: 7.5,
+    senderId: R1,
+    lastHop: null,
+    resolvedSource: null,
+    resolvedConfidence: null,
+  }
+  const first = {...base, packetHash: 'a1b2c3d4e5f67890'}
+  const second = {...base, packetHash: 'a1b2c3d4e5f67891', kind: 2, time: time + 100}
+  expect(insertObservations([first, second, first])).toBe(2)
+  const s = snapshot('connected')
+  const events = s.trafficEvents!.filter((event) => event.id.startsWith('a1b2c3d4e5f6789'))
+  expect(events).toHaveLength(2)
+  expect(events.map((event) => event.payloadType)).toEqual([4, 2])
+  expect(events.every((event) => event.from === R1 && event.to === obsA)).toBe(true)
+  expect(s.links.filter((link) => link.from === R1 && link.to === obsA)).toHaveLength(1)
+  expect(parseSnapshot(JSON.parse(JSON.stringify(s))).trafficEvents).toEqual(s.trafficEvents!)
 })

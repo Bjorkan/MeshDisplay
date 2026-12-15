@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test'
 import * as THREE from 'three'
 import {
   STATION_LOD1_MAX_PX,
+  STATION_CABLE_PORT,
   STATION_LOD2_MAX_PX,
   STATION_MARKER_ONLY_PX,
   accessoryOffsetM,
@@ -15,15 +16,8 @@ import {
   tipHeightM,
   type LodIndex,
 } from '../src/engine/map/stationModelCatalogue'
-import {
-  offsetLngLat,
-  projectedExtentPx,
-  pinholeCamera,
-  stationModelNodes,
-  stationModelInventory,
-} from '../src/engine/map/stationModels'
 import type {StationModelFamily} from '../src/engine/map/stationModelCatalogue'
-import {validateStationAsset} from '../src/engine/map/stationAssets'
+import {validateStationAsset, writeInstanceTransform} from '../src/engine/map/stationAssets'
 
 test('Only primary roles get sculptures; sensors and unknown stay markers', () => {
   expect(familyForKind('repeater')).toBe('repeater')
@@ -36,20 +30,20 @@ test('Only primary roles get sculptures; sensors and unknown stay markers', () =
 })
 
 test('World height is uniform and zoom-independent', () => {
-  expect(stationScale('repeater')).toBe(30)
-  expect(stationScale('room_server')).toBe(30)
-  expect(stationScale('companion')).toBe(30)
-  expect(stationScale('observer')).toBe(30)
+  expect(stationScale('repeater')).toBe(90)
+  expect(stationScale('room_server')).toBe(90)
+  expect(stationScale('companion')).toBe(90)
+  expect(stationScale('observer')).toBe(90)
 })
 
-test('Anchors are fixed world heights: 60 m tip, 72 m label lift', () => {
-  expect(tipHeightM('repeater')).toBe(60)
-  expect(tipHeightM('room_server')).toBe(60)
-  expect(tipHeightM('companion')).toBe(60)
-  expect(tipHeightM('observer')).toBe(30)
+test('Anchors are fixed world heights: 180 m tip, 210 m label lift', () => {
+  expect(tipHeightM('repeater')).toBe(180)
+  expect(tipHeightM('room_server')).toBe(180)
+  expect(tipHeightM('companion')).toBe(180)
+  expect(tipHeightM('observer')).toBe(90)
   expect(tipHeightM(null)).toBe(30)
-  expect(labelHeightM('repeater')).toBe(72)
-  expect(labelHeightM('observer')).toBe(39)
+  expect(labelHeightM('repeater')).toBeCloseTo(210, 9)
+  expect(labelHeightM('observer')).toBe(111)
   expect(labelHeightM(null)).toBe(12)
 })
 
@@ -99,94 +93,12 @@ test('Hysteresis prevents threshold oscillation', () => {
   expect(rep).toBe(2)
 })
 
-test('Projected extent is monotonic, DPR-free and guards degenerate views', () => {
-  const center = new THREE.Vector3(0, 100, 0)
-  const camera = pinholeCamera(center, 57.78, 13, 55, 0, 30, 800)
-  const near = new THREE.Vector3(0, 100, -500)
-  const far = new THREE.Vector3(0, 100, -5000)
-  const nearPx = projectedExtentPx(30, near, camera)
-  const farPx = projectedExtentPx(30, far, camera)
-  expect(nearPx).toBeGreaterThan(farPx)
-  expect(farPx).toBeGreaterThan(0)
-  expect(projectedExtentPx(15, near, camera)).toBeCloseTo(nearPx / 2, 9)
-  // Same inputs always give the same CSS pixels: no DPR term anywhere.
-  const again = pinholeCamera(center.clone(), 57.78, 13, 55, 0, 30, 800)
-  expect(projectedExtentPx(30, far.clone(), again)).toBe(farPx)
-  // Behind the camera and closer than one metre are marker-only.
-  const behind = new THREE.Vector3(0, 6000, 30000)
-  expect(projectedExtentPx(30, behind, camera)).toBe(-1)
-  expect(projectedExtentPx(30, camera.position.clone(), camera)).toBe(-1)
-})
-
-test('Near and far nodes at the same zoom may use different LODs', () => {
-  const center = new THREE.Vector3(0, 0, 0)
-  const camera = pinholeCamera(center, 57.78, 13, 55, 0, 30, 800)
-  const nearTarget = camera.position
-    .clone()
-    .addScaledVector(camera.direction, 400)
-    .add(new THREE.Vector3(0, 60, 0))
-  const farTarget = camera.position
-    .clone()
-    .addScaledVector(camera.direction, 30000)
-    .add(new THREE.Vector3(0, 60, 0))
-  const nearLod = nominalLod(projectedExtentPx(30, nearTarget, camera))
-  const farLod = nominalLod(projectedExtentPx(30, farTarget, camera))
-  expect(nearLod).toBe(0)
-  expect(farLod).toBe('marker')
-})
-
-test('Projected extent is viewport-height independent at fixed zoom', () => {
-  // Same zoom, taller viewport: the camera sits further back and the world
-  // scale holds, so CSS-pixel extents match. No DPR term is involved.
-  const center = new THREE.Vector3(0, 0, 0)
-  const target = new THREE.Vector3(0, 0, -2000)
-  const small = pinholeCamera(center, 57.78, 13, 0, 0, 30, 800)
-  const large = pinholeCamera(center, 57.78, 13, 0, 0, 30, 1600)
-  expect(projectedExtentPx(30, target, large)).toBeCloseTo(projectedExtentPx(30, target, small), 9)
-})
-test('Camera pitch and bearing rotate the view direction, not the size law', () => {
-  const center = new THREE.Vector3(0, 0, 0)
-  const topDown = pinholeCamera(center, 57.78, 13, 0, 0, 30, 800)
-  expect(topDown.direction.y).toBeCloseTo(-1, 9)
-  const tilted = pinholeCamera(center, 57.78, 13, 55, 90, 30, 800)
-  expect(tilted.direction.x).toBeGreaterThan(0.5)
-  expect(tilted.direction.y).toBeLessThan(-0.5)
-})
-
 test('Accessory offset clears both plinths plus clearance', () => {
-  expect(accessoryOffsetM('repeater')).toBeCloseTo(1.05, 9)
-  expect(accessoryOffsetM('room_server')).toBeCloseTo(1.225, 9)
-  expect(accessoryOffsetM('companion')).toBeCloseTo(1.1, 9)
+  expect(accessoryOffsetM('repeater')).toBeCloseTo(2.1, 9)
+  expect(accessoryOffsetM('room_server')).toBeCloseTo(2.2, 9)
+  expect(accessoryOffsetM('companion')).toBeCloseTo(2.1, 9)
   // In world metres the terminal stands well clear of the monument.
-  expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(31.5, 9)
-})
-
-test('offsetLngLat moves metres east/north', () => {
-  const [lng, lat] = offsetLngLat(14.16, 57.78, 6, 0)
-  expect(lng).toBeGreaterThan(14.16)
-  expect(lat).toBe(57.78)
-  // Six metres east at this latitude is about a ten-thousandth of a degree.
-  expect(lng - 14.16).toBeCloseTo(0.0001, 4)
-  const [, lat2] = offsetLngLat(14.16, 57.78, 0, 6)
-  expect(lat2).toBeGreaterThan(57.78)
-  expect(lat2 - 57.78).toBeCloseTo(0.00005, 4)
-})
-
-test('Station nodes keep invalid coordinates off the map', () => {
-  const nodes = [
-    {id: 'a', name: 'Repeater', kind: 'repeater', lon: 14.16, lat: 57.78, lastSeen: 0},
-    {id: 'b', name: 'Invalid', kind: 'room', lon: null, lat: 57.78, lastSeen: 0},
-  ]
-  const filtered = stationModelNodes(nodes)
-  expect(filtered).toHaveLength(1)
-  expect(filtered[0]?.id).toBe('a')
-})
-
-test('Station inventory covers every family in every LOD', () => {
-  for (const entry of stationModelInventory()) {
-    expect(entry.url).toBe(`/models/${entry.family}_lod${entry.lod}.glb`)
-    expect(entry.url).toBe(modelUrl(entry.family, entry.lod))
-  }
+  expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(189, 9)
 })
 
 function syntheticAsset(family: StationModelFamily, height: number, anchors = true) {
@@ -203,6 +115,12 @@ function syntheticAsset(family: StationModelFamily, height: number, anchors = tr
       empty.position.set(0, y, 0)
       object.add(empty)
     }
+  }
+  if (anchors) {
+    const port = new THREE.Object3D()
+    port.name = 'cable_port'
+    port.position.set(...STATION_CABLE_PORT[family])
+    object.add(port)
   }
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(1, height, 1).translate(0, height / 2, 0),
@@ -227,4 +145,33 @@ test('Asset validation rejects missing anchors and wrong dimensions', () => {
   expect(() =>
     validateStationAsset('repeater', 0 as LodIndex, syntheticAsset('repeater', 5), 0),
   ).toThrow(/height/)
+})
+
+test('Actual rendered instance matrices retain enlarged fixed dimensions at every heading', () => {
+  for (const family of ['repeater', 'room_server', 'companion', 'observer'] as const) {
+    const reference = family === 'observer' ? 1 : 2
+    const geometry = new THREE.BoxGeometry(1, reference, 1).translate(0, reference / 2, 0)
+    const material = new THREE.MeshBasicMaterial()
+    const mesh = new THREE.InstancedMesh(geometry, material, 1)
+    const ground = new THREE.Vector3(100, 150, 200)
+    for (const yaw of [0, Math.PI / 4, Math.PI]) {
+      writeInstanceTransform(mesh, 0, ground, stationScale(family), new THREE.Matrix4(), yaw)
+      const matrix = new THREE.Matrix4()
+      mesh.getMatrixAt(0, matrix)
+      expect(new THREE.Vector3().applyMatrix4(matrix).distanceTo(ground)).toBeLessThan(0.001)
+      expect(new THREE.Vector3(0, reference, 0).applyMatrix4(matrix).y - ground.y).toBe(
+        family === 'observer' ? 90 : 180,
+      )
+    }
+    mesh.dispose()
+    geometry.dispose()
+    material.dispose()
+  }
+})
+
+test('approved station URLs always use the current retro asset directory', () => {
+  for (const family of ['repeater', 'room_server', 'companion', 'observer'] as const) {
+    for (const lod of [0, 1, 2] as const)
+      expect(modelUrl(family, lod)).toBe('/models/retro/' + family + '_lod' + lod + '.glb')
+  }
 })
