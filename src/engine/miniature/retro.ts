@@ -1,18 +1,18 @@
 /** The deliberately limited miniature palette, applied in the chunk worker. */
 export const RETRO_PALETTE = {
-  ground: '#83a477',
-  meadow: '#a4ba91',
-  woodland: '#497556',
-  park: '#8fb087',
-  settlement: '#b3b0aa',
-  industry: '#a0a1a0',
-  water: '#3e7893',
-  road: '#c6c5c1',
-  mainRoad: '#e0e0dc',
-  footprint: '#918b84',
+  ground: '#76a47f',
+  meadow: '#94ba9b',
+  woodland: '#42765a',
+  park: '#85af92',
+  settlement: '#b0b4b6',
+  industry: '#9fa4a8',
+  water: '#377c9c',
+  road: '#c5c9cc',
+  mainRoad: '#e0e3e5',
+  footprint: '#8a8e92',
 } as const
 
-export const BUILDING_COLORS = ['#c7beb2', '#b2a79c', '#b48e80', '#a5aba8'] as const
+export const BUILDING_COLORS = ['#c4c7c9', '#a8aeb4', '#b08e85', '#a3abb0'] as const
 const rgb = Object.values(RETRO_PALETTE).map((hex) => [
   Number.parseInt(hex.slice(1, 3), 16),
   Number.parseInt(hex.slice(3, 5), 16),

@@ -11,9 +11,9 @@ import {
 import {buildingGeometry} from '../src/engine/miniature/buildingGeometry'
 
 test('retro palette is categorical and opaque', () => {
-  const pixels = new Uint8ClampedArray([131, 164, 119, 255, 132, 163, 120, 240, 62, 120, 147, 255])
+  const pixels = new Uint8ClampedArray([118, 164, 127, 255, 119, 163, 128, 240, 55, 124, 156, 255])
   expect([...quantizePalette(pixels)]).toEqual([
-    131, 164, 119, 255, 131, 164, 119, 255, 62, 120, 147, 255,
+    118, 164, 127, 255, 118, 164, 127, 255, 55, 124, 156, 255,
   ])
   expect(Object.keys(RETRO_PALETTE)).toHaveLength(10)
 })
@@ -108,5 +108,18 @@ test('roads and neutral built-up areas have no strong yellow bias', () => {
   ]) {
     const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
     expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(10)
+  }
+})
+
+test('daylight palette keeps neutral structures neutral and vegetation green, not ochre', () => {
+  for (const hex of [RETRO_PALETTE.ground, RETRO_PALETTE.meadow, RETRO_PALETTE.woodland, RETRO_PALETTE.park]) {
+    const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    expect(g).toBeGreaterThan(r)
+    expect(g).toBeGreaterThan(b)
+    expect(b).toBeGreaterThan(r)
+  }
+  for (const hex of [BUILDING_COLORS[0], BUILDING_COLORS[1], BUILDING_COLORS[3], RETRO_PALETTE.footprint]) {
+    const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(12)
   }
 })

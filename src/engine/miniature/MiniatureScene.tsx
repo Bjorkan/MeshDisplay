@@ -98,8 +98,8 @@ export function MiniatureScene(props: Props) {
     setStatus('loading')
     const frame = frameAt(lon, lat)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#a0aaa2')
-    scene.fog = new THREE.Fog('#a0aaa2', 1500, 5000)
+    scene.background = new THREE.Color('#a4b0b8')
+    scene.fog = new THREE.Fog('#a4b0b8', 1500, 5000)
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'})
@@ -153,7 +153,7 @@ export function MiniatureScene(props: Props) {
     let lastTheme: Appearance['theme'] | undefined
     let daylight = 1
     let daylightGoal = 1
-    const dayHaze = new THREE.Color('#a0aaa2')
+    const dayHaze = new THREE.Color('#a4b0b8')
     const nightHaze = new THREE.Color('#233438')
     const haze = new THREE.Color()
     let needsNetwork = true

@@ -24,7 +24,7 @@ body {
 .world > .map-host {
   width: 100%;
   height: 100%;
-  background: #a0aaa2;
+  background: #a4b0b8;
 }
 .header,
 .activity,
@@ -362,16 +362,16 @@ select:focus-visible {
   top: 0;
   left: 0;
   pointer-events: none;
-  color: #f7f4df;
+  color: #f5f8fa;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
   text-shadow:
-    -1px -1px #253b31,
-    1px 1px #253b31,
-    0 2px #253b31;
+    -1px -1px #24333b,
+    1px 1px #24333b,
+    0 2px #24333b;
 }
 .miniature-label[data-selected='true'] {
   color: #fff5a8;
@@ -414,12 +414,12 @@ footer,
 .settings-panel,
 .empty,
 .loading {
-  background: #272d27;
-  border: 1px solid #6f7868;
+  background: #272e32;
+  border: 1px solid #6d7980;
   border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
-  color: #eee9d9;
+  color: #f0f3f5;
 }
 .header {
   gap: 12px;
@@ -443,20 +443,20 @@ footer {
 button,
 .controls select {
   border-radius: 0;
-  background: #394138;
-  border-color: #79816f;
-  color: #eee9d9;
+  background: #39434a;
+  border-color: #75828a;
+  color: #f0f3f5;
   min-height: 36px;
   font-size: 13px;
 }
 button[aria-pressed='true'],
 button[aria-expanded='true'] {
-  border-color: #cfdbac;
-  color: #cfdbac;
+  border-color: #a8d7ce;
+  color: #a8d7ce;
 }
 button:focus-visible,
 select:focus-visible {
-  outline-color: #f0d48a;
+  outline-color: #a8d7ce;
 }
 .settings-panel {
   max-height: min(65vh, 550px);
@@ -476,11 +476,11 @@ select:focus-visible {
   max-width: calc(100% - 8px);
   pointer-events: none;
   background: transparent;
-  color: #eee9d9;
+  color: #f0f3f5;
   text-shadow:
-    0 1px 2px #172017,
-    1px 0 #172017,
-    -1px 0 #172017;
+    0 1px 2px #172126,
+    1px 0 #172126,
+    -1px 0 #172126;
 }
 .map-meta a {
   pointer-events: auto;
@@ -505,9 +505,9 @@ select:focus-visible {
   width: max-content;
   max-width: min(240px, 85vw);
   padding: 6px 9px;
-  border: 1px solid #525c48;
-  background: #f0ead8;
-  color: #30382b;
+  border: 1px solid #54636a;
+  background: #edf1f3;
+  color: #293239;
   font:
     13px/1.35 system-ui,
     sans-serif;
@@ -522,14 +522,14 @@ select:focus-visible {
   top: 100%;
   left: calc(50% - 5px);
   border: 5px solid transparent;
-  border-top: 8px solid #525c48;
+  border-top: 8px solid #54636a;
 }
 .station-bubble strong {
   font-size: 15px;
   font-weight: 600;
 }
 .station-bubble span {
-  color: #46513e;
+  color: #46555e;
 }
 @media (max-width: 800px) {
   .explore .controls button,
@@ -549,7 +549,7 @@ select:focus-visible {
   top: 0;
   left: 0;
   pointer-events: none;
-  color: #fff8df;
+  color: #f5f8fa;
   font:
     600 13px/20px system-ui,
     sans-serif;
@@ -558,9 +558,9 @@ select:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   text-shadow:
-    -1px -1px #253b31,
-    1px 1px #253b31,
-    0 2px #253b31;
+    -1px -1px #24333b,
+    1px 1px #24333b,
+    0 2px #24333b;
 }
 .packet-label[hidden] {
   display: none;
@@ -569,9 +569,9 @@ select:focus-visible {
 .packet-label.packet-chat {
   height: 64px;
   padding: 4px 7px;
-  border: 1px solid #525c48;
-  background: #f0ead8;
-  color: #30382b;
+  border: 1px solid #54636a;
+  background: #edf1f3;
+  color: #293239;
   text-shadow: none;
   white-space: normal;
   text-align: left;
