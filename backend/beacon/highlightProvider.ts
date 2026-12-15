@@ -38,7 +38,7 @@ export function chooseHighlightCandidates(packets: BeaconPacketSummary[]) {
 }
 
 export function preferBeaconHighlights(primary: PacketHighlight[], fallback: PacketHighlight[]) {
-  return (['distance', 'observers'] as const).flatMap((kind) => {
+  return (['distance', 'observers'] as const).flatMap<PacketHighlight>((kind) => {
     const upstream = primary.find((item) => item.kind === kind)
     const local = fallback.find((item) => item.kind === kind)
     return upstream ? [{...upstream, source: 'beacon' as const}] : local ? [{...local, source: 'sqlite' as const}] : []
