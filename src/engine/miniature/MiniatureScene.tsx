@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import {MiniatureSky, horizonFog} from './sky'
 import {createPortal} from 'react-dom'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -133,6 +134,7 @@ export function MiniatureScene(props: Props) {
       1,
       5000000,
     )
+    const sky = new MiniatureSky(scene)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = false
     controls.enablePan = true
@@ -303,6 +305,7 @@ export function MiniatureScene(props: Props) {
       d.textScale = String(latest.current.textScale)
       d.theme = latest.current.appearance.theme
       d.daylight = daylight.toFixed(3)
+      d.sky = 'gradient'
       d.labelMode = latest.current.labels ? 'names' : 'dots'
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
@@ -646,11 +649,13 @@ export function MiniatureScene(props: Props) {
       camera.near = clip.near
       camera.far = clip.far
       if (scene.fog instanceof THREE.Fog) {
-        scene.fog.near = Math.max(1500, range * 3)
-        scene.fog.far = Math.max(5000, range * 9)
+        const fog = horizonFog(range,controls.getPolarAngle())
+        scene.fog.near = fog.near
+        scene.fog.far = fog.far
       }
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
+      sky.update(camera)
       const view = latest.current
       // Update instance matrices during a short mode transition, at most
       // 30 Hz. The collision layout is only solved when membership changes.
@@ -991,6 +996,7 @@ export function MiniatureScene(props: Props) {
       haze.copy(nightHaze).lerp(dayHaze, daylight)
       if (scene.background instanceof THREE.Color) scene.background.copy(haze)
       if (scene.fog instanceof THREE.Fog) scene.fog.color.copy(haze)
+      sky.lighting(haze,daylight)
     }
     function updateLighting() {
       const theme = latest.current.appearance.theme
@@ -1034,6 +1040,7 @@ export function MiniatureScene(props: Props) {
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restored)
       network.dispose()
+      sky.dispose()
       chunks.dispose()
       renderer.dispose()
       canvas.remove()

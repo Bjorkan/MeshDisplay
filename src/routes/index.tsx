@@ -9,6 +9,9 @@ import {qualitySchema} from '../shared/quality'
 import {PRESENTATION_IDLE_MS, worldTextScale} from '../shared/displayDefaults'
 import {themeSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
+import {normalizeIatas, regionCatalogSchema} from '../shared/regions'
+import {RetroIcon} from '../components/RetroIcon'
+import {RegionPicker} from '../components/RegionPicker'
 
 const MiniatureScene = lazy(() =>
   import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})),
@@ -16,7 +19,8 @@ const MiniatureScene = lazy(() =>
 const search = z.object({
   labels: z.boolean().catch(true),
   packetNames: z.boolean().catch(true),
-  publicChat: z.boolean().catch(false),
+  publicChat: z.boolean().catch(true),
+  iata: z.unknown().optional().transform(normalizeIatas),
   nodeReactions: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
   theme: themeSchema.optional().catch(undefined),
@@ -34,7 +38,6 @@ export const Route = createFileRoute('/')({
     </ClientOnly>
   ),
 })
-const key = ['snapshot'] as const
 function Display() {
   const prefs = Route.useSearch(),
     navigate = Route.useNavigate(),
@@ -54,6 +57,19 @@ function Display() {
     return () => window.removeEventListener('resize', resize)
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [regionsOpen, setRegionsOpen] = useState(false)
+  const [localScope, setLocalScope] = useState<string | undefined>(() => {
+    try {return normalizeIatas(localStorage.getItem('meshdisplay.regions'))} catch {return undefined}
+  })
+  const catalog = useQuery({queryKey:['regions'],queryFn:async({signal})=>{
+    const response=await fetch('/api/regions',{signal})
+    if(!response.ok)throw Error('Region catalogue unavailable')
+    return regionCatalogSchema.parse(await response.json())
+  },refetchInterval:query=>query.state.data?.ready?60000:5000,staleTime:10000})
+  const lockedScope = prefs.iata
+  const scope = lockedScope ?? localScope ?? (catalog.data?.ready ? catalog.data.defaultSelection : '')
+  const scopeQuery = scope ? '?iata='+encodeURIComponent(scope) : ''
+  const key = useMemo(()=>['snapshot',scope] as const,[scope])
   const mapSettings = useQuery({
     queryKey: ['map-config'],
     queryFn: async ({signal}) => {
@@ -76,7 +92,7 @@ function Display() {
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
-      const r = await fetch('/api/snapshot', {signal})
+      const r = await fetch('/api/snapshot' + scopeQuery, {signal})
       if (!r.ok) throw new Error('Snapshot unavailable')
       const next = parseSnapshot(await r.json()) as Snapshot
       const current = client.getQueryData<Snapshot>(key)
@@ -86,6 +102,8 @@ function Display() {
     staleTime: 1000,
   })
   useEffect(() => {
+    setTrafficBatch(undefined)
+    setLive(false)
     let socket: WebSocket | undefined,
       timer: ReturnType<typeof setTimeout> | undefined,
       stopped = false
@@ -93,10 +111,11 @@ function Display() {
     const connect = () => {
       if (stopped) return
       socket = new WebSocket(
-        (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/live',
+        (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/live' + scopeQuery,
       )
-      socket.onopen = () => setLive(true)
+      socket.onopen = () => {if(!stopped)setLive(true)}
       socket.onmessage = (event) => {
+        if(stopped)return
         if (typeof event.data === 'string' && event.data !== 'changed') {
           try {
             const payload: unknown = JSON.parse(event.data)
@@ -121,7 +140,7 @@ function Display() {
         }, 100)
       }
       socket.onclose = () => {
-        setLive(false)
+        if (!stopped) setLive(false)
         if (!stopped) timer = setTimeout(connect, 3000)
       }
       socket.onerror = () => socket?.close()
@@ -133,7 +152,7 @@ function Display() {
       clearTimeout(refresh)
       socket?.close()
     }
-  }, [client])
+  }, [client, key, scopeQuery])
   const data = query.data
   const mapData = useMemo(
     () => (data ? trafficView(data, trafficBatch, 'traffic') : data),
@@ -147,6 +166,7 @@ function Display() {
   }
   const resumePresentation = useCallback(() => {
     setSettingsOpen(false)
+    setRegionsOpen(false)
     setAwake(false)
     void navigate({search: (old) => ({...old, selected: undefined}), replace: true})
   }, [navigate])
@@ -178,13 +198,23 @@ function Display() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || presenting) return
       e.preventDefault()
-      if (settingsOpen) setSettingsOpen(false)
+      if (regionsOpen) setRegionsOpen(false)
+      else if (settingsOpen) setSettingsOpen(false)
       else if (prefs.selected) select(null)
       else resumePresentation()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [settingsOpen, prefs.selected, presenting, resumePresentation])
+  }, [regionsOpen, settingsOpen, prefs.selected, presenting, resumePresentation])
+  const applyRegions = (selection:string) => {
+    if (lockedScope) return
+    try {localStorage.setItem('meshdisplay.regions',selection)} catch {/* optional persistence */}
+    setLocalScope(selection)
+    setRegionsOpen(false)
+    setSettingsOpen(false)
+    setAwake(false)
+    void navigate({search:old=>({...old,selected:undefined}),hash:'',replace:true})
+  }
   if (!data)
     return (
       <main className="loading">
@@ -204,6 +234,7 @@ function Display() {
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           {effectiveMapConfig ? (
             <MiniatureScene
+              key={scope}
               data={mapData ?? data}
               creditsHost={creditsHost}
               mapConfig={effectiveMapConfig}
@@ -249,15 +280,19 @@ function Display() {
       {!presenting && (
         <footer>
           <div className="controls">
-            <button type="button" onClick={() => toggle('labels')} aria-pressed={prefs.labels}>
-              labels
+            <button type="button" className="retro-button" title="Station labels" aria-label="labels" onClick={() => toggle('labels')} aria-pressed={prefs.labels}>
+              <RetroIcon name="labels"/>
             </button>
+            {!lockedScope && <button type="button" className="retro-button" title="Select regions" aria-label="Select regions" aria-expanded={regionsOpen} onClick={()=>{setSettingsOpen(false);setRegionsOpen(true)}}><RetroIcon name="regions"/></button>}
             <button
               type="button"
+              className="retro-button"
+              title="Settings"
+              aria-label="Settings"
               aria-expanded={settingsOpen}
               onClick={() => setSettingsOpen((open) => !open)}
             >
-              Settings
+              <RetroIcon name="settings"/>
             </button>
             {settingsOpen && (
               <section className="settings-panel" aria-label="Map settings">
@@ -265,10 +300,12 @@ function Display() {
                   <h2>Map settings</h2>
                   <button
                     type="button"
+                    className="retro-button"
+                    title="Close map settings"
                     aria-label="Close map settings"
                     onClick={() => setSettingsOpen(false)}
                   >
-                    ×
+                    <RetroIcon name="close"/>
                   </button>
                 </div>
                 <label>
@@ -279,15 +316,14 @@ function Display() {
                   />
                   Packet names and addresses
                 </label>
-                <label>
+                {mapSettings.data?.publicChatEnabled && <label>
                   <input
                     type="checkbox"
-                    checked={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
-                    disabled={!mapSettings.data?.publicChatEnabled}
+                    checked={prefs.publicChat}
                     onChange={() => toggle('publicChat')}
                   />
                   Public channel text (reported sender)
-                </label>
+                </label>}
                 <label>
                   <input
                     type="checkbox"
@@ -344,12 +380,13 @@ function Display() {
                   ))}
               </select>
             )}
-            <button type="button" onClick={resumePresentation}>
-              Resume presentation
+            <button type="button" className="retro-button" aria-label="Resume presentation" title="Resume presentation" onClick={resumePresentation}>
+              <RetroIcon name="play"/>
             </button>
           </div>
         </footer>
       )}
+      {!presenting && regionsOpen && !lockedScope && <RegionPicker items={catalog.data?.items??[]} selection={scope||catalog.data?.defaultSelection||'all'} ready={catalog.data?.ready??false} onApply={applyRegions} onClose={()=>setRegionsOpen(false)}/>}
       <div className="map-meta" ref={setCreditsHost} />
     </main>
   )
