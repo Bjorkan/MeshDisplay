@@ -9,9 +9,12 @@ import {localFrame} from '../geo/mapFrame'
 import {getStationPlacement, stationPlacementVersion} from './stationPlacement'
 import {trafficFrameDelay} from './performance'
 import {tipHeightM} from './stationModelCatalogue'
+import {pinholeCamera, projectedExtentPx} from './stationModels'
+import {PacketInstances} from './packetInstances'
+import {packetSizeM, type PacketPresentation} from '../../shared/packetModels'
 import type {MapConfig} from '../../shared/mapConfig'
 
-export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean}
+export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean} & PacketPresentation
 
 /** Traffic presentation sizes in world metres. Independent of landmark
  * dimensions: arcs stay readable without tracking any node height. */
@@ -40,6 +43,7 @@ export function stationLayer(
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
   const linkBaseOpacity = 0.9
   let map: LibreMap | undefined
+  const packets = new PacketInstances(objects, () => map?.triggerRepaint())
   let lastSample = -Infinity
   let dirty = true
   let previous: StationView | undefined
@@ -59,6 +63,7 @@ export function stationLayer(
     b: THREE.Vector3
     time: number
     trafficAt: number | null
+    payloadType: number | null | undefined
     persistent: boolean
     opacity: number
   }
@@ -150,6 +155,7 @@ export function stationLayer(
           b: b.clone(),
           time: link.time,
           trafficAt: linkTrafficTime(link),
+          payloadType: link.payloadType,
           persistent: !!link.persistent,
           opacity: qualityOpacity(link.quality, now),
         }
@@ -157,6 +163,7 @@ export function stationLayer(
       }
       visual.time = link.time
       visual.trafficAt = linkTrafficTime(link)
+      visual.payloadType = link.payloadType
       visual.persistent = !!link.persistent
       visual.opacity = qualityOpacity(link.quality, now)
       visual.mesh.material.color.set(qualityColor(link.quality?.snr))
@@ -202,6 +209,16 @@ export function stationLayer(
       root.updateMatrixWorld(true)
       const wallTime = Date.now()
       let removed = false
+      packets.begin()
+      const showPackets = view.packetDisplay !== 'off'
+      const sizeM = packetSizeM(view.packetSize)
+      const modelMode = showPackets && view.packetDisplay !== 'pulse' && config.quality === 'quality'
+      let packetCamera: ReturnType<typeof pinholeCamera> | undefined
+      if (modelMode && !reducedMotion && map && [...visuals.values()].some((visual) => visual.trafficAt != null && wallTime - visual.trafficAt >= 0 && wallTime - visual.trafficAt < TRAFFIC_PULSE_WINDOW_MS)) {
+        const center = map.getCenter()
+        const altitude = config.terrainEnabled ? renderedElevation(map, [center.lng, center.lat]) ?? 0 : 0
+        packetCamera = pinholeCamera(frame.point(center.lng, center.lat, altitude), center.lat, map.getZoom(), map.getPitch(), map.getBearing(), map.getVerticalFieldOfView(), Math.max(1, map.getCanvas().clientHeight))
+      }
       for (const [key, visual] of visuals) {
         const age = Math.max(0, wallTime - visual.time)
         if (!visual.persistent && age >= LINK_WINDOW_MS) {
@@ -213,14 +230,22 @@ export function stationLayer(
           visual.trafficAt === null
             ? Infinity
             : (wallTime - visual.trafficAt) / TRAFFIC_PULSE_WINDOW_MS
-        visual.pulse.visible = !reducedMotion && t >= 0 && t <= 1
-        if (visual.pulse.visible) visual.curve.getPoint(t, visual.pulse.position)
+        visual.pulse.visible = showPackets && !reducedMotion && t >= 0 && t <= 1
+        if (visual.pulse.visible) {
+          visual.curve.getPoint(t, visual.pulse.position)
+          visual.pulse.scale.setScalar(sizeM / (2 * TRAFFIC_PULSE_RADIUS_M))
+          if (packetCamera && packets.add(visual.payloadType, visual.pulse.position, t, sizeM, projectedExtentPx(sizeM, visual.pulse.position, packetCamera))) visual.pulse.visible = false
+        }
         visual.mesh.material.opacity = visual.persistent
           ? visual.opacity
           : linkBaseOpacity * (1 - age / LINK_WINDOW_MS)
         visual.mesh.visible = visual.mesh.material.opacity > 0.01
       }
-      if (removed && map) map.getContainer().dataset.linkCount = String(visuals.size)
+      packets.end()
+      if (map) {
+        map.getContainer().dataset.packetModels = String(packets.count)
+        if (removed) map.getContainer().dataset.linkCount = String(visuals.size)
+      }
     },
     frame() {
       const now = Date.now()
@@ -248,6 +273,7 @@ export function stationLayer(
       map?.off('sourcedata', sourceChanged)
       lastGood.clear()
       clearObjects()
+      packets.dispose()
       for (const resource of [pulseGeometry, selectedMaterial]) resource.dispose()
       root.removeFromParent()
       map = undefined

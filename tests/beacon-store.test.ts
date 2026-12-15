@@ -372,7 +372,7 @@ test('arches are confirmed jumps: direct or uniquely-resolved path legs', () => 
   // One arch per pair, latest observation wins. The direct jump and the two
   // confirmed relay legs draw; the decoy sender draws nothing.
   expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
-  expect(links.find((l) => l.from === R1 && l.to === obsA)?.confidence).toBe('direct-advert')
+  expect(links.find((l) => l.from === R1 && l.to === obsA)).toMatchObject({confidence: 'direct-advert', payloadType: 4})
   expect(links.filter((l) => l.from === R2 && l.to === '44'.repeat(32))).toHaveLength(1)
   expect(links.filter((l) => l.from === '44'.repeat(32) && l.to === obsA)).toHaveLength(1)
   expect(links.filter((l) => ['direct-advert', 'inferred'].includes(l.confidence))).toHaveLength(

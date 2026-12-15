@@ -187,6 +187,7 @@ export function decorateLinks(
       quality: q,
       persistent: true,
       trafficAt: recent?.time ?? null,
+      payloadType: recent?.payloadType ?? null,
     })
   }
   qualityLinks.sort(

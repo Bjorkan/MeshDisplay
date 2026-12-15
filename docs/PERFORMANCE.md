@@ -187,3 +187,26 @@ or freshness of the signal itself. No repeated polling samples are invented.
 A quality snapshot contains at most 250 pairs; existing renderer caps
 apply after visible endpoint filtering. Static quality arcs do not request
 continuous animation. The station card exposes sample counts and source.
+
+### Approved retro voxel assets v2
+
+The existing station pipeline serves the approved GLBs unchanged from
+`public/models/retro/`. All 27 runtime hashes are checked against the
+imported manifests. Primary sculptures are 30 m high; the optional
+associated Observer terminal is 15 m high. Both use a constant scale 15
+and 8/32/64 CSS-pixel representation thresholds with 15% hysteresis.
+Miniature uses its cheap point markers at distance; native uses native
+markers. The supplied cable connects the named ports along the authored
+northward layout, with gentle slope adaptation; on steep terrain the
+terminal remains independently grounded and the cable is omitted.
+Station and cable batches reuse the authored one/two material primitives.
+
+Payload codes travel on the same link as the newest observation; persistent
+quality edges carry the payload only from real recent traffic. The approved
+packet catalogue maps 0x00–0x0B and 0x0F, with unknown fallback. Quality
+profile can show up to 12 in-flight GLB instances above 12 projected CSS
+pixels; Balanced/Performance and distant packets use existing lightweight
+pulses. Independent Packet animation and Packet size preferences leave
+SNR colours and link visibility intact. Default packet model size is 6 m,
+with 3/12 m options. All 14 packet asset types and the cable are lazy loaded
+from a finite cache. No new renderer or external libraries.

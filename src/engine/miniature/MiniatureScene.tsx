@@ -5,12 +5,13 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import type {MapConfig} from '../../shared/mapConfig'
 import type {Appearance} from '../../shared/appearance'
 import type {Snapshot} from '../../shared/types'
+import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
 import {MiniatureNetwork} from './network'
 
-type Props = {
+type Props = PacketPresentation & {
   data: Snapshot
   mapConfig: MapConfig
   appearance: Appearance
@@ -136,6 +137,7 @@ export function MiniatureScene(props: Props) {
     let lastTraffic: Snapshot['links'] | undefined
     let lastLabels: boolean | undefined
     let lastTrafficEnabled: boolean | undefined
+    let lastPacketSettings = ''
     let lastTheme: Appearance['theme'] | undefined
     let needsNetwork = true
 
@@ -253,6 +255,7 @@ export function MiniatureScene(props: Props) {
       d.stationWorldHeight = '30'
       d.stationMarkers = String(n.stationMarkers)
       d.linkCount = String(n.linkCount)
+      d.packetModels = String(n.packetModels)
       d.linkTriangles = String(n.linkTriangles)
       d.linkStyle = 'retro-beam'
       d.drawCalls = String(renderer.info.render.calls)
@@ -312,15 +315,18 @@ export function MiniatureScene(props: Props) {
       if (moving || disposed || contextLost) return
       const p = latest.current
       const next = stationGeometrySignature(p.data.nodes)
+      const packetSettings = String(p.packetDisplay) + ':' + String(p.packetSize)
       if (
         needsNetwork ||
         next !== signature ||
         p.selectedId !== selected ||
         p.labels !== lastLabels ||
         p.traffic !== lastTrafficEnabled ||
+        packetSettings !== lastPacketSettings ||
         p.data.links !== lastTraffic
       ) {
-        network.update(p.data, p.selectedId, p.labels, p.traffic)
+        network.update(p.data, p.selectedId, p.labels, p.traffic, p, config.quality)
+        lastPacketSettings = packetSettings
         signature = next
         lastTraffic = p.data.links
         lastLabels = p.labels
@@ -492,7 +498,7 @@ export function MiniatureScene(props: Props) {
 
   useEffect(() => {
     update.current?.()
-  }, [props.data, props.selectedId, props.labels, props.traffic, props.appearance.theme])
+  }, [props.data, props.selectedId, props.labels, props.traffic, props.appearance.theme, props.packetDisplay, props.packetSize])
   return (
     <div className="world" data-terrain={status}>
       <div className="map-host miniature-host" ref={host} data-engine="miniature" />

@@ -18,6 +18,8 @@ const search = z.object({
   kiosk: z.boolean().catch(false),
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
+  packetDisplay: z.enum(['auto', 'pulse', 'off']).catch('auto'),
+  packetSize: z.number().min(3).max(12).catch(6),
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   quality: qualitySchema.optional().catch(undefined),
@@ -220,6 +222,8 @@ function Display() {
               appearance={{theme: prefs.theme, weather: prefs.weather, season: prefs.season}}
               labels={prefs.labels}
               traffic={prefs.traffic}
+              packetDisplay={prefs.packetDisplay}
+              packetSize={prefs.packetSize}
               orbit={prefs.orbit && !prefs.selected}
               selectedId={prefs.selected}
               onSelect={select}
@@ -400,6 +404,22 @@ function Display() {
               >
                 <option value="traffic">Live traffic</option>
                 <option value="quality">Network quality (24h)</option>
+              </select>
+              <label>Packet animation</label>
+              <select aria-label="Packet animation" value={prefs.packetDisplay} onChange={(event) =>
+                void navigate({search: (old) => ({...old, packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value)}), replace: true})
+              }>
+                <option value="auto">Models (Quality) / light pulses</option>
+                <option value="pulse">Light pulses only</option>
+                <option value="off">Off (keep links)</option>
+              </select>
+              <label>Packet size</label>
+              <select aria-label="Packet size" value={prefs.packetSize} onChange={(event) =>
+                void navigate({search: (old) => ({...old, packetSize: Number(event.target.value)}), replace: true})
+              }>
+                <option value={3}>Small (3 m)</option>
+                <option value={6}>Normal (6 m)</option>
+                <option value={12}>Large (12 m)</option>
               </select>
               <label>Graphics quality</label>
               <select

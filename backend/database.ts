@@ -545,12 +545,12 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     }
   }
   const seenPairs = new Set<string>()
-  const pushLeg = (from: string, to: string, time: number, confidence: Link['confidence']) => {
+  const pushLeg = (from: string, to: string, time: number, confidence: Link['confidence'], payloadType: number) => {
     if (!ids.has(from) || !ids.has(to) || from === to) return
     const pair = from + '>' + to
     if (seenPairs.has(pair)) return
     seenPairs.add(pair)
-    links.push({id: pair + '@' + String(time), from, to, time, confidence})
+    links.push({id: pair + '@' + String(time), from, to, time, confidence, payloadType: Number.isInteger(payloadType) ? payloadType : null})
   }
   const linkCandidates = db
     .query<Reception & {resolvedPath: string | null}, [number, number]>(
@@ -566,7 +566,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     if (!ids.has(r.observerId)) continue
     if (r.hops === 0) {
       if (!r.senderId || !FULL_KEY.test(r.senderId) || r.senderId === r.observerId) continue
-      pushLeg(r.senderId, r.observerId, r.time, r.kind === 4 ? 'direct-advert' : 'inferred')
+      pushLeg(r.senderId, r.observerId, r.time, r.kind === 4 ? 'direct-advert' : 'inferred', r.kind)
       continue
     }
     const resolved = parsePath(r.resolvedPath)
@@ -579,7 +579,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
       const from = chain[i - 1]
       const to = chain[i]
       if (!from || !to) continue
-      pushLeg(from, to, r.time, 'inferred')
+      pushLeg(from, to, r.time, 'inferred', r.kind)
     }
   }
   const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality)

@@ -58,6 +58,7 @@ export type Link = {
   quality?: LinkQuality
   persistent?: boolean
   trafficAt?: number | null
+  payloadType?: number | null
 }
 /**
  * One logical radio packet correlated across observers. Receptions that

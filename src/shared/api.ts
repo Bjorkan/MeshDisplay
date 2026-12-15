@@ -77,6 +77,7 @@ const linkSchema = z.object({
   quality: linkQualitySchema.optional(),
   persistent: z.boolean().optional(),
   trafficAt: z.number().nullable().optional(),
+  payloadType: z.number().int().nullable().optional(),
 })
 const logicalPacketSchema = z.object({
   id: z.string(),

@@ -146,3 +146,15 @@ test('Exported dimensions match the reference heights in every LOD', async () =>
     }
   }
 })
+
+test('All approved packet and cable GLBs match the supplied manifest hashes', async () => {
+  const packets = await Bun.file(new URL('packet_manifest.json', ASSETS)).json() as {models: Record<string, {file: string; sha256: string; file_bytes: number; payload: string}>}
+  const station = await Bun.file(new URL('manifest.json', ASSETS)).json() as {accessories: Record<string, {file: string; sha256: string; file_bytes: number}>}
+  const assets = [...Object.values(packets.models), ...Object.values(station.accessories)]
+  expect(assets).toHaveLength(15)
+  for (const asset of assets) {
+    const bytes = await Bun.file(new URL(asset.file, PUBLIC)).arrayBuffer()
+    expect(bytes.byteLength).toBe(asset.file_bytes)
+    expect(new Bun.CryptoHasher('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
+  }
+})
