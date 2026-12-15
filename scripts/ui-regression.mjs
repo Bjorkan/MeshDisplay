@@ -347,7 +347,7 @@ try {
     console.log('Miniature city pan metrics:', metrics)
     assert.equal(await host.getAttribute('data-terrain-drape-size'), '256')
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '32')
-    assert.ok(metrics.cachedChunks <= 64)
+    assert.ok(metrics.cachedChunks <= 112)
     assert.ok(metrics.buildingCount <= 25 * 512)
     assert.ok(
       metrics.buildingCount >= 25 * 400,

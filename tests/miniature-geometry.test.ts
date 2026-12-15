@@ -2,6 +2,10 @@ import {expect, test} from 'bun:test'
 import {
   cover,
   horizonCover,
+  horizonLayers,
+  tileExtent,
+  containsExtent,
+  HORIZON_RADIUS_M,
   chunkLevel,
   prefetchLevel,
   buildingBudget,
@@ -162,13 +166,18 @@ test('adjacent LOD warms before crossing the hysteresis boundary in either direc
   expect(prefetchLevel(4, 3, -1)).toBe(3)
 })
 
-test('close terrain gets a bounded half-resolution horizon at twice the tile scale', () => {
+test('close terrain has nested broad and intermediate covers in every direction', () => {
   const [x, y] = world(14.16, 57.78)
+  const frame = frameAt(14.16, 57.78)
   const detail = cover(x, y, 17)
-  const outer = horizonCover(detail)
-  expect(outer.length).toBeGreaterThan(0)
-  expect(outer.length).toBeLessThanOrEqual(MAX_CHUNKS)
-  expect(outer.every((tile) => tile.z === 13)).toBe(true)
-  expect(horizonCover(cover(x, y, 10))).toEqual([])
-  expect(cameraClipRange(900).far).toBe(40000)
+  const layers = horizonLayers(detail, frame.metres)
+  expect(layers).toHaveLength(2)
+  expect(horizonCover(detail, frame.metres).length).toBeLessThanOrEqual(32)
+  const outer = tileExtent(layers[0])
+  expect(containsExtent(outer, tileExtent(layers[1]))).toBe(true)
+  expect(containsExtent(tileExtent(layers[1]), tileExtent(detail))).toBe(true)
+  const distance = Math.min(x - outer.minX, outer.maxX - x, y - outer.minY, outer.maxY - y)
+  expect(distance * frame.metres).toBeGreaterThanOrEqual(HORIZON_RADIUS_M)
+  expect(cameraClipRange(900).far).toBe(60000)
+  expect(horizonLayers(cover(x, y, 4), frame.metres)).toEqual([])
 })

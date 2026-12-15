@@ -326,6 +326,7 @@ export function MiniatureScene(props: Props) {
       d.cameraSubject = director.subject ?? ''
       d.cameraNeighbor = director.neighborSubject ?? ''
       d.horizonChunks = String(s.horizonChunks)
+      d.horizonLevels = s.horizonLevels
       d.cameraFollowing = String(!!following)
       d.cameraReplay = replayReady ? (replay?.kind ?? 'off') : 'off'
       d.cameraFlyover = areaGlide ? 'approach' : flight && glideActive ? 'glide' : 'off'
