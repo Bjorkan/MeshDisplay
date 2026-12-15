@@ -41,7 +41,6 @@ type Props = PacketPresentation & {
   mapConfig: MapConfig
   appearance: Appearance
   creditsHost: HTMLDivElement | null
-  fullscreenHost: HTMLDivElement | null
   labels: boolean
   presentationLocked: boolean
   textScale: number
@@ -1066,20 +1065,6 @@ export function MiniatureScene(props: Props) {
         <div className="loading">Miniature terrain unavailable. Retrying…</div>
       )}
       {props.creditsHost && createPortal(<Credits config={config} />, props.creditsHost)}
-      {props.fullscreenHost &&
-        createPortal(
-          <button
-            type="button"
-            aria-label="Toggle fullscreen"
-            onClick={() => {
-              if (document.fullscreenElement) void document.exitFullscreen()
-              else void document.documentElement.requestFullscreen()
-            }}
-          >
-            Fullscreen
-          </button>,
-          props.fullscreenHost,
-        )}
     </div>
   )
 }

@@ -152,8 +152,6 @@ async function ready(page, path, title) {
   if (!url.searchParams.has('quality')) url.searchParams.set('quality', 'quality')
   const response = await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000})
   assert(response?.ok(), 'Document HTTP response failed')
-  if (url.searchParams.get('kiosk') !== 'true')
-    await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
   const canvas = page.locator('.scene canvas')
   await canvas.waitFor({state: 'visible', timeout: 30000})
   const bounds = await canvas.boundingBox()
@@ -171,6 +169,11 @@ async function ready(page, path, title) {
     undefined,
     {timeout: 15000},
   )
+  // Test setup enters the real temporary Explore mode by pressing the map.
+  if (url.searchParams.get('kiosk') !== 'true') {
+    if (await page.locator('.display.presenting').count()) await page.mouse.click(24, 80)
+    await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
+  }
   await page.evaluate(() => document.fonts.ready)
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
@@ -360,8 +363,7 @@ try {
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(cityNodes[20].id)
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
     assert.equal(await page.getByRole('combobox', {name: 'Link display'}).count(), 0)
-    await page.getByRole('button', {name: 'Station details'}).click()
-    await page.getByRole('region', {name: 'Connection quality'}).waitFor()
+    assert.equal(await page.getByRole('button', {name: 'Station details'}).count(), 0)
     await page.waitForFunction(
       () => Number(document.querySelector('.map-host')?.dataset.linkCount) > 0,
     )
@@ -647,24 +649,15 @@ try {
       () =>
         Number(document.querySelector('[data-link-count]')?.getAttribute('data-link-count')) > 0,
     )
-    await page.getByRole('button', {name: /fullscreen/i}).waitFor()
+    assert.equal(await page.getByRole('button', {name: /fullscreen/i}).count(), 0)
     await page.locator('.miniature-credits').waitFor()
     await page.locator('.header').waitFor({state: 'visible'})
     await page.locator('footer').waitFor({state: 'visible'})
     await page.getByRole('button', {name: 'labels', exact: true}).click()
     await page.locator('.map-host[data-label-mode="dots"]').waitFor()
-    await page.getByRole('button', {name: 'traffic', exact: true}).click()
-    await page
-      .locator('button[aria-pressed="false"]')
-      .filter({hasText: /^traffic$/})
-      .waitFor()
-    assert.equal(
-      await page.getByRole('button', {name: 'traffic', exact: true}).getAttribute('aria-pressed'),
-      'false',
-    )
-    await page.waitForFunction(
-      () => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0',
-    )
+    for (const name of ['traffic', 'orbit', 'Autopilot', 'Exit presentation', 'Station details']) {
+      assert.equal(await page.getByRole('button', {name, exact: true}).count(), 0)
+    }
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
     await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
     await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
@@ -688,15 +681,20 @@ try {
     assert.equal(await page.locator('.display.presenting').count(), 1)
     assert.equal(new URL(page.url()).hash, bookmark)
     await page.mouse.click(400, 300)
-    await page.getByRole('button', {name: 'Exit presentation'}).waitFor()
+    await page.getByRole('button', {name: 'Resume presentation'}).waitFor()
     await page.getByRole('button', {name: 'Resume presentation'}).click()
     await page.locator('.display.presenting').waitFor()
     assert.equal(await page.locator('.header, footer').count(), 0)
     await page.mouse.click(400, 300)
-    await page.getByRole('button', {name: 'Exit presentation'}).click()
-    await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
-    await page.getByRole('button', {name: 'Presentation', exact: true}).click()
+    await page.getByRole('button', {name: 'Resume presentation'}).waitFor()
+    await page.clock.install()
+    await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
+    await page.getByRole('button', {name: 'Settings', exact: true}).click()
+    assert.equal(await page.getByRole('checkbox', {name: 'Resume presentation after 2 minutes'}).count(), 0)
+    await page.clock.fastForward(121000)
     await page.locator('.display.presenting').waitFor()
+    assert.equal(await page.locator('.header, footer, .settings-panel').count(), 0)
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('selected'))
   })
   await scenario('touch-presentation', {width: 1280, height: 800}, fixture, async (page) => {
     await ready(page, '/?kiosk=true&tour=false&orbit=false', fixture.site.name)
@@ -733,7 +731,7 @@ try {
   })
   await fetch(fixtureOrigin + '/control', {method: 'POST'})
   await scenario('continuous-orbit', desktop, fixture, async (page) => {
-    await ready(page, '/?orbit=true#map=14/57.782/14.162/-28/40', fixture.site.name)
+    await ready(page, '/?kiosk=true&orbit=false&tour=false#map=14/57.782/14.162/-28/40', fixture.site.name)
     const host = page.locator('.map-host')
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'true',
@@ -752,10 +750,12 @@ try {
     assert.equal(new URL(page.url()).hash, bookmark, 'Orbit must not rewrite a camera bookmark')
     await page.mouse.move(desktop.width / 2, desktop.height / 2)
     await page.mouse.wheel(0, -100)
+    assert.equal(await host.getAttribute('data-camera-orbit'), 'true')
+    await page.mouse.click(24, 80)
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'false',
     )
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('orbit') === 'false')
+    await page.locator('.display.explore').waitFor()
   })
   await scenario('smooth-focus', desktop, fixture, async (page) => {
     await ready(page, '/?orbit=false#map=14/57.782/14.162/-28/40', fixture.site.name)
@@ -783,17 +783,20 @@ try {
     )
   })
   await scenario('camera-tour', desktop, fixture, async (page) => {
-    await ready(page, '/?tour=true&orbit=false#map=14/57.782/14.162/-28/40', fixture.site.name)
+    await ready(page, '/?kiosk=true&tour=false&orbit=false#map=14/57.782/14.162/-28/40', fixture.site.name)
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraTour === 'overview',
     )
     assert.equal(new URL(page.url()).searchParams.get('selected'), null)
     await page.mouse.move(desktop.width / 2, desktop.height / 2)
     await page.mouse.wheel(0, -100)
+    assert.equal(await page.locator('.display.presenting').count(), 1)
+    await page.mouse.click(24, 80)
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraTour === 'off',
     )
-    await page.waitForFunction(() => new URL(location.href).searchParams.get('tour') === 'false')
+    await page.getByRole('button', {name: 'Resume presentation'}).click()
+    await page.locator('.map-host[data-camera-tour="overview"]').waitFor()
   })
   await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
   const followNodes = [
@@ -812,11 +815,10 @@ try {
       })
       await ready(
         page,
-        '/?tour=false&quality=performance#map=15.7/57.7826/14.1618/-28/40',
+        '/?kiosk=true&quality=performance#map=15.7/57.7826/14.1618/-28/40',
         fixture.site.name,
       )
       await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-      await page.getByRole('button', {name: 'Autopilot', exact: true}).click()
       await page.locator('.map-host[data-camera-tour="overview"]').waitFor()
       let sequence = 0
       const emit = () => {
@@ -858,7 +860,7 @@ try {
         assert.ok(Math.abs(Number(await host.getAttribute('data-camera-range')) - range) < 0.1)
         assert.equal(new URL(page.url()).hash, bookmark)
         await page.mouse.move(512, 384)
-        await page.mouse.wheel(0, -100)
+        await page.mouse.click(24, 80)
         await page
           .locator('.map-host[data-camera-following="false"][data-camera-tour="off"]')
           .waitFor()

@@ -4,7 +4,7 @@ A single-container, self-hosted MeshCore network display for clubs and public sc
 
 ## Development preview
 
-This is a development preview. The Miniature renderer loads real elevation and vector tiles directly in the browser and renders a simplified retro world in Three.js. No simulated nodes or traffic are injected. Select a station for a world-anchored bubble (`?selected=`); open Station details only when needed. Escape closes the current interaction. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
+This is a development preview. The Miniature renderer loads real elevation and vector tiles directly in the browser and renders a simplified retro world in Three.js. No simulated nodes or traffic are injected. Select a station for a world-anchored bubble (`?selected=`); Escape closes the current interaction or resumes presentation. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
 
 ```sh
 cp .env.example .env
@@ -12,7 +12,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Open http://localhost:3000/?kiosk=true for a presentation without permanent controls or statistics. Autopilot is the default in presentation; add `&tour=false` for a fixed view or `&tour=false&orbit=true` for a rotating view. A pointer press (mouse click or touch) reveals Explore and pauses the automatic camera. Hover, wheel and keyboard input do not interrupt Presentation. Resume presentation explicitly, or enable automatic resumption after two minutes without interaction. Escape exits presentation when no other interaction is open. One container and one named volume. No broker or separate database is deployed. Leave BEACON_URL empty to inspect the empty UI without an upstream. Do not expose this unauthenticated display/API directly to the internet.
+Open http://localhost:3000/ for the always-on presentation without permanent controls or statistics. Autopilot and live traffic are built in. A pointer press reveals temporary Explore; hover, wheel and keyboard alone do not interrupt Presentation. Resume presentation explicitly or after two minutes without interaction, even when settings or a station selection is open. Escape closes an open panel or selection, then resumes presentation. One container and one named volume. No broker or separate database is deployed. Leave BEACON_URL empty to inspect the empty UI without an upstream. Do not expose this unauthenticated display/API directly to the internet.
 
 For development: `bun install`, then `bun run backend` and `bun run dev` in two terminals. Production uses a single Bun process and port.
 
@@ -33,7 +33,7 @@ Packet names come from confidently resolved Beacon identities, not the intermedi
 
 ## Automatic lighting
 
-Presentation defaults to `theme=auto`; Explore retains its daylight default. Explicit `theme=day` and `theme=night` lock the lighting. Set `SITE_TIME_ZONE` to an IANA zone such as `Europe/Stockholm` for the displayed site; an empty value uses the browser's local clock. Auto uses an illustrative local-time dawn (06–08) and dusk (18–20), not measured weather or astronomical sunrise. Lighting and fog blend without rebuilding terrain or resetting traffic.
+Both Presentation and Explore default to `theme=auto`. Explicit `theme=day` and `theme=night` lock the lighting. Set `SITE_TIME_ZONE` to an IANA zone such as `Europe/Stockholm` for the displayed site; an empty value uses the browser's local clock. Auto uses an illustrative local-time dawn (06–08) and dusk (18–20), not measured weather or astronomical sunrise. Lighting and fog blend without rebuilding terrain or resetting traffic.
 
 ## Historical highlights
 
@@ -80,4 +80,4 @@ MeshDisplay uses exactly two project typefaces: **Pixelify Sans** (400–700, di
 
 Visual relief is fixed at twice the real elevation to make hills and valleys legible. The former `MAP_TERRAIN_EXAGGERATION` environment variable is no longer used. Station and packet anchors and camera clearance use the rendered terrain, not a second unscaled surface.
 
-Real 3D terrain, live-traffic links, station bubbles, automatic world text and the normal 64 CSS-pixel peak packet size are fixed design defaults. The old terrain, linkMode, textScale, bubbles, packetFollow, historicalReplays and packetSize URL options are ignored. Connection-quality details remain available in station details. Terrain provider failures use the existing retry/fallback state, not a selectable flat map.
+Real 3D terrain, live-traffic links, station bubbles, automatic world text and the normal 64 CSS-pixel peak packet size are fixed design defaults. The old terrain, linkMode, textScale, bubbles, packetFollow, historicalReplays and packetSize URL options are ignored. Station information is shown through the world-anchored station bubble; there is no separate station details panel. Terrain provider failures use the existing retry/fallback state, not a selectable flat map.

@@ -48,7 +48,7 @@ try {
     if (group === 'overview' && !overview) continue
     if (group === 'detail' && (overview || appearance)) continue
     if (group === 'appearance' && !appearance) continue
-    const page = await browser.newPage({viewport})
+    const page = await browser.newPage({viewport, reducedMotion: name === 'kiosk' ? 'reduce' : 'no-preference'})
     const errors = []
     const diagnostics = new Set()
     const requests = {tiles: 0}
@@ -81,6 +81,8 @@ try {
       if (expectation === 'focus') {
         const response = await page.goto(base, {waitUntil: 'domcontentloaded'})
         assert.ok(response?.ok(), 'Document request failed')
+        await page.locator('.scene canvas').waitFor({timeout: 90000})
+        await page.mouse.click(24, 80)
         await page.getByText('CONNECTED', {exact: true}).waitFor({timeout: 90000})
         const snapshot = await (await page.request.get(base + '/api/snapshot')).json()
         const node = snapshot.nodes.find(
@@ -103,6 +105,8 @@ try {
         )
         assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
       } else {
+        await page.locator('.scene canvas').waitFor({timeout: 90000})
+        if (await page.locator('.display.presenting').count()) await page.mouse.click(24, 80)
         await page.getByText('CONNECTED', {exact: true}).waitFor({timeout: 90000})
       }
       await page.waitForFunction(
