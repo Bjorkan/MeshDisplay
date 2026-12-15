@@ -29,3 +29,34 @@ export type PacketPresentation = {packetDisplay?: 'auto' | 'pulse' | 'off'; pack
 export function packetSizeM(value: number | undefined): number {
   return value != null && Number.isFinite(value) ? Math.min(12, Math.max(3, value)) : 6
 }
+
+/** Legacy URL values select peak apparent size, not physical radio metres. */
+export function packetPeakPx(value: number | undefined): number {
+  const size = packetSizeM(value)
+  return size <= 6 ? 40 + ((size - 3) * 24) / 3 : 64 + ((size - 6) * 32) / 6
+}
+
+/** A smooth popcorn envelope, with the largest symbol halfway along the hop. */
+export function packetPopScale(t: number): number {
+  const progress = Math.max(0, Math.min(1, t))
+  const rise = 1 - Math.abs(2 * progress - 1)
+  return 0.22 + 0.78 * rise * rise * (3 - 2 * rise)
+}
+
+export function packetModelPresentation(
+  value: number | undefined,
+  pixelsPerMetre: number,
+  t: number,
+) {
+  if (!Number.isFinite(pixelsPerMetre) || pixelsPerMetre <= 0) return null
+  const peakPx = packetPeakPx(value)
+  const peakM = Math.min(1600, peakPx / pixelsPerMetre)
+  const factor = packetPopScale(t)
+  return {
+    sizeM: peakM * factor,
+    extentPx: peakM * pixelsPerMetre * factor,
+    // Decide from the peak, not the current envelope: don't switch from
+    // pulse to model and back just because the packet is taking off.
+    useModel: peakM * pixelsPerMetre >= Math.min(peakPx, 32),
+  }
+}

@@ -1,5 +1,11 @@
 import {expect, test} from 'bun:test'
-import {packetAssetName, packetSizeM} from '../src/shared/packetModels'
+import {
+  packetAssetName,
+  packetModelPresentation,
+  packetPeakPx,
+  packetPopScale,
+  packetSizeM,
+} from '../src/shared/packetModels'
 
 test('packet asset mapping follows every approved protocol code and unknown fallback', async () => {
   const manifest = (await Bun.file(
@@ -15,4 +21,21 @@ test('packet asset mapping follows every approved protocol code and unknown fall
   expect(packetSizeM(undefined)).toBe(6)
   expect(packetSizeM(100)).toBe(12)
   expect(packetSizeM(0)).toBe(3)
+})
+
+test('popcorn envelope peaks mid-hop and remains symmetric', () => {
+  expect([3, 6, 12].map(packetPeakPx)).toEqual([40, 64, 96])
+  expect(packetPopScale(0)).toBeCloseTo(0.22)
+  expect(packetPopScale(0.25)).toBeCloseTo(packetPopScale(0.75))
+  expect(packetPopScale(0.5)).toBe(1)
+  expect(packetPopScale(1)).toBeCloseTo(0.22)
+  expect(packetPopScale(0.25)).toBeGreaterThan(packetPopScale(0))
+})
+
+test('camera-relative size keeps models readable without mid-hop LOD changes', () => {
+  expect(packetModelPresentation(12, 4, 0.5)?.extentPx).toBe(96)
+  expect(packetModelPresentation(12, 0.1, 0.5)?.extentPx).toBe(96)
+  expect(packetModelPresentation(12, 0.1, 0)?.useModel).toBe(true)
+  expect(packetModelPresentation(12, 0.01, 0.5)?.useModel).toBe(false)
+  expect(packetModelPresentation(12, 0, 0.5)).toBeNull()
 })

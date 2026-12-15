@@ -3,11 +3,25 @@ import {packetAssetName} from '../../shared/packetModels'
 import {createInstanceBatch, type StationPrimitive} from './stationAssets'
 import {loadRetroAttachment} from './retroAttachments'
 
-const MAX_MODELS = 12
+const MAX_MODELS = 24
 const MAX_CACHED_MODELS = 14
 const REFERENCE_SIZE = 0.4
-const MIN_EXTENT = 12
 type Batch = {primitives: StationPrimitive[]; meshes: THREE.InstancedMesh[]; used: number}
+
+/** Packet glyphs keep their authored colour even in dusk and regional fog. */
+function packetMaterial(material: THREE.Material): THREE.Material {
+  if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshBasicMaterial) {
+    return new THREE.MeshBasicMaterial({
+      color: material.color,
+      map: material.map,
+      vertexColors: material.vertexColors,
+      side: material.side,
+      fog: false,
+      toneMapped: false,
+    })
+  }
+  return material.clone()
+}
 
 /** Bounded, lazily loaded per-payload GPU instances. An unloaded model,
  * distant packet or over-budget packet uses the existing cheap pulse. */
@@ -40,14 +54,9 @@ export class PacketInstances {
     point: THREE.Vector3,
     t: number,
     sizeM: number,
-    extentPx: number,
+    cameraPosition: THREE.Vector3 | undefined,
   ): boolean {
-    if (
-      this.disposed ||
-      this.count >= MAX_MODELS ||
-      !Number.isFinite(extentPx) ||
-      extentPx < MIN_EXTENT
-    )
+    if (this.disposed || this.count >= MAX_MODELS || !Number.isFinite(sizeM) || sizeM <= 0)
       return false
     const name = packetAssetName(payload)
     const batch = this.batches.get(name)
@@ -57,7 +66,17 @@ export class PacketInstances {
         void loadRetroAttachment(name)
           .then((primitives) => {
             if (this.disposed) return
-            const meshes = primitives.map((p) => createInstanceBatch(p, MAX_MODELS))
+            const meshes = primitives.map((p) =>
+              createInstanceBatch(
+                {
+                  ...p,
+                  material: Array.isArray(p.material)
+                    ? p.material.map(packetMaterial)
+                    : packetMaterial(p.material),
+                },
+                MAX_MODELS,
+              ),
+            )
             this.root.add(...meshes)
             this.batches.set(name, {primitives, meshes, used: 0})
             this.ready()
@@ -71,11 +90,11 @@ export class PacketInstances {
     const index = batch.used++
     this.count++
     this.scratch.position.copy(point)
-    this.scratch.rotation.set(
-      0.1 * Math.sin(t * Math.PI * 2),
-      0.45 + t * 0.7,
-      0.06 * Math.sin(t * Math.PI * 2),
-    )
+    // Thin voxel reliefs face the viewer with a small playful wobble.
+    if (cameraPosition) this.scratch.lookAt(cameraPosition)
+    else this.scratch.rotation.set(0, 0, 0)
+    this.scratch.rotateY(0.16 * Math.sin(t * Math.PI * 2))
+    this.scratch.rotateZ(0.08 * Math.sin(t * Math.PI * 2))
     this.scratch.scale.setScalar(sizeM / REFERENCE_SIZE)
     this.scratch.updateMatrix()
     for (const [i, mesh] of batch.meshes.entries())
@@ -101,6 +120,7 @@ export class PacketInstances {
     for (const batch of this.batches.values())
       for (const mesh of batch.meshes) {
         mesh.removeFromParent()
+        for (const material of ([] as THREE.Material[]).concat(mesh.material)) material.dispose()
         mesh.dispose()
       }
     this.batches.clear()

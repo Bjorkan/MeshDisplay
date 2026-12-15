@@ -421,8 +421,8 @@ function Display() {
                   })
                 }
               >
-                <option value="auto">Models (Quality) / light pulses</option>
-                <option value="pulse">Light pulses only</option>
+                <option value="auto">3D models / outlined pulses</option>
+                <option value="pulse">Outlined pulses only</option>
                 <option value="off">Off (keep links)</option>
               </select>
               <label>Packet size</label>
@@ -436,9 +436,9 @@ function Display() {
                   })
                 }
               >
-                <option value={3}>Small (3 m)</option>
-                <option value={6}>Normal (6 m)</option>
-                <option value={12}>Large (12 m)</option>
+                <option value={3}>Small (40 px peak)</option>
+                <option value={6}>Normal (64 px peak)</option>
+                <option value={12}>Large (96 px peak)</option>
               </select>
               <label>Graphics quality</label>
               <select

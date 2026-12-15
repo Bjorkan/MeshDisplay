@@ -412,6 +412,7 @@ export class MiniatureNetwork {
     const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
     const direction = this.camera.getWorldDirection(new THREE.Vector3())
     const offset = new THREE.Vector3()
+    const projected = new THREE.Vector3()
     this.packets.render(
       settings,
       quality,
@@ -420,7 +421,15 @@ export class MiniatureNetwork {
         packetCurve(this.placements.get(event.from)?.tip, this.placements.get(event.to)?.tip),
       (point, size) => {
         const depth = offset.copy(point).sub(this.camera.position).dot(direction)
-        return depth > 1 ? (size * focal) / depth : 0
+        projected.copy(point).project(this.camera)
+        if (
+          depth <= 1 ||
+          Math.abs(projected.x) > 1.15 ||
+          Math.abs(projected.y) > 1.15 ||
+          Math.abs(projected.z) > 1
+        )
+          return 0
+        return (size * focal) / depth
       },
       this.pathsDirty,
     )
