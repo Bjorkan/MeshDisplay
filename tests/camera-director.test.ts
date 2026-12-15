@@ -284,6 +284,7 @@ test('busy diffuse traffic stays in overview even when a replay or packet is off
       confidence: 'inferred' as const,
     })),
   }
+  let overviews = 0
   for (let i = 0; i < 1000; i++) {
     const at = now + i * 100
     const live = {...busy, trafficEvents: busy.trafficEvents.map((e) => ({...e, heardAt: at}))}
@@ -291,8 +292,10 @@ test('busy diffuse traffic stays in overview even when a replay or packet is off
     expect(director.busy).toBe(true)
     if (stop) {
       expect(stop.kind).toBe('overview')
+      overviews++
       director.complete(true)
     }
   }
+  expect(overviews).toBe(1)
   expect(director.state).toBe('overview')
 })

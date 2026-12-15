@@ -211,8 +211,10 @@ export function chooseTrafficNeighborhood(
       const overlap = group.nodeIds.filter((id) => previous.includes(id)).length
       return {group, legs, overlap}
     })
-    .filter(({group, legs, overlap}) =>
-      legs >= 2 && legs >= events.length / 2 && overlap < group.nodeIds.length / 2)
+    .filter(
+      ({group, legs, overlap}) =>
+        legs >= 2 && legs >= events.length / 2 && overlap < group.nodeIds.length / 2,
+    )
     .sort((a, b) => b.legs - a.legs || (b.group.activePairs ?? 0) - (a.group.activePairs ?? 0))
   return ranked[0]?.group
 }

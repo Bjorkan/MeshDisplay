@@ -52,6 +52,7 @@ export class CameraDirector {
   neighborSubject: string | undefined
   private traffic = new TrafficPriority()
   private deferredStation: string | undefined
+  private overviewEstablished = false
   private neighborsPlanned = false
   private neighborQueue: Extract<TourStop, {kind: 'neighbor'}>[] = []
   private remaining = INTRO_MS
@@ -74,6 +75,7 @@ export class CameraDirector {
   reset() {
     this.traffic = new TrafficPriority()
     this.deferredStation = undefined
+    this.overviewEstablished = false
     this.state = 'overview'
     this.subject = undefined
     this.neighborSubject = undefined
@@ -115,23 +117,31 @@ export class CameraDirector {
   /** Overview and city flights remain uninterrupted. Defer close shots
    * without treating an interrupted station/replay as a completed visit. */
   get shouldDeferForTraffic() {
-    return this.busy && (
-      this.state === 'showcase' ||
-      this.state === 'packet-follow' ||
-      this.state === 'replay' ||
-      (this.pending !== undefined &&
-        this.pending.kind !== 'overview' &&
-        this.pending.kind !== 'neighborhood')
+    return (
+      this.busy &&
+      (this.state === 'showcase' ||
+        this.state === 'packet-follow' ||
+        this.state === 'replay' ||
+        (this.pending !== undefined &&
+          this.pending.kind !== 'overview' &&
+          this.pending.kind !== 'neighborhood'))
     )
   }
 
   deferForTraffic() {
     if (!this.shouldDeferForTraffic) return false
     const stop = this.pending
-    const station = stop?.kind === 'station' || stop?.kind === 'neighbor'
-      ? stop.nodeId
-      : this.state === 'showcase' ? this.subject : undefined
-    if (station) this.deferredStation = station
+    const station =
+      stop?.kind === 'station' || stop?.kind === 'neighbor'
+        ? stop.nodeId
+        : this.state === 'showcase'
+          ? this.subject
+          : undefined
+    if (station) {
+      this.deferredStation = station
+      if (stop?.kind === 'neighbor' || this.state === 'showcase')
+        this.visits = Math.max(0, this.visits - 1)
+    }
     if (stop?.kind === 'replay') {
       this.replayed.delete(stop.highlight.packetRef)
       this.nextHighlight = stop.highlight.kind
@@ -211,7 +221,7 @@ export class CameraDirector {
       const previous = this.state === 'neighborhood' ? this.lastNeighborhood : []
       const cluster = chooseTrafficNeighborhood(data, now, previous)
       if (cluster) stop = {kind: 'neighborhood', ...cluster}
-      else if (this.state === 'overview') {
+      else if (this.state === 'overview' && this.overviewEstablished) {
         // Already showing the entire region: don't perform a redundant flight.
         this.remaining = OVERVIEW_MS
         return undefined
@@ -251,6 +261,7 @@ export class CameraDirector {
       this.remaining = REST_MS
       return undefined
     }
+    this.overviewEstablished = false
     this.state = stop.kind === 'packet' ? 'packet-follow' : 'flight'
     this.subject = undefined
     this.pending = stop
@@ -285,6 +296,7 @@ export class CameraDirector {
       this.remaining = stop.activePairs ? CITY_HOLD_MS : SHOWCASE_MS
       this.city = stop.activePairs ? {ids: stop.nodeIds, quietMs: 0, latest: undefined} : undefined
     } else if (stop.kind === 'overview') {
+      this.overviewEstablished = true
       this.state = 'overview'
       this.remaining = OVERVIEW_MS
     } else {

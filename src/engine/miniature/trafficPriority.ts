@@ -16,14 +16,16 @@ export function recentTraffic(data: Snapshot, now: number): TrafficEvent[] {
       const heardAt = linkTrafficTime(link)
       return heardAt == null
         ? []
-        : [{
-            id: link.from + '>' + link.to + '@' + heardAt,
-            from: link.from,
-            to: link.to,
-            heardAt,
-            payloadType: link.payloadType ?? null,
-            confidence: link.confidence,
-          }]
+        : [
+            {
+              id: link.from + '>' + link.to + '@' + heardAt,
+              from: link.from,
+              to: link.to,
+              heardAt,
+              payloadType: link.payloadType ?? null,
+              confidence: link.confidence,
+            },
+          ]
     })
   const unique = new Map<string, TrafficEvent>()
   for (const event of events) {
