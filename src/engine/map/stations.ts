@@ -165,10 +165,7 @@ export function stationLayer(
       )
       projected.position.copy(camera.position)
       const bearing = (map.getBearing() * Math.PI) / 180
-      projected.up
-        .set(Math.cos(bearing), 0, Math.sin(bearing))
-        .cross(camera.direction)
-        .normalize()
+      projected.up.set(Math.cos(bearing), 0, Math.sin(bearing)).cross(camera.direction).normalize()
       projected.lookAt(camera.position.clone().add(camera.direction))
       projected.updateMatrixWorld(true)
       frustum = trafficFrustum(projected)

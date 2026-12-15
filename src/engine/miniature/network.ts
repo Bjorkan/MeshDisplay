@@ -337,11 +337,12 @@ export class MiniatureNetwork {
     }
     const next = new Map<string, THREE.Vector3>()
     const layout = this.presented ?? stationLayout(data.nodes)
-    const reference = this.referenceHeight() ?? this.placements.values().next().value?.ground.y ?? null
+    const reference =
+      this.referenceHeight() ?? this.placements.values().next().value?.ground.y ?? null
     for (const node of data.nodes) {
       if (!needed.has(node.id) || node.lon == null || node.lat == null) continue
       if (!validMapCoordinate(node.lon, node.lat)) continue
-      const coord = layout.get(node.id)?.coord ?? [node.lon, node.lat]
+      const coord: [number, number] = layout.get(node.id)?.coord ?? [node.lon, node.lat]
       const coordinate = coord.join(',')
       const [x, z] = local(this.frame, ...coord)
       const placement = this.placements.get(node.id)
@@ -358,12 +359,17 @@ export class MiniatureNetwork {
       if (altitude === undefined) continue
       const family = familyForKind(node.kind)
       const factor = this.presented?.get(node.id)?.factor ?? 1
-      next.set(node.id, new THREE.Vector3(x, altitude + tipHeightM(family) * (family ? factor : 1), z))
+      next.set(
+        node.id,
+        new THREE.Vector3(x, altitude + tipHeightM(family) * (family ? factor : 1), z),
+      )
     }
     for (const id of this.trafficHeights.keys()) if (!needed.has(id)) this.trafficHeights.delete(id)
     this.pathsDirty ||=
       next.size !== this.trafficTops.size ||
-      [...next].some(([id, point]) => !point.equals(this.trafficTops.get(id) ?? new THREE.Vector3(NaN)))
+      [...next].some(
+        ([id, point]) => !point.equals(this.trafficTops.get(id) ?? new THREE.Vector3(NaN)),
+      )
     this.trafficTops = next
   }
 
@@ -483,8 +489,7 @@ export class MiniatureNetwork {
       settings,
       quality,
       this.camera.position,
-      (event) =>
-        packetCurve(this.trafficTops.get(event.from), this.trafficTops.get(event.to)),
+      (event) => packetCurve(this.trafficTops.get(event.from), this.trafficTops.get(event.to)),
       (point, size) => {
         const depth = offset.copy(point).sub(this.camera.position).dot(direction)
         projected.copy(point).project(this.camera)

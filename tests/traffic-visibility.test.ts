@@ -42,7 +42,14 @@ test('incoming, outgoing and crossing links survive viewport culling and live li
   const data = {
     links: [invisible, crossing, outgoing, incoming],
     trafficEvents: [
-      {id: 'packet', from: 'west', to: 'visible', heardAt: 100, confidence: 'inferred', payloadType: 4},
+      {
+        id: 'packet',
+        from: 'west',
+        to: 'visible',
+        heardAt: 100,
+        confidence: 'inferred',
+        payloadType: 4,
+      },
     ],
   } as Snapshot
   const candidates = (limit: number) =>

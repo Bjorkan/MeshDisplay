@@ -60,8 +60,7 @@ export function visibleTrafficCandidates(
     candidates.push({key, link, curve})
   }
   candidates.sort(
-    (a, b) =>
-      Number(active.has(b.key)) - Number(active.has(a.key)) || b.link.time - a.link.time,
+    (a, b) => Number(active.has(b.key)) - Number(active.has(a.key)) || b.link.time - a.link.time,
   )
   return candidates.slice(0, limit)
 }
