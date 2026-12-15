@@ -21,10 +21,13 @@ const fixture = (generatedAt: number): Snapshot => ({
 test('snapshot cache shares serialized data and refreshes after expiry', () => {
   let now = 1000
   let reads = 0
-  const cache = createSnapshotCache(() => {
-    reads++
-    return fixture(now)
-  }, () => now)
+  const cache = createSnapshotCache(
+    () => {
+      reads++
+      return fixture(now)
+    },
+    () => now,
+  )
   expect(cache.get()).toBe(cache.get())
   expect(reads).toBe(1)
   now += 1000

@@ -283,11 +283,12 @@ export function Scene(props: Props) {
         const now = performance.now()
         if (contextLost || scaleFrame || now - lastScaleChange < 10000) return
         const current = map.getPixelRatio()
-        const next = slowFrames >= 8
-          ? Math.max(minPixelRatio, current - 0.125)
-          : fastFrames >= 90
-            ? Math.min(maxPixelRatio, current + 0.125)
-            : current
+        const next =
+          slowFrames >= 8
+            ? Math.max(minPixelRatio, current - 0.125)
+            : fastFrames >= 90
+              ? Math.min(maxPixelRatio, current + 0.125)
+              : current
         if (next === current) return
         slowFrames = 0
         fastFrames = 0
@@ -330,13 +331,12 @@ export function Scene(props: Props) {
     // extruded buildings.
     const updateBuildings = () => {
       if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
-      if (mapConfig.quality === 'performance') return
+      if (mapConfig.quality !== 'quality') return
       const host = map.getContainer()
       host.dataset.nearbyBuildings = String(
         map.queryRenderedFeatures({layers: ['building-blocks']}).length,
       )
     }
-    map.on('moveend', updateBuildings)
     map.on('idle', () => {
       if (contextLost || !map.style || !map.getLayer('ground')) return
       updateStatus()

@@ -21,30 +21,33 @@ export function stationFeatures(
 ) {
   return {
     type: 'FeatureCollection' as const,
-    features: nodes.slice(0, 500).sort((a, b) => a.id.localeCompare(b.id)).flatMap((node) => {
-      if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return []
-      const modelled = representation ? (representation.get(node.id) ?? 'marker') !== 'marker' : false
-      // Associated observer nodes share their primary's anchor: no second
-      // standalone marker, lower label priority so the primary name wins.
-      const associated = node.kind === 'observer' && !!node.assoc
-      const lift = labelHeightM(modelled ? familyForKind(node.kind) : null)
-      return [
-        {
-          type: 'Feature' as const,
-          id: node.id,
-          geometry: {type: 'Point' as const, coordinates: [node.lon, node.lat]},
-          properties: {
-            nodeId: node.id,
-            name: node.name,
-            kind: node.kind,
-            priority: node.id === selectedId ? 0 : associated ? 2 : 1,
-            model: modelled ? 1 : 0,
-            acc: associated ? 1 : 0,
-            lift,
+    features: nodes
+      .slice(0, 500)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .flatMap((node) => {
+        if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return []
+        const modelled = representation ? (representation.get(node.id) ?? 'marker') !== 'marker' : false
+        // Associated observer nodes share their primary's anchor: no second
+        // standalone marker, lower label priority so the primary name wins.
+        const associated = node.kind === 'observer' && !!node.assoc
+        const lift = labelHeightM(modelled ? familyForKind(node.kind) : null)
+        return [
+          {
+            type: 'Feature' as const,
+            id: node.id,
+            geometry: {type: 'Point' as const, coordinates: [node.lon, node.lat]},
+            properties: {
+              nodeId: node.id,
+              name: node.name,
+              kind: node.kind,
+              priority: node.id === selectedId ? 0 : associated ? 2 : 1,
+              model: modelled ? 1 : 0,
+              acc: associated ? 1 : 0,
+              lift,
+            },
           },
-        },
-      ]
-    }),
+        ]
+      }),
   }
 }
 

@@ -181,7 +181,11 @@ const cityFixture = {
 }
 try {
   await scenario('performance-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
-    await ready(page, '/?quality=performance&orbit=false#map=17/57.782/14.162/-28/52', fixture.site.name)
+    await ready(
+      page,
+      '/?quality=performance&orbit=false#map=17/57.782/14.162/-28/52',
+      fixture.site.name,
+    )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     const host = page.locator('.map-host')
     await page.waitForFunction(() => {

@@ -402,12 +402,16 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     .map((o) => ({...o, presence: presenceOf(o.status, o.lastSeen, now)}))
   const byId = new Map(all.map((n) => [n.id, n]))
   const nodeByUuid = new Map(
-    db.query<{uuid: string; id: string}, []>('SELECT uuid,id FROM nodes WHERE uuid IS NOT NULL')
+    db
+      .query<{uuid: string; id: string}, []>('SELECT uuid,id FROM nodes WHERE uuid IS NOT NULL')
       .all()
       .map((node) => [node.uuid, node.id]),
   )
   const associatedNodes = new Map(
-    db.query<{observerUuid: string; nodeId: string}, []>('SELECT observerUuid,nodeId FROM observer_nodes')
+    db
+      .query<{observerUuid: string; nodeId: string}, []>(
+        'SELECT observerUuid,nodeId FROM observer_nodes',
+      )
       .all()
       .map((row) => [row.observerUuid, row.nodeId]),
   )

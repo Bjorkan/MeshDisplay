@@ -52,7 +52,9 @@ const config = {
 
 test('map config controls optional sources and exaggeration', () => {
   expect(landscapeStyle(mapConfigSchema.parse(config)).terrain?.exaggeration).toBe(1.5)
-  const disabled = landscapeStyle({...config, terrainEnabled: false, vectorEnabled: false})
+  const disabled = landscapeStyle(
+    mapConfigSchema.parse({...config, terrainEnabled: false, vectorEnabled: false}),
+  )
   expect(disabled.terrain).toBeUndefined()
   expect(Object.keys(disabled.sources)).toEqual([])
   expect(disabled.layers.map((layer) => layer.id)).toEqual(['ground'])
