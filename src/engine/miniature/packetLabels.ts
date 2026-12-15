@@ -62,7 +62,10 @@ export class PacketLabels {
     const p = this.projected.copy(position).project(this.camera)
     if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return
     const text = packetLabel(event, (id) => this.names.get(id))
-    const preview = this.publicChat && event.payloadType === 5 ? event.metadata?.publicMessage?.preview : undefined
+    const preview =
+      this.publicChat && event.payloadType === 5
+        ? event.metadata?.publicMessage?.preview
+        : undefined
     const priority =
       Number(!!event.metadata?.sender || !!event.metadata?.recipient) * 2 +
       Number(event.from === this.subject || event.to === this.subject) * 4 +
@@ -87,7 +90,9 @@ export class PacketLabels {
     for (const candidate of this.candidates) {
       if (this.count >= this.budget) break
       if (used.has(candidate.ref)) continue
-      const width = candidate.preview ? Math.min(250, this.width - 12) : Math.min(240, Math.max(50, candidate.text.length * 8 + 12))
+      const width = candidate.preview
+        ? Math.min(250, this.width - 12)
+        : Math.min(240, Math.max(50, candidate.text.length * 8 + 12))
       const labelHeight = candidate.preview ? 64 : 20
       const box = {
         left: candidate.x - width / 2,

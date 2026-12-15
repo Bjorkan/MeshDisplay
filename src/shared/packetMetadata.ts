@@ -42,7 +42,10 @@ export function combinePacketMetadata(
   }
 }
 
-function mergePublicMessage(old: PacketMetadata['publicMessage'], next: PacketMetadata['publicMessage']) {
+function mergePublicMessage(
+  old: PacketMetadata['publicMessage'],
+  next: PacketMetadata['publicMessage'],
+) {
   if (old === null || next === null) return null
   if (!old || !next) return old ?? next
   return old.preview === next.preview && old.sender === next.sender ? old : null

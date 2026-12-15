@@ -144,7 +144,15 @@ function Display() {
     [data, trafficBatch, prefs.linkMode],
   )
   const toggle = (
-    name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles' | 'packetNames' | 'publicChat',
+    name:
+      | 'labels'
+      | 'traffic'
+      | 'orbit'
+      | 'tour'
+      | 'autoResume'
+      | 'bubbles'
+      | 'packetNames'
+      | 'publicChat',
   ) =>
     void navigate({
       search: (old) => ({
@@ -404,7 +412,12 @@ function Display() {
                   Packet names and addresses
                 </label>
                 <label>
-                  <input type="checkbox" checked={prefs.publicChat && mapSettings.data?.publicChatEnabled === true} disabled={!mapSettings.data?.publicChatEnabled} onChange={() => toggle('publicChat')} />
+                  <input
+                    type="checkbox"
+                    checked={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
+                    disabled={!mapSettings.data?.publicChatEnabled}
+                    onChange={() => toggle('publicChat')}
+                  />
                   Public channel text (reported sender)
                 </label>
                 <label>Packet size</label>

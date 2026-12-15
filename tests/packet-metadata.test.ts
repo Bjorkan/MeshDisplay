@@ -94,14 +94,24 @@ test('late metadata changes the active label without replay or restarting the ho
   expect(timeline.sample(2200, () => 'path')).toHaveLength(0)
 })
 
-
 test('Public previews require exact approved channel ID and a unique fresh observed group-text packet', () => {
   const cache = new PacketMetadataCache()
   const packet = observation()
   packet.packet.payloadType = 5
-  cache.observe(packet, () => undefined, () => null, time)
+  cache.observe(
+    packet,
+    () => undefined,
+    () => null,
+    time,
+  )
   const channel = {id: 16, name: 'Public', channelHash: '11', keyKnown: true, isHashtag: false}
-  const message = {packetHash: hash, channelHash: '11', senderName: 'Reported name', content: 'Hello', sentAt: time}
+  const message = {
+    packetHash: hash,
+    channelHash: '11',
+    senderName: 'Reported name',
+    content: 'Hello',
+    sentAt: time,
+  }
   expect(cache.publicMessages(channel, 0, [message], time)).toBe(false)
   expect(cache.publicMessages({...channel, id: 17}, 16, [message], time)).toBe(false)
   expect(cache.publicMessages({...channel, name: 'Private'}, 16, [message], time)).toBe(false)
@@ -109,5 +119,7 @@ test('Public previews require exact approved channel ID and a unique fresh obser
   expect(cache.publicMessages(channel, 16, [message], time + 16000)).toBe(false)
   expect(cache.publicMessages(channel, 16, [message], time)).toBe(true)
   expect(cache.get(ref, time)?.publicMessage?.preview).toBe('Hello')
-  expect(packetLabel({...leg, payloadType: 5, metadata: cache.get(ref, time)}, () => undefined)).toBe('#Public · Reported name')
+  expect(
+    packetLabel({...leg, payloadType: 5, metadata: cache.get(ref, time)}, () => undefined),
+  ).toBe('#Public · Reported name')
 })

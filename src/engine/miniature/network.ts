@@ -494,7 +494,13 @@ export class MiniatureNetwork {
     )
       this.updateLinks(data, enabled)
     this.packets.ingest(data, enabled)
-    this.packetLabels.begin(data.nodes, enabled && settings.packetNames !== false, quality, subject, settings.publicChat === true)
+    this.packetLabels.begin(
+      data.nodes,
+      enabled && settings.packetNames !== false,
+      quality,
+      subject,
+      settings.publicChat === true,
+    )
     const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
     const direction = this.camera.getWorldDirection(new THREE.Vector3())
     const offset = new THREE.Vector3()
