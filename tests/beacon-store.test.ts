@@ -760,7 +760,7 @@ test('regional snapshots and live events use actual reception IATA, including a 
   expect(b.recent.some((r) => r.packetHash === sto.packetHash)).toBe(true)
   expect(b.recent.some((r) => r.packetHash === jkg.packetHash)).toBe(false)
   expect(
-    both.recent.filter((r) => [jkg.packetHash, sto.packetHash].includes(r.packetHash)),
+    both.recent.filter((r) => r.packetHash === jkg.packetHash || r.packetHash === sto.packetHash),
   ).toHaveLength(2)
   expect(a.trafficEvents?.some((r) => r.packetRef?.startsWith(sto.packetHash))).toBe(false)
   expect(b.trafficEvents?.some((r) => r.packetRef?.startsWith(jkg.packetHash))).toBe(false)
