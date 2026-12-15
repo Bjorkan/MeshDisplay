@@ -585,7 +585,11 @@ export class MiniatureNetwork {
       this.host.append(this.bubble)
     }
     const now = performance.now()
-    if (this.bubbleSubject !== subject || this.bubbleData !== data || now - this.bubbleUpdatedAt >= 500) {
+    if (
+      this.bubbleSubject !== subject ||
+      this.bubbleData !== data ||
+      now - this.bubbleUpdatedAt >= 500
+    ) {
       const content = stationBubbleContent(node, data, Date.now())
       const key = JSON.stringify(content)
       if (key !== this.bubbleKey) {

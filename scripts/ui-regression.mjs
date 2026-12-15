@@ -618,7 +618,11 @@ try {
     assert.equal(await page.locator('.focus-card').count(), 0)
   })
   await scenario('kiosk', desktop, fixture, async (page) => {
-    await ready(page, '/?kiosk=true&tour=false&orbit=false&labels=true&traffic=true', fixture.site.name)
+    await ready(
+      page,
+      '/?kiosk=true&tour=false&orbit=false&labels=true&traffic=true',
+      fixture.site.name,
+    )
     await page.locator('.display.presenting').waitFor()
     assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
     assert.equal(await page.locator('.miniature-label:not([hidden])').count(), 0)

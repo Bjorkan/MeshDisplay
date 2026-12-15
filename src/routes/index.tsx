@@ -1,6 +1,6 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ClientOnly, createFileRoute} from '@tanstack/react-router'
-import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
+import {lazy, Suspense, useEffect, useMemo, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {applySnapshotDelta, parseSnapshot, trafficMessageSchema} from '../shared/api'
@@ -286,193 +286,215 @@ function Display() {
         </div>
       )}
       {!presenting && (
-      <footer>
-        {prefs.linkMode === 'quality' && <div className="legend">
-          <div className="quality-legend" aria-label="Link SNR quality">
-            {QUALITY_COLORS.map((color, i) => (
-              <span key={color} style={{color}}>
-                ■ {QUALITY_LABELS[i]}
-              </span>
-            ))}
-            <span style={{color: '#fff1ca'}}>■ Packet</span>
-          </div>
-          <small>
-            {prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h
-            received-packet mean or last reported neighbor SNR · Gray = unknown
-          </small>
-          <small>
-            * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
-            observers · Illustrative links
-          </small>
-        </div>}
-        <div className="controls">
-          {(['labels', 'traffic', 'orbit'] as const).map((n) => (
+        <footer>
+          {prefs.linkMode === 'quality' && (
+            <div className="legend">
+              <div className="quality-legend" aria-label="Link SNR quality">
+                {QUALITY_COLORS.map((color, i) => (
+                  <span key={color} style={{color}}>
+                    ■ {QUALITY_LABELS[i]}
+                  </span>
+                ))}
+                <span style={{color: '#fff1ca'}}>■ Packet</span>
+              </div>
+              <small>
+                {prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h
+                received-packet mean or last reported neighbor SNR · Gray = unknown
+              </small>
+              <small>
+                * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
+                observers · Illustrative links
+              </small>
+            </div>
+          )}
+          <div className="controls">
+            {(['labels', 'traffic', 'orbit'] as const).map((n) => (
               <button type="button" key={n} onClick={() => toggle(n)} aria-pressed={prefs[n]}>
                 {n}
               </button>
             ))}
-          <button type="button" aria-pressed={autoTour} onClick={() => toggle('tour')}>
-            Autopilot
-          </button>
-          <button type="button" aria-expanded={settingsOpen} onClick={() => {
-            setDetailsOpen(false)
-            setSettingsOpen((open) => !open)
-          }}>
-            Settings
-          </button>
-          {settingsOpen && (
-            <section className="settings-panel" aria-label="Map settings">
-              <div className="panel-heading">
-                <h2>Map settings</h2>
-                <button
-                  type="button"
-                  aria-label="Close map settings"
-                  onClick={() => setSettingsOpen(false)}
-                >
-                  ×
-                </button>
-              </div>
-              <label>
-                <input type="checkbox" checked={prefs.autoResume} onChange={() => toggle('autoResume')} />
-                Resume presentation after 2 minutes
-              </label>
-              <label>
-                <input type="checkbox" checked={prefs.bubbles} onChange={() => toggle('bubbles')} />
-                Station bubbles
-              </label>
-              <label>Link display</label>
-              <select
-                aria-label="Link display"
-                value={prefs.linkMode}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      linkMode: event.target.value === 'quality' ? 'quality' : 'traffic',
-                    }),
-                    replace: true,
-                  })
-                }
-              >
-                <option value="traffic">Live traffic</option>
-                <option value="quality">Network quality (24h)</option>
-              </select>
-              <label>Packet animation</label>
-              <select
-                aria-label="Packet animation"
-                value={prefs.packetDisplay}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value),
-                    }),
-                    replace: true,
-                  })
-                }
-              >
-                <option value="auto">3D models / outlined pulses</option>
-                <option value="pulse">Outlined pulses only</option>
-                <option value="off">Off (keep links)</option>
-              </select>
-              <label>Packet size</label>
-              <select
-                aria-label="Packet size"
-                value={prefs.packetSize}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, packetSize: Number(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                <option value={3}>Small (40 px peak)</option>
-                <option value={6}>Normal (64 px peak)</option>
-                <option value={12}>Large (96 px peak)</option>
-              </select>
-              <label>Graphics quality</label>
-              <select
-                aria-label="Graphics quality"
-                value={effectiveMapConfig?.quality ?? 'performance'}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, quality: qualitySchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {qualitySchema.options.map((quality) => (
-                  <option key={quality}>{quality}</option>
-                ))}
-              </select>
-              <label>Terrain</label>
-              <select
-                aria-label="Terrain detail"
-                disabled={!mapSettings.data?.terrainEnabled}
-                value={prefs.terrain === undefined ? 'auto' : String(prefs.terrain)}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      terrain:
-                        event.target.value === 'auto' ? undefined : event.target.value === 'true',
-                    }),
-                    replace: true,
-                  })
-                }
-              >
-                <option value="auto">Profile default</option>
-                <option value="false">Flat map</option>
-                <option value="true">Real 3D terrain</option>
-              </select>
-              <label>Lighting</label>
-              <select
-                aria-label="Lighting theme"
-                value={prefs.theme}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, theme: themeSchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {themeSchema.options.map((theme) => (
-                  <option key={theme}>{theme}</option>
-                ))}
-              </select>
-            </section>
-          )}
-          {data.nodes.length > 0 && (
-            <select
-              aria-label="Select station"
-              value={prefs.selected ?? ''}
-              onChange={(event) => select(event.target.value || null)}
-            >
-              <option value="">Select station…</option>
-              {data.nodes
-                .filter((node) => node.lat != null && node.lon != null)
-                .map((node) => (
-                  <option key={node.id} value={node.id}>
-                    {node.name}
-                  </option>
-                ))}
-            </select>
-          )}
-          {prefs.selected && (
-            <button type="button" aria-expanded={detailsOpen} onClick={() => {
-              setSettingsOpen(false)
-              setDetailsOpen((open) => !open)
-            }}>
-              Station details
+            <button type="button" aria-pressed={autoTour} onClick={() => toggle('tour')}>
+              Autopilot
             </button>
-          )}
-          <button type="button" onClick={resumePresentation}>
-            {prefs.kiosk ? 'Resume presentation' : 'Presentation'}
-          </button>
-          {prefs.kiosk && <button type="button" onClick={exitKiosk}>Exit presentation</button>}
-          <div className="map-fullscreen" ref={setFullscreenHost} />
-        </div>
-      </footer>
+            <button
+              type="button"
+              aria-expanded={settingsOpen}
+              onClick={() => {
+                setDetailsOpen(false)
+                setSettingsOpen((open) => !open)
+              }}
+            >
+              Settings
+            </button>
+            {settingsOpen && (
+              <section className="settings-panel" aria-label="Map settings">
+                <div className="panel-heading">
+                  <h2>Map settings</h2>
+                  <button
+                    type="button"
+                    aria-label="Close map settings"
+                    onClick={() => setSettingsOpen(false)}
+                  >
+                    ×
+                  </button>
+                </div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={prefs.autoResume}
+                    onChange={() => toggle('autoResume')}
+                  />
+                  Resume presentation after 2 minutes
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={prefs.bubbles}
+                    onChange={() => toggle('bubbles')}
+                  />
+                  Station bubbles
+                </label>
+                <label>Link display</label>
+                <select
+                  aria-label="Link display"
+                  value={prefs.linkMode}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({
+                        ...old,
+                        linkMode: event.target.value === 'quality' ? 'quality' : 'traffic',
+                      }),
+                      replace: true,
+                    })
+                  }
+                >
+                  <option value="traffic">Live traffic</option>
+                  <option value="quality">Network quality (24h)</option>
+                </select>
+                <label>Packet animation</label>
+                <select
+                  aria-label="Packet animation"
+                  value={prefs.packetDisplay}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({
+                        ...old,
+                        packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value),
+                      }),
+                      replace: true,
+                    })
+                  }
+                >
+                  <option value="auto">3D models / outlined pulses</option>
+                  <option value="pulse">Outlined pulses only</option>
+                  <option value="off">Off (keep links)</option>
+                </select>
+                <label>Packet size</label>
+                <select
+                  aria-label="Packet size"
+                  value={prefs.packetSize}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({...old, packetSize: Number(event.target.value)}),
+                      replace: true,
+                    })
+                  }
+                >
+                  <option value={3}>Small (40 px peak)</option>
+                  <option value={6}>Normal (64 px peak)</option>
+                  <option value={12}>Large (96 px peak)</option>
+                </select>
+                <label>Graphics quality</label>
+                <select
+                  aria-label="Graphics quality"
+                  value={effectiveMapConfig?.quality ?? 'performance'}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({...old, quality: qualitySchema.parse(event.target.value)}),
+                      replace: true,
+                    })
+                  }
+                >
+                  {qualitySchema.options.map((quality) => (
+                    <option key={quality}>{quality}</option>
+                  ))}
+                </select>
+                <label>Terrain</label>
+                <select
+                  aria-label="Terrain detail"
+                  disabled={!mapSettings.data?.terrainEnabled}
+                  value={prefs.terrain === undefined ? 'auto' : String(prefs.terrain)}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({
+                        ...old,
+                        terrain:
+                          event.target.value === 'auto' ? undefined : event.target.value === 'true',
+                      }),
+                      replace: true,
+                    })
+                  }
+                >
+                  <option value="auto">Profile default</option>
+                  <option value="false">Flat map</option>
+                  <option value="true">Real 3D terrain</option>
+                </select>
+                <label>Lighting</label>
+                <select
+                  aria-label="Lighting theme"
+                  value={prefs.theme}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({...old, theme: themeSchema.parse(event.target.value)}),
+                      replace: true,
+                    })
+                  }
+                >
+                  {themeSchema.options.map((theme) => (
+                    <option key={theme}>{theme}</option>
+                  ))}
+                </select>
+              </section>
+            )}
+            {data.nodes.length > 0 && (
+              <select
+                aria-label="Select station"
+                value={prefs.selected ?? ''}
+                onChange={(event) => select(event.target.value || null)}
+              >
+                <option value="">Select station…</option>
+                {data.nodes
+                  .filter((node) => node.lat != null && node.lon != null)
+                  .map((node) => (
+                    <option key={node.id} value={node.id}>
+                      {node.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+            {prefs.selected && (
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                onClick={() => {
+                  setSettingsOpen(false)
+                  setDetailsOpen((open) => !open)
+                }}
+              >
+                Station details
+              </button>
+            )}
+            <button type="button" onClick={resumePresentation}>
+              {prefs.kiosk ? 'Resume presentation' : 'Presentation'}
+            </button>
+            {prefs.kiosk && (
+              <button type="button" onClick={exitKiosk}>
+                Exit presentation
+              </button>
+            )}
+            <div className="map-fullscreen" ref={setFullscreenHost} />
+          </div>
+        </footer>
       )}
       <div className="map-meta" ref={setCreditsHost} />
     </main>

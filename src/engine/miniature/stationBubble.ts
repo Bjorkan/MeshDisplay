@@ -25,8 +25,9 @@ export function stationBubbleContent(node: Node, data: Snapshot, now: number) {
   return {
     name: node.name,
     kind: kinds[node.kind] ?? 'MeshCore node',
-    activity: incoming || outgoing
-      ? 'Observed 15s: ↓ ' + incoming + '  ↑ ' + outgoing
-      : 'No resolved hops in 15s',
+    activity:
+      incoming || outgoing
+        ? 'Observed 15s: ↓ ' + incoming + '  ↑ ' + outgoing
+        : 'No resolved hops in 15s',
   }
 }

@@ -477,7 +477,10 @@ select:focus-visible {
   pointer-events: none;
   background: transparent;
   color: #eee9d9;
-  text-shadow: 0 1px 2px #172017, 1px 0 #172017, -1px 0 #172017;
+  text-shadow:
+    0 1px 2px #172017,
+    1px 0 #172017,
+    -1px 0 #172017;
 }
 .map-meta a {
   pointer-events: auto;
@@ -505,7 +508,9 @@ select:focus-visible {
   border: 1px solid #525c48;
   background: #f0ead8;
   color: #30382b;
-  font: 13px/1.35 system-ui, sans-serif;
+  font:
+    13px/1.35 system-ui,
+    sans-serif;
   overflow-wrap: anywhere;
 }
 .station-bubble[hidden] {
