@@ -817,14 +817,19 @@ select:focus-visible {
   width: max-content;
   justify-content: center;
 }
-.explore .controls { justify-content: center; }
+.explore .controls {
+  justify-content: center;
+}
 .explore .settings-panel {
   left: 50%;
   right: auto;
   transform: translateX(-50%);
   width: min(280px, calc(100vw - 24px));
 }
-.retro-button svg { display: block; flex: none; }
+.retro-button svg {
+  display: block;
+  flex: none;
+}
 .neighbor-caption {
   position: absolute;
   top: 8%;
@@ -841,4 +846,6 @@ select:focus-visible {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
-.neighbor-caption[hidden] { display: none; }
+.neighbor-caption[hidden] {
+  display: none;
+}

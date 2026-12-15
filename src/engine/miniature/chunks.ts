@@ -90,7 +90,10 @@ export class MiniatureChunks {
       this.pending.delete(data.key)
       if (data.data) {
         this.failed.delete(data.key)
-        if (!this.cache.has(data.key) && (this.wanted.has(data.key) || this.warm.has(data.key) || this.horizon.has(data.key)))
+        if (
+          !this.cache.has(data.key) &&
+          (this.wanted.has(data.key) || this.warm.has(data.key) || this.horizon.has(data.key))
+        )
           this.staged.set(data.key, data.data)
       } else {
         this.failed.set(data.key, Date.now() + 8000)
@@ -121,18 +124,20 @@ export class MiniatureChunks {
     const warm = adjacent === this.level ? [] : cover(wx, wy, adjacent + 1, adjacent)
     const unchanged = (tiles: ChunkRequest['tile'][], requests: Map<string, ChunkRequest>) =>
       tiles.length === requests.size && tiles.every((tile) => requests.has(tileKey(tile)))
-    if (unchanged(tiles, this.wanted) && unchanged(horizonCover(tiles).length ? warm.slice(0, 12) : warm, this.warm)) return
+    const outer = horizonCover(tiles)
+    const speculative = outer.length ? warm.slice(0, 12) : warm
+    if (unchanged(tiles, this.wanted) && unchanged(speculative, this.warm)) return
     const requests = (tiles: ChunkRequest['tile'][]) =>
       new Map(
         tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
       )
     if (!unchanged(tiles, this.wanted)) this.clearHorizon()
     this.wanted = requests(tiles)
-    const outer = horizonCover(tiles)
     this.horizon = requests(outer)
-    this.warm = requests(outer.length ? warm.slice(0, 12) : warm)
+    this.warm = requests(speculative)
     for (const key of this.staged.keys())
-      if (!this.wanted.has(key) && !this.warm.has(key) && !this.horizon.has(key)) this.staged.delete(key)
+      if (!this.wanted.has(key) && !this.warm.has(key) && !this.horizon.has(key))
+        this.staged.delete(key)
     // Refresh access order for the target inventory.
     for (const key of this.wanted.keys()) {
       const chunk = this.cache.get(key)
@@ -153,9 +158,7 @@ export class MiniatureChunks {
     // Never let speculative requests delay an incomplete visible cover.
     const ready = [...this.wanted.keys()].every((key) => this.cache.has(key))
     const outerReady = [...this.horizon.keys()].every((key) => this.cache.has(key))
-    const requests = ready && !this.outgoing.size
-      ? (outerReady ? this.warm : this.horizon)
-      : this.wanted
+    const requests = ready && !this.outgoing.size ? (outerReady ? this.warm : this.horizon) : this.wanted
     for (const [key, request] of requests) {
       if (this.cache.has(key) || this.pending.has(key) || this.staged.has(key)) continue
       const failedUntil = this.failed.get(key) ?? 0
@@ -191,8 +194,13 @@ export class MiniatureChunks {
   }
 
   private showHorizon() {
-    if (this.outgoing.size || !this.wanted.size ||
-      [...this.wanted.keys()].some((key) => !this.active.has(key))) return
+    if (
+      this.outgoing.size ||
+      !this.wanted.size ||
+      [...this.wanted.keys()].some((key) => !this.active.has(key)) ||
+      ![...this.horizon.keys()].some((key) => this.cache.has(key) && !this.horizonVisible.has(key))
+    )
+      return
     const tiles = [...this.wanted.values()].map((request) => request.tile)
     const size = this.frame.metres / 2 ** tiles[0].z
     const minX = Math.min(...tiles.map((tile) => tile.x)) * size - this.frame.x * this.frame.metres
@@ -399,7 +407,11 @@ export class MiniatureChunks {
       const outer = tileAt(wx, wy, level - 1)
       const outerKey = tileKey(outer)
       if (!this.horizonVisible.has(outerKey)) return null
-      return surfaceHeight(this.cache.get(outerKey)!.data.heights, wx * 2 ** outer.z - outer.x, wy * 2 ** outer.z - outer.y)
+      return surfaceHeight(
+        this.cache.get(outerKey)!.data.heights,
+        wx * 2 ** outer.z - outer.x,
+        wy * 2 ** outer.z - outer.y,
+      )
     }
     return surfaceHeight(
       this.cache.get(id)!.data.heights,
@@ -507,7 +519,13 @@ export class MiniatureChunks {
   private evict() {
     for (const [key, chunk] of this.cache) {
       if (this.cache.size + this.staged.size <= MAX_CACHE) break
-      if (this.active.has(key) || this.wanted.has(key) || this.outgoing.has(key) || this.horizonVisible.has(key)) continue
+      if (
+        this.active.has(key) ||
+        this.wanted.has(key) ||
+        this.outgoing.has(key) ||
+        this.horizonVisible.has(key)
+      )
+        continue
       this.cache.delete(key)
       this.release(chunk)
     }
@@ -518,7 +536,11 @@ export class MiniatureChunks {
       this.staged.delete(key)
     }
     for (const [key, until] of this.failed) {
-      if ((!this.wanted.has(key) && !this.warm.has(key) && !this.horizon.has(key)) || until < Date.now() - 60000) this.failed.delete(key)
+      if (
+        (!this.wanted.has(key) && !this.warm.has(key) && !this.horizon.has(key)) ||
+        until < Date.now() - 60000
+      )
+        this.failed.delete(key)
     }
   }
 

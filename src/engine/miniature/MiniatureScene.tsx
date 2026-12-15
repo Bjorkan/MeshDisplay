@@ -446,7 +446,7 @@ export function MiniatureScene(props: Props) {
           startFlight(x, z, repeater ? REPEATER_FOCUS_RANGE : 650, 'tour', TOUR_PITCH.station)
         } else if (stop?.kind === 'neighbor') {
           const neighbor = view.data.nodes.find((node) => node.id === stop.neighborId)
-          if (neighbor?.lon == null || neighbor.lat == null) director.complete(false)
+          if (!neighbor || neighbor.lon == null || neighbor.lat == null) director.complete(false)
           else {
             const [x, z] = local(frame, stop.lon, stop.lat)
             const [nx, nz] = local(frame, neighbor.lon, neighbor.lat)
@@ -982,7 +982,9 @@ export function MiniatureScene(props: Props) {
             placeCamera(
               x,
               z,
-              node.kind === 'repeater' ? zoom(REPEATER_FOCUS_RANGE) : 17.5 - Math.log2(STATION_FOCUS_SCALE),
+              node.kind === 'repeater'
+                ? zoom(REPEATER_FOCUS_RANGE)
+                : 17.5 - Math.log2(STATION_FOCUS_SCALE),
               start.bearing,
               (controls.getPolarAngle() * 180) / Math.PI,
               chunks.height(x, z) ?? 0,

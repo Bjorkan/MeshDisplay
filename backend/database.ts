@@ -527,14 +527,17 @@ function observationLegs(
       ? row.packetHash + '@' + Math.floor(row.time / 30000) + ':' + pair
       : 'obs:' + row.id + ':' + pair
     const rawMetadata = packetMetadata.get(packetRef)
-    const metadata = scope && scope !== 'all' && rawMetadata
-      ? {
-          updatedAt: rawMetadata.updatedAt,
-          sender: rawMetadata.sender && ids.has(rawMetadata.sender.id) ? rawMetadata.sender : null,
-          recipient: rawMetadata.recipient && ids.has(rawMetadata.recipient.id) ? rawMetadata.recipient : null,
-          publicMessage: rawMetadata.sender && ids.has(rawMetadata.sender.id) ? rawMetadata.publicMessage : null,
-        }
-      : rawMetadata
+    const metadata =
+      scope && scope !== 'all' && rawMetadata
+        ? {
+            updatedAt: rawMetadata.updatedAt,
+            sender: rawMetadata.sender && ids.has(rawMetadata.sender.id) ? rawMetadata.sender : null,
+            recipient:
+              rawMetadata.recipient && ids.has(rawMetadata.recipient.id) ? rawMetadata.recipient : null,
+            publicMessage:
+              rawMetadata.sender && ids.has(rawMetadata.sender.id) ? rawMetadata.publicMessage : null,
+          }
+        : rawMetadata
     events.push({
       id,
       from,
@@ -875,11 +878,14 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
   }
   const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality, scope)
   // Neighbor records have no observation IATA: never mix them into a specific scope.
-  const neighborRows = scope && scope !== 'all' ? [] : db
-    .query<NeighborRow, [number]>(
-      'SELECT observerId,peerId,time,snr FROM neighbors WHERE time>=? AND snr IS NOT NULL ORDER BY time DESC LIMIT 10000',
-    )
-    .all(now - QUALITY_WINDOW_MS)
+  const neighborRows =
+    scope && scope !== 'all'
+      ? []
+      : db
+          .query<NeighborRow, [number]>(
+            'SELECT observerId,peerId,time,snr FROM neighbors WHERE time>=? AND snr IS NOT NULL ORDER BY time DESC LIMIT 10000',
+          )
+          .all(now - QUALITY_WINDOW_MS)
   const presentation = decorateLinks(links, signalData, neighborRows, ids, now)
   const packets = db
     .query<LogicalPacket, [number]>(
@@ -921,17 +927,21 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     source,
     nodes,
     observers,
-    recent: scope && scope !== 'all' ? recent.map((row) => ({
-      ...row,
-      senderId: row.senderId && ids.has(row.senderId) ? row.senderId : null,
-      lastHop: row.lastHop && ids.has(row.lastHop) ? row.lastHop : null,
-    })) : recent,
+    recent:
+      scope && scope !== 'all'
+        ? recent.map((row) => ({
+            ...row,
+            senderId: row.senderId && ids.has(row.senderId) ? row.senderId : null,
+            lastHop: row.lastHop && ids.has(row.lastHop) ? row.lastHop : null,
+          }))
+        : recent,
     links: presentation.links,
     trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
     highlights: packetHighlights(nodes, nodeByUuid, now, scope),
-    directorSubjects: scope && scope !== 'all' ? undefined : highlightProvider
-      .get(now)
-      ?.subjects.filter((subject) => ids.has(subject.nodeId)),
+    directorSubjects:
+      scope && scope !== 'all'
+        ? undefined
+        : highlightProvider.get(now)?.subjects.filter((subject) => ids.has(subject.nodeId)),
     qualityLinks: presentation.qualityLinks,
     // Packet summary rows contain global counts, not per-IATA evidence.
     // Scoped displays consume the exact regional observations instead.

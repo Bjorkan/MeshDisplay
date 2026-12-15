@@ -105,7 +105,8 @@ export class CameraDirector {
     if (this.remaining > 0) return undefined
     this.neighborSubject = undefined
     const neighbor = this.neighborQueue.shift()
-    if (neighbor) {
+    if (neighbor && data.nodes.some((node) => node.id === neighbor.nodeId) &&
+      data.nodes.some((node) => node.id === neighbor.neighborId)) {
       this.pending = neighbor
       this.state = 'flight'
       return neighbor

@@ -152,16 +152,32 @@ test('historical highlights are a separate optional tour stop with a cooldown', 
 
 test('a repeater shows real radio neighbors inside its own visit, without extra visits', () => {
   const director = new CameraDirector()
-  const snapshot = {...data([
-    node('a', 'repeater'),
-    {...node('b', 'repeater'), lon: 14.3},
-    {...node('c', 'repeater'), lon: 14.4},
-    {...node('d', 'room'), lon: 14.5},
-  ]), qualityLinks: [
-    {id: 'ab', from: 'a', to: 'b', time: 1000, confidence: 'inferred' as const,
-      quality: {source: 'neighbor' as const, direction: 'unknown' as const, snr: 8, rssi: null, samples: 0, lastSeen: 1000}},
-    {id: 'outside', from: 'a', to: 'missing', time: 1000, confidence: 'direct-advert' as const},
-  ]}
+  const snapshot = {
+    ...data([
+      node('a', 'repeater'),
+      {...node('b', 'repeater'), lon: 14.3},
+      {...node('c', 'repeater'), lon: 14.4},
+      {...node('d', 'room'), lon: 14.5},
+    ]),
+    qualityLinks: [
+      {
+        id: 'ab',
+        from: 'a',
+        to: 'b',
+        time: 1000,
+        confidence: 'inferred' as const,
+        quality: {
+          source: 'neighbor' as const,
+          direction: 'unknown' as const,
+          snr: 8,
+          rssi: null,
+          samples: 0,
+          lastSeen: 1000,
+        },
+      },
+      {id: 'outside', from: 'a', to: 'missing', time: 1000, confidence: 'direct-advert' as const},
+    ],
+  }
   expect(next(director, snapshot)).toMatchObject({kind: 'station', nodeId: 'a'})
   director.complete(true)
   expect(next(director, snapshot)).toMatchObject({kind: 'neighbor', nodeId: 'a', neighborId: 'b'})

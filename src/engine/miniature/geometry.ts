@@ -107,11 +107,18 @@ export function horizonCover(tiles: Tile[]): Tile[] {
   const centre = tiles[0]
   if (!centre || centre.z < 13) return []
   const detailed = new Set(tiles.map(tileKey))
-  return cover((centre.x + 0.5) / 2 ** centre.z, (centre.y + 0.5) / 2 ** centre.z,
-    centre.z, centre.z - 1).filter((tile) =>
-    ![0, 1].every((dy) => [0, 1].every((dx) =>
-      detailed.has(tileKey({z: centre.z, x: tile.x * 2 + dx, y: tile.y * 2 + dy})),
-    )),
+  return cover(
+    (centre.x + 0.5) / 2 ** centre.z,
+    (centre.y + 0.5) / 2 ** centre.z,
+    centre.z,
+    centre.z - 1,
+  ).filter(
+    (tile) =>
+      ![0, 1].every((dy) =>
+        [0, 1].every((dx) =>
+          detailed.has(tileKey({z: centre.z, x: tile.x * 2 + dx, y: tile.y * 2 + dy})),
+        ),
+      ),
   )
 }
 

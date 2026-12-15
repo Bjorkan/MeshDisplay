@@ -12,8 +12,14 @@ const paths: Record<RetroGlyph, string> = {
 export function RetroIcon({name}: {name: RetroGlyph}) {
   return (
     <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false">
-      <path d={paths[name]} fill="none" stroke="currentColor" strokeWidth="2"
-        strokeLinejoin="miter" strokeLinecap="square" />
+      <path
+        d={paths[name]}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="miter"
+        strokeLinecap="square"
+      />
     </svg>
   )
 }

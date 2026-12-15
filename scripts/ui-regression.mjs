@@ -118,7 +118,7 @@ async function scenario(name, viewport, snapshot, run) {
       ? route.continue()
       : route.abort()
   })
-  if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
+  if (snapshot) await page.route('**/api/snapshot*', (route) => route.fulfill({json: snapshot}))
   try {
     await run(page)
     assert.deepEqual(errors, [], 'Browser page errors')
@@ -441,7 +441,7 @@ try {
         let phase = 0
         let sentPhase = 0
         let trafficEvents = []
-        await page.route('**/api/snapshot', (route) => {
+        await page.route('**/api/snapshot*', (route) => {
           const timestamp = Date.now()
           if (phase !== sentPhase) {
             sentPhase = phase

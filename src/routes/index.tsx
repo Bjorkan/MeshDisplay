@@ -78,8 +78,7 @@ function Display() {
     staleTime: 10000,
   })
   const lockedScope = prefs.iata
-  const scope =
-    lockedScope ?? localScope ?? (catalog.data?.ready ? catalog.data.defaultSelection : '')
+  const scope = lockedScope ?? localScope ?? catalog.data?.defaultSelection ?? ''
   const scopeQuery = scope ? '?iata=' + encodeURIComponent(scope) : ''
   const key = useMemo(() => ['snapshot', scope] as const, [scope])
   const mapSettings = useQuery({
@@ -287,7 +286,11 @@ function Display() {
               publicChat={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
               orbit={false}
               tour={presenting}
-              selectedId={presenting || !data.nodes.some((node) => node.id === prefs.selected) ? undefined : prefs.selected}
+              selectedId={
+                presenting || !data.nodes.some((node) => node.id === prefs.selected)
+                  ? undefined
+                  : prefs.selected
+              }
               onSelect={select}
               onOrbitInterrupt={() => setAwake(true)}
             />

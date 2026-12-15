@@ -76,7 +76,12 @@ export function trafficView(
       mode === 'quality'
         ? links
         : [...byPair.values()]
-            .filter((link) => ids.has(link.from) && ids.has(link.to) && (link.persistent || batch.generatedAt - link.time < LINK_WINDOW_MS))
+            .filter(
+              (link) =>
+                ids.has(link.from) &&
+                ids.has(link.to) &&
+                (link.persistent || batch.generatedAt - link.time < LINK_WINDOW_MS),
+            )
             .sort((a, b) => b.time - a.time),
   }
 }

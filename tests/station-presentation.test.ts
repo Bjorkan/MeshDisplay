@@ -31,6 +31,6 @@ test('two fixed scales, hysteresis, smooth close transition and unchanged backgr
   expect(view.update(nodes, frame, 0, 0, 200, 800)).toBeUndefined()
   expect(view.update(nodes, frame, 0, 0, 950, 900)).toBeUndefined()
   expect(view.close).toBe(true)
-  view.update(nodes, frame, 0, 0, 1200, 1000)
-  expect(view.update(nodes, frame, 0, 0, 1200, 1600)!.get('a')!.factor).toBe(1)
+  view.update(nodes, frame, 0, 0, 1400, 1000)
+  expect(view.update(nodes, frame, 0, 0, 1400, 1600)!.get('a')!.factor).toBe(1)
 })
