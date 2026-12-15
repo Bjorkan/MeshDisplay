@@ -766,3 +766,18 @@ test('regional snapshots and live events use actual reception IATA, including a 
     liveTrafficEvents([jkg, sto], a.nodes, t, 'JKG').map((r) => r.packetRef?.split('@')[0]),
   ).toEqual([jkg.packetHash])
 })
+
+test('MeshMapper enrichment is optional, persisted and filtered by its own IATA', () => {
+  const id = 'ef'.repeat(32)
+  upsertNodes([nodeRow(beaconNode({
+    publicKey: id,
+    iatas: [{iata: 'JKG', lastHeard: NOW}, {iata: 'GOT', lastHeard: NOW}],
+    radio: '869.618,62.5,8',
+    meshmapper: {iata: 'JKG', scopes: [{scope: 'se-jkp'}]},
+  }))])
+  upsertNodes([nodeRow(beaconNode({publicKey: id, iatas: [{iata: 'JKG', lastHeard: NOW}]}))])
+  expect(snapshot('connected', false, 'JKG').nodes.find((n) => n.id === id)?.details)
+    .toMatchObject({radio: '869.618,62.5,8', meshmapper: {iata: 'JKG', scopes: ['se-jkp']}})
+  expect(snapshot('connected', false, 'GOT').nodes.find((n) => n.id === id)?.details?.meshmapper)
+    .toBeUndefined()
+})

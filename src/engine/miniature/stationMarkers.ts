@@ -32,14 +32,16 @@ export function createStationMarkerMaterial() {
   })
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'attribute float markerSize;\n' +
+      'attribute float markerSize;\nattribute float markerOpacity;\nvarying float vMarkerOpacity;\n' +
       shader.vertexShader.replace(
         'gl_PointSize = size;',
-        'gl_PointSize = size * markerSize / 14.0;',
+        'gl_PointSize = size * markerSize / 14.0;\nvMarkerOpacity = markerOpacity;',
       )
-    shader.fragmentShader = shader.fragmentShader.replace(
+    shader.fragmentShader = 'varying float vMarkerOpacity;\n' + shader.fragmentShader.replace(
       '#include <map_particle_fragment>',
       `
+      float noise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+      if (vMarkerOpacity <= 0.0 || noise >= vMarkerOpacity) discard;
       vec2 p = abs(gl_PointCoord - vec2(0.5));
       float edge = max(p.x, p.y);
       if (edge > 0.48 || p.x + p.y > 0.79) discard;
@@ -52,6 +54,6 @@ export function createStationMarkerMaterial() {
       `,
     )
   }
-  material.customProgramCacheKey = () => 'station-voxel-markers-v1'
+  material.customProgramCacheKey = () => 'station-voxel-markers-v2'
   return material
 }

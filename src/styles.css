@@ -872,3 +872,74 @@ select:focus-visible {
 .explore .station-bubble {
   pointer-events: auto;
 }
+
+/* Station information stays on the left, never obscuring the focused model. */
+.station-info-panel {
+  top: 50%;
+  left: 18px;
+  transform: translateY(-50%);
+  width: min(calc(310px * var(--world-text-scale, 1)), 32vw);
+  max-width: min(460px, calc(100vw - 36px));
+  max-height: 74vh;
+  overflow: auto;
+  box-sizing: border-box;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #718a81;
+  border-left: 3px solid #9de0c2;
+  background: rgba(15, 29, 29, 0.95);
+  color: #eef5f1;
+  box-shadow: 0 4px 18px #10242055;
+  text-shadow: none;
+  scrollbar-width: thin;
+}
+.station-info-panel::after { display: none; }
+.station-info-panel strong {
+  font: 700 calc(18px * var(--world-text-scale, 1))/1.25 var(--font-text);
+  overflow-wrap: anywhere;
+}
+.station-info-panel .station-info-kind {
+  font-size: 0.82em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9de0c2;
+}
+.station-info-panel section {
+  border-top: 1px solid #536a64;
+  padding-top: 9px;
+}
+.station-info-panel h3 {
+  margin: 0 0 7px;
+  font: 600 0.95em/1.3 var(--font-text);
+  color: #a7dfc8;
+}
+.station-info-panel dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 5px 9px;
+}
+.station-info-panel dt { color: #adc2ba; }
+.station-info-panel dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.miniature-label {
+  background: rgba(15, 29, 29, 0.84);
+  color: #eff8f2;
+  border: 1px solid rgba(174, 202, 189, 0.45);
+  padding: 2px 6px;
+  font-weight: 600;
+  text-shadow: none;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+.presenting .miniature-label { font-size: calc(12px * var(--world-text-scale, 1)); }
+@media (max-width: 700px) {
+  .station-info-panel {
+    top: auto;
+    bottom: 76px;
+    left: 8px;
+    transform: none;
+    width: min(290px, 58vw);
+    max-height: 43vh;
+    padding: 9px;
+  }
+}

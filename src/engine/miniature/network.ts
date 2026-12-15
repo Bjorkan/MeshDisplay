@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import type {Node, PacketHighlight, Snapshot} from '../../shared/types'
 import {HistoricalReplay} from './historicalReplay'
-import {stationBubbleContent} from './stationBubble'
+import {stationInfo} from './stationBubble'
+import {InstanceSpotlight} from '../map/instanceSpotlight'
+import {approachOpacity, neighborHop} from './neighborSpotlight'
 import {PacketLabels, type ScreenBox} from './packetLabels'
 import {NodeReactions} from './nodeReactions'
 import {
@@ -92,6 +94,14 @@ export class MiniatureNetwork {
   private readonly batches = new Map<string, THREE.InstancedMesh[]>()
   private readonly batchOwners = new Map<THREE.InstancedMesh, string[]>()
   private readonly markerOwners = new Set<string>()
+  private readonly spotlights = new Map<THREE.InstancedMesh, InstanceSpotlight>()
+  private spotlightPair: {subject: string; neighbor: string; at: number} | undefined
+  private spotlightOpacity = 1
+  private spotlightAt = 0
+  private markerSpotKey = ''
+  private markerWasAnimated = false
+  private spotlightOwners = new Map<string, string>()
+  private spotlightData: Snapshot | undefined
   private readonly representations = new Map<string, StationRepresentation>()
   private readonly cables = new RetroCableBatch(this.group, () => this.assetReady())
   private accessoryCount = 0
@@ -117,14 +127,11 @@ export class MiniatureNetwork {
   private bubbleBox: ScreenBox | undefined
   private bubble: HTMLDivElement | undefined
   private bubbleKey = ''
-  private bubbleWidth = 0
-  private bubbleHeight = 0
   private bubbleScale = 0
   private bubbleViewportWidth = 0
   private bubbleData: Snapshot | undefined
   private bubbleUpdatedAt = -Infinity
   private bubbleSubject: string | undefined
-  private neighborCaption: HTMLDivElement | undefined
   private disposed = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private selectedId: string | undefined
@@ -199,6 +206,7 @@ export class MiniatureNetwork {
     const layout = this.presented ?? stationLayout(data.nodes)
     this.displaced = 0
     const cables: THREE.Matrix4[] = []
+    const cableOwners: string[] = []
     const seen = new Set<string>()
     const camera = this.camera
     const focal = this.host.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
@@ -302,7 +310,10 @@ export class MiniatureNetwork {
               .add(new THREE.Vector3(0, tipHeightM('observer') * factor, 0))
             for (const id of node.observerIds ?? []) this.observerAnchors.set(id, anchor)
             const cable = cableTransform(family, ground, observer, yaw, factor)
-            if (cable) cables.push(cable)
+            if (cable) {
+              cables.push(cable)
+              cableOwners.push(node.id)
+            }
           }
         }
       }
@@ -313,7 +324,7 @@ export class MiniatureNetwork {
     this.lodSummary = ([0, 1, 2, 'marker'] as const)
       .map((lod) => lod + ':' + (counts.get(lod) ?? 0))
       .join(' ')
-    this.cables.update(cables)
+    this.cables.update(cables, cableOwners)
     for (const [family, meshes] of this.batches) {
       if (!assignments.has(family))
         for (const mesh of meshes) {
@@ -327,6 +338,7 @@ export class MiniatureNetwork {
       if (!meshes) {
         meshes = asset.primitives.map((primitive) => createInstanceBatch(primitive, MAX))
         this.batches.set(family, meshes)
+        for (const mesh of meshes) this.spotlights.set(mesh, new InstanceSpotlight(mesh))
         this.group.add(...meshes)
       }
       for (const [i, mesh] of meshes.entries()) {
@@ -341,7 +353,9 @@ export class MiniatureNetwork {
           )
         mesh.count = positions.length
         mesh.visible = true
-        this.batchOwners.set(mesh, positions.map(({id}) => id.endsWith('#acc') ? id.slice(0, -4) : id))
+        const owners = positions.map(({id}) => id.endsWith('#acc') ? id.slice(0, -4) : id)
+        this.batchOwners.set(mesh, owners)
+        this.spotlights.get(mesh)!.capture(owners)
         updateBatchBounds(mesh)
       }
     }
@@ -356,6 +370,9 @@ export class MiniatureNetwork {
       'markerSize',
       new THREE.Float32BufferAttribute(markerSizes, 1),
     )
+    this.markers.geometry.setAttribute('markerOpacity', new THREE.Float32BufferAttribute(markerSizes.map(() => 1), 1))
+    this.markerSpotKey = ''
+    this.markerWasAnimated = false
     const nearest = [...this.placements.values()]
       .filter(({node}) => !node.assoc || node.id === selectedId)
       .sort(
@@ -363,7 +380,7 @@ export class MiniatureNetwork {
           Number(b.node.id === selectedId) - Number(a.node.id === selectedId) ||
           a.ground.distanceToSquared(camera.position) - b.ground.distanceToSquared(camera.position),
       )
-      .slice(0, names ? 40 : 0)
+      .slice(0, names ? 100 : 0)
     const wanted = new Set(nearest.map(({node}) => node.id))
     for (const [id, label] of this.labels) {
       if (!wanted.has(id)) {
@@ -539,7 +556,7 @@ export class MiniatureNetwork {
         continue
       }
       visual.retract.value = retract
-      visual.beam.material.opacity = visual.persistent ? visual.opacity : 0.9
+      visual.beam.material.opacity = (visual.persistent ? visual.opacity : 0.9) * this.linkSpotlight(visual.from, visual.to)
       if (!visual.persistent && now < visual.time + LINK_WINDOW_MS)
         nextExpiry = Math.min(nextExpiry, visual.time + LINK_WINDOW_MS)
     }
@@ -567,6 +584,69 @@ export class MiniatureNetwork {
     )
   }
 
+  private linkSpotlight(from: string, to: string) {
+    const pair = this.spotlightPair
+    if (!pair) return 1
+    const a = this.spotlightOwners.get(from) ?? from
+    const b = this.spotlightOwners.get(to) ?? to
+    return (a === pair.subject && b === pair.neighbor) ||
+      (b === pair.subject && a === pair.neighbor) ? 1 : this.spotlightOpacity
+  }
+
+  private applySpotlight(data: Snapshot, subject?: string, neighbor?: string) {
+    const now = performance.now()
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (this.spotlightData !== data) {
+      this.spotlightData = data
+      this.spotlightOwners = new Map(data.nodes.map((node) => [node.id, node.assoc ?? node.id]))
+    }
+    const a = subject && this.spotlightOwners.get(subject)
+    const b = neighbor && this.spotlightOwners.get(neighbor)
+    const active = !!a && !!b && a !== b
+    if (active && (this.spotlightPair?.subject !== a || this.spotlightPair?.neighbor !== b))
+      this.spotlightPair = {subject: a, neighbor: b, at: now}
+    const target = active ? 0 : 1
+    this.spotlightOpacity = reduced ? target :
+      approachOpacity(this.spotlightOpacity, target, now - this.spotlightAt)
+    this.spotlightAt = now
+    if (!active && this.spotlightOpacity === 1) this.spotlightPair = undefined
+    const pair = this.spotlightPair
+    const keep = new Set(pair ? [pair.subject, pair.neighbor] : [])
+    const pose = active && pair && !reduced ? neighborHop(now - pair.at) : undefined
+    const placement = pair && this.placements.get(pair.neighbor)
+    let jump: {id: string; matrix: THREE.Matrix4} | undefined
+    let lift = 0
+    if (pair && pose?.active && placement) {
+      const p = placement.ground
+      lift = Math.min(50, Math.max(12, (placement.tip.y - p.y) * 0.35)) * pose.lift
+      const matrix = new THREE.Matrix4().makeTranslation(p.x, p.y + lift, p.z)
+        .multiply(new THREE.Matrix4().makeRotationY(pose.turn))
+        .multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z))
+      jump = {id: pair.neighbor, matrix}
+    }
+    for (const mesh of this.batchOwners.keys())
+      this.spotlights.get(mesh)!.apply(keep, this.spotlightOpacity, jump)
+    this.cables.spotlight(keep, this.spotlightOpacity, jump)
+    const key = this.spotlightOpacity + ':' + [...keep].join(',')
+    const opacity = this.markers.geometry.getAttribute('markerOpacity')
+    const positions = this.markers.geometry.getAttribute('position')
+    if (opacity && positions && (key !== this.markerSpotKey || jump || this.markerWasAnimated)) {
+      let i = 0
+      for (const id of this.markerOwners) {
+        const marker = this.placements.get(id)
+        opacity.setX(i, keep.has(id) ? 1 : this.spotlightOpacity)
+        if (marker) positions.setXYZ(i, marker.tip.x, marker.tip.y + (jump?.id === id ? lift : 0), marker.tip.z)
+        i++
+      }
+      opacity.needsUpdate = true
+      positions.needsUpdate = true
+      this.markerSpotKey = key
+      this.markerWasAnimated = !!jump
+    }
+    if (this.spotlightOpacity !== target || (active && pair && !reduced && now - pair.at < 1100))
+      this.invalidate()
+  }
+
   prepareFrame(
     height: number,
     data: Snapshot,
@@ -575,7 +655,9 @@ export class MiniatureNetwork {
     quality: Quality,
     subject?: string,
     textScale = 1,
+    neighborId?: string,
   ) {
+    this.applySpotlight(data, subject, neighborId)
     this.viewportHeight.value = Math.max(1, height)
     if (
       enabled &&
@@ -623,6 +705,7 @@ export class MiniatureNetwork {
           this.followSamples.push({event, x: position.x, y: position.y, z: position.z, t})
       },
       (event, phase, at) => this.reactions.record(event, phase, at),
+      (event) => this.linkSpotlight(event.from, event.to) > 0.5,
     )
     this.pathsDirty = false
     const now = performance.now()
@@ -636,6 +719,7 @@ export class MiniatureNetwork {
         continue
       }
       visual.retract.value = retract
+      visual.beam.material.opacity = (visual.persistent ? visual.opacity : 0.9) * this.linkSpotlight(visual.from, visual.to)
       visual.reveal.value = advanceGrowth(visual.growth, this.packets.linkProgress(key), now)
       growing ||=
         visual.reveal.value < 1 ||
@@ -650,7 +734,12 @@ export class MiniatureNetwork {
       quality,
       this.camera,
       height,
-      (id) => this.observerAnchors.get(id) ?? this.placements.get(id)?.tip,
+      (id) => {
+        const owner = this.spotlightOwners.get(id) ?? id
+        if (this.spotlightPair && this.spotlightOpacity < 0.5 &&
+          owner !== this.spotlightPair.subject && owner !== this.spotlightPair.neighbor) return undefined
+        return this.observerAnchors.get(id) ?? this.placements.get(id)?.tip
+      },
     )
     if (this.packets.hasWork || growing || reacting) this.invalidate()
   }
@@ -670,42 +759,58 @@ export class MiniatureNetwork {
     subject?: string,
     textScale = 1,
     neighborId?: string,
+    presenting = false,
   ) {
-    const neighbor = neighborId && data.nodes.find((node) => node.id === neighborId)
-    if (neighbor) {
-      if (!this.neighborCaption) {
-        this.neighborCaption = document.createElement('div')
-        this.neighborCaption.className = 'neighbor-caption'
-        this.host.append(this.neighborCaption)
-      }
-      this.neighborCaption.textContent = 'Towards ' + neighbor.name
-      this.neighborCaption.hidden = false
-    } else if (this.neighborCaption) this.neighborCaption.hidden = true
-    const point = new THREE.Vector3()
-    const bubbleId = this.positionBubble(width, height, data, subject, point, textScale)
-    const occupied = new Set<string>()
+    const bubbleId = this.positionBubble(width, data, subject, textScale, neighborId)
     const avoid: ScreenBox[] = this.bubbleBox ? [this.bubbleBox] : []
-    for (const [id, label] of this.labels) {
+    const overlaps = (a: ScreenBox, b: ScreenBox) =>
+      a.left < b.right + 8 && a.right + 8 > b.left &&
+      a.top < b.bottom + 5 && a.bottom + 5 > b.top
+    const active = new Set((data.trafficEvents ?? []).flatMap((event) => [event.from, event.to]))
+    const candidates = [...this.labels].sort(([a], [b]) =>
+      Number(b === neighborId) - Number(a === neighborId) ||
+      Number(active.has(b)) - Number(active.has(a)) ||
+      (this.placements.get(a)?.ground.distanceToSquared(this.camera.position) ?? Infinity) -
+      (this.placements.get(b)?.ground.distanceToSquared(this.camera.position) ?? Infinity),
+    )
+    const point = new THREE.Vector3()
+    const ray = new THREE.Vector3()
+    const budget = neighborId ? 1 : presenting ? (subject ? 3 : 8) : 20
+    let count = 0
+    for (const [id, label] of candidates) {
       const placement = this.placements.get(id)
-      if (!placement) continue
+      if (!placement || count >= budget || id === bubbleId ||
+        (neighborId && id !== neighborId)) {
+        label.hidden = true
+        continue
+      }
       point.copy(placement.label).project(this.camera)
       const x = ((point.x + 1) * width) / 2
       const y = ((1 - point.y) * height) / 2
-      const cell = Math.floor(x / (100 * textScale)) + ':' + Math.floor(y / (26 * textScale))
-      const visible =
-        id !== bubbleId &&
-        point.z >= -1 &&
-        point.z <= 1 &&
-        x >= 0 &&
-        x <= width &&
-        y >= 0 &&
-        y <= height &&
-        (!occupied.has(cell) || id === this.selectedId)
-      label.hidden = !visible
+      const half = Math.min(124, Math.max(24, (label.textContent?.length ?? 0) * 4.2 + 8)) * textScale
+      const box = {left: x - half, right: x + half, top: y - 22 * textScale, bottom: y}
+      let visible = point.z >= -1 && point.z <= 1 &&
+        box.left >= 8 && box.right <= width - 8 &&
+        box.top >= (presenting ? 8 : 64) && box.bottom <= height - (presenting ? 8 : 68) &&
+        !avoid.some((other) => overlaps(box, other))
       if (visible) {
-        occupied.add(cell)
-        const half = Math.min(120, Math.max(20, (label.textContent?.length ?? 0) * 4)) * textScale
-        avoid.push({left: x - half, right: x + half, top: y - 18 * textScale, bottom: y})
+        // Avoid floating names of stations hidden behind a ridge.
+        for (let i = 1; i < 9; i++) {
+          ray.copy(placement.tip).lerp(this.camera.position, i / 9)
+          const ground = this.height(ray.x, ray.z)
+          if (ground !== null && ground > ray.y + 2) {
+            visible = false
+            break
+          }
+        }
+      }
+      label.hidden = !visible
+      label.style.opacity = String(this.spotlightPair &&
+        id !== this.spotlightPair.subject && id !== this.spotlightPair.neighbor
+          ? this.spotlightOpacity : 1)
+      if (visible) {
+        count++
+        avoid.push(box)
         label.style.transform =
           'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
       }
@@ -715,86 +820,72 @@ export class MiniatureNetwork {
 
   private positionBubble(
     width: number,
-    height: number,
     data: Snapshot,
     subject: string | undefined,
-    point: THREE.Vector3,
     textScale: number,
+    neighborId?: string,
   ) {
     this.bubbleBox = undefined
-    const hide = () => {
+    const node = data.nodes.find((entry) => entry.id === subject)
+    if (!node) {
       if (this.bubble) this.bubble.hidden = true
       return undefined
     }
-    if (!subject) return hide()
-    const node = data.nodes.find((entry) => entry.id === subject)
-    if (!node) return hide()
-    const placement = this.placements.get(node.assoc ?? subject)
-    if (!placement) return hide()
-    point.copy(placement.label).project(this.camera)
-    const x = ((point.x + 1) * width) / 2
-    const y = ((1 - point.y) * height) / 2
-    if (point.z < -1 || point.z > 1 || x < 12 || x > width - 12 || y < 85 || y > height)
-      return hide()
-    // A few bounded terrain samples prevent a label appearing through a hill.
-    for (let i = 1; i < 8; i++) {
-      const t = i / 8
-      point.copy(this.camera.position).lerp(placement.label, t)
-      const ground = this.height(point.x, point.z)
-      if (ground !== null && ground > point.y + 2) return hide()
-    }
     if (!this.bubble) {
       this.bubble = document.createElement('div')
-      this.bubble.className = 'station-bubble'
+      this.bubble.className = 'station-bubble station-info-panel'
       this.bubble.setAttribute('role', 'group')
       this.bubble.setAttribute('aria-label', 'Station information')
       this.host.append(this.bubble)
     }
     const now = performance.now()
-    if (
-      this.bubbleSubject !== subject ||
-      this.bubbleData !== data ||
-      this.bubbleScale !== textScale ||
-      this.bubbleViewportWidth !== width ||
-      now - this.bubbleUpdatedAt >= 500
-    ) {
-      const content = stationBubbleContent(node, data, Date.now())
+    if (this.bubbleSubject !== subject || this.bubbleData !== data ||
+      this.bubbleScale !== textScale || this.bubbleViewportWidth !== width ||
+      this.bubble.dataset.neighbor !== (neighborId ?? '') || now - this.bubbleUpdatedAt >= 500) {
+      const content = stationInfo(node, data, Date.now(), neighborId)
       const key = JSON.stringify(content)
       if (key !== this.bubbleKey) {
         this.bubbleKey = key
         const title = document.createElement('strong')
         title.textContent = content.name
         const kind = document.createElement('span')
+        kind.className = 'station-info-kind'
         kind.textContent = content.kind
-        const activity = document.createElement('span')
-        activity.textContent = content.activity
-        this.bubble.replaceChildren(title, kind, activity)
-        this.bubble.hidden = false
-        this.bubbleWidth = this.bubble.offsetWidth
-        this.bubbleHeight = this.bubble.offsetHeight
-      } else if (this.bubbleScale !== textScale || this.bubbleViewportWidth !== width) {
-        this.bubble.hidden = false
-        this.bubbleWidth = this.bubble.offsetWidth
-        this.bubbleHeight = this.bubble.offsetHeight
+        const section = (heading: string, rows: [string, string][]) => {
+          const group = document.createElement('section')
+          const h = document.createElement('h3')
+          h.textContent = heading
+          const list = document.createElement('dl')
+          for (const [label, value] of rows) {
+            const dt = document.createElement('dt')
+            dt.textContent = label
+            const dd = document.createElement('dd')
+            dd.textContent = value
+            list.append(dt, dd)
+          }
+          group.append(h, list)
+          return group
+        }
+        const items: HTMLElement[] = [kind, title]
+        if (content.neighbor)
+          items.push(section('Looking toward · ' + content.neighbor.name, content.neighbor.rows))
+        items.push(section('Network activity', content.rows))
+        if (content.mesh.length) items.push(section('Beacon · MeshMapper', content.mesh))
+        this.bubble.replaceChildren(...items)
       }
-      this.bubbleScale = textScale
-      this.bubbleViewportWidth = width
       this.bubbleSubject = subject
       this.bubbleData = data
+      this.bubbleScale = textScale
+      this.bubbleViewportWidth = width
+      this.bubble.dataset.neighbor = neighborId ?? ''
       this.bubbleUpdatedAt = now
     }
     this.bubble.hidden = false
-    if (this.bubbleWidth / 2 > Math.min(x, width - x)) return hide()
-    if (this.bubbleHeight + 10 > y) return hide()
-    this.bubbleBox = {
-      left: x - this.bubbleWidth / 2,
-      right: x + this.bubbleWidth / 2,
-      top: y - 10 - this.bubbleHeight,
-      bottom: y,
-    }
-    this.bubble.style.transform =
-      'translate(' + Math.round(x) + 'px,' + Math.round(y - 10) + 'px) translate(-50%,-100%)'
-    return placement.node.id
+    const rect = this.bubble.getBoundingClientRect()
+    const host = this.host.getBoundingClientRect()
+    this.bubbleBox = {left: rect.left - host.left, right: rect.right - host.left,
+      top: rect.top - host.top, bottom: rect.bottom - host.top}
+    return node.assoc ?? node.id
   }
 
   invalidateTypography() {
@@ -865,12 +956,13 @@ export class MiniatureNetwork {
     for (const [key, visual] of this.visuals) this.removeLink(key, visual)
     for (const label of this.labels.values()) label.remove()
     this.labels.clear()
-    this.neighborCaption?.remove()
     this.bubble?.remove()
     this.bubble = undefined
     this.bubbleData = undefined
     this.trafficTops.clear()
     this.trafficHeights.clear()
+    for (const spotlight of this.spotlights.values()) spotlight.dispose()
+    this.spotlights.clear()
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
     this.replay.dispose()

@@ -114,6 +114,7 @@ export class PacketTraffic {
     refreshPaths = false,
     onVisible?: (event: TrafficEvent, point: THREE.Vector3, t: number, extent: number) => void,
     onReaction?: HopReaction,
+    showEvent?: (event: TrafficEvent) => boolean,
   ) {
     if (!this.hasWork && this.pulseCount === 0 && this.models.count === 0) return
     const budget = quality === 'performance' ? 8 : quality === 'balanced' ? 16 : 24
@@ -126,7 +127,7 @@ export class PacketTraffic {
       refreshPaths,
       settings.packetDisplay !== 'off' ? onReaction : undefined,
     )) {
-      if (settings.packetDisplay === 'off') continue
+      if (settings.packetDisplay === 'off' || (showEvent && !showEvent(event))) continue
       path.getPointAt(t, this.point)
       const presentation = packetModelPresentation(settings.packetSize, extentPx(this.point, 1), t)
       if (!presentation) continue
