@@ -763,11 +763,16 @@ try {
           confidence: 'inferred',
           metadata: {updatedAt: timestamp, sender: {id: ids[0], name: 'West', evidence: 'origin'}},
         }
-        socket.send(JSON.stringify({
-          type: 'traffic-events',
-          generatedAt: timestamp,
-          events: [first, {...first, id: packetRef + ':second', previousId: first.id, from: ids[1], to: ids[2]}],
-        }))
+        socket.send(
+          JSON.stringify({
+            type: 'traffic-events',
+            generatedAt: timestamp,
+            events: [
+              first,
+              {...first, id: packetRef + ':second', previousId: first.id, from: ids[1], to: ids[2]},
+            ],
+          }),
+        )
       }
       emit()
       const timer = setInterval(emit, 1400)
@@ -782,7 +787,9 @@ try {
         assert.equal(new URL(page.url()).hash, bookmark)
         await page.mouse.move(512, 384)
         await page.mouse.wheel(0, -100)
-        await page.locator('.map-host[data-camera-following="false"][data-camera-tour="off"]').waitFor()
+        await page
+          .locator('.map-host[data-camera-following="false"][data-camera-tour="off"]')
+          .waitFor()
       } finally {
         clearInterval(timer)
       }
@@ -816,7 +823,11 @@ try {
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
   })
   await scenario('presentation-4k', {width: 3840, height: 2160}, fixture, async (page) => {
-    await ready(page, '/?kiosk=true&tour=false&terrain=false&quality=performance&textScale=2&theme=day', fixture.site.name)
+    await ready(
+      page,
+      '/?kiosk=true&tour=false&terrain=false&quality=performance&textScale=2&theme=day',
+      fixture.site.name,
+    )
     await page.locator('.map-host[data-text-scale="2"]').waitFor()
     assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
     await page.screenshot({path: resolve(output, 'presentation-4k.png')})
