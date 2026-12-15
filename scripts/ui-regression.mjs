@@ -276,19 +276,36 @@ try {
     )
     const host = page.locator('.map-host')
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
-    await page.waitForFunction(() => {
-      const h = document.querySelector('.map-host')?.dataset
-      return h?.engine === 'miniature' && Number(h.miniatureChunks) === 25 &&
-        Number(h.centerElevation) > 0 && Number(h.miniatureVectorTiles) === 25 &&
-        Number(h.miniatureBuildings) > 0 && Number(h.stationCount) > 0 &&
-        Number(h.linkCount) > 0
-    }, undefined, {timeout: 45000})
+    await page.waitForFunction(
+      () => {
+        const h = document.querySelector('.map-host')?.dataset
+        return (
+          h?.engine === 'miniature' &&
+          Number(h.miniatureChunks) === 25 &&
+          Number(h.centerElevation) > 0 &&
+          Number(h.miniatureVectorTiles) === 25 &&
+          Number(h.miniatureBuildings) > 0 &&
+          Number(h.stationCount) > 0 &&
+          Number(h.linkCount) > 0
+        )
+      },
+      undefined,
+      {timeout: 45000},
+    )
     const metrics = await measureCityNavigation(page)
-    await page.waitForFunction(() => {
-      const h = document.querySelector('.map-host')?.dataset
-      return h?.miniatureLevel === '14' && Number(h.miniatureChunks) === 25 &&
-        Number(h.centerElevation) > 0 && Number(h.stationCount) > 0
-    }, undefined, {timeout: 45000})
+    await page.waitForFunction(
+      () => {
+        const h = document.querySelector('.map-host')?.dataset
+        return (
+          h?.miniatureLevel === '14' &&
+          Number(h.miniatureChunks) === 25 &&
+          Number(h.centerElevation) > 0 &&
+          Number(h.stationCount) > 0
+        )
+      },
+      undefined,
+      {timeout: 45000},
+    )
     Object.assign(metrics, {
       chunks: Number(await host.getAttribute('data-miniature-chunks')),
       cachedChunks: Number(await host.getAttribute('data-miniature-cached')),
@@ -303,7 +320,10 @@ try {
     assert.ok(metrics.cachedChunks <= 64)
     assert.ok(metrics.terrainTriangles <= 25 * (2 * 32 ** 2 + 8 * 32))
     if (process.env.UI_MAX_PAN_GAP_MS) {
-      assert.ok(metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS), 'Miniature city pan froze')
+      assert.ok(
+        metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS),
+        'Miniature city pan froze',
+      )
     }
     const screenshot = await page.screenshot({path: resolve(output, 'miniature-city.png')})
     const pixels = PNG.sync.read(screenshot).data
