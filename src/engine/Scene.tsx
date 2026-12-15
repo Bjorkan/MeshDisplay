@@ -223,6 +223,7 @@ export function Scene(props: Props) {
       updateStatus()
     })
     const updateCamera = () => {
+      if (contextLost || !map.getLayer('ground')) return
       const host = map.getContainer()
       host.dataset.cameraZoom = String(map.getZoom())
       host.dataset.cameraRange = String(
@@ -253,6 +254,7 @@ export function Scene(props: Props) {
       diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
     })
     map.on('idle', () => {
+      if (contextLost || !map.getLayer('ground')) return
       updateStatus()
       updateCamera()
       const host = map.getContainer()

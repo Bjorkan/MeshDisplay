@@ -84,7 +84,7 @@ async function scenario(name, viewport, snapshot, run) {
   })
   const page = await context.newPage()
   const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('pageerror', (e) => errors.push(e.stack || e.message))
   const mapErrors = []
   page.on('console', (message) => {
     if (message.type() === 'error' || message.type() === 'warning') mapErrors.push(message.text())

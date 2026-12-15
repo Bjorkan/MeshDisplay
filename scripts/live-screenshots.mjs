@@ -30,7 +30,13 @@ try {
     ['fog', detail, '15/57.792/14.283/-28/57', 'appearance', {weather: 'fog'}],
     ['cloudy', detail, '13/57.792/14.283/-28/57', 'appearance', {weather: 'cloudy'}],
     ['rain', detail, '17/57.7819/14.1704/-23/50', 'appearance', {weather: 'rain'}],
-    ['snow', detail, '17.8/57.7816/14.0611/-30/54', 'appearance', {weather: 'snow', season: 'winter'}],
+    [
+      'snow',
+      detail,
+      '17.8/57.7816/14.0611/-30/54',
+      'appearance',
+      {weather: 'snow', season: 'winter'},
+    ],
   ]) {
     const overview = ['desktop', 'kiosk', 'mobile'].includes(name)
     if (group === 'overview' && !overview) continue
@@ -105,7 +111,8 @@ try {
             if (!Object.entries(appearance).every(([key, value]) => h[key] === value)) return false
             if (appearance.weather) {
               if (Number(h.weatherLayers) !== 1) return false
-              if (['rain', 'snow'].includes(appearance.weather)) return Number(h.weatherParticles) > 0
+              if (['rain', 'snow'].includes(appearance.weather))
+                return Number(h.weatherParticles) > 0
             }
             return true
           }

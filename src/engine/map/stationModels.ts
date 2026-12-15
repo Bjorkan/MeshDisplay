@@ -57,6 +57,7 @@ export function addStationModels(map: LibreMap, read: () => Node[], latitude: nu
   map.addLayer(models)
   let signature = ''
   const update = () => {
+    if (!map.getSource(SOURCE)) return
     const bounds = map.getBounds()
     const nodes = read().filter((node) => {
       if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat))

@@ -97,18 +97,19 @@ function infrastructureLayer(tileId: number) {
     feature.kind,
     String(tileId) + ':' + i,
     JSON.stringify({height: feature.height}),
+    feature.kind.startsWith('power_') ? 'power' : 'street_furniture',
   ])
   return data(3, [
     ...string(1, 'infrastructure'),
     ...fixtures.flatMap(({type, points}, i) =>
       data(2, [
         ...integer(1, tileId * 8 + i),
-        ...data(2, [0, i * 3, 1, i * 3 + 1, 2, i * 3 + 2].flatMap(varint)),
+        ...data(2, [0, i * 4, 1, i * 4 + 1, 2, i * 4 + 2, 3, i * 4 + 3].flatMap(varint)),
         ...integer(3, type),
         ...data(4, geometryCommands(type, points).flatMap(varint)),
       ]),
     ),
-    ...['class', 'id', 'source_tags'].flatMap((key) => string(3, key)),
+    ...['class', 'id', 'source_tags', 'subtype'].flatMap((key) => string(3, key)),
     ...values.flatMap((value) => data(4, string(1, value))),
     ...integer(5, 4096),
     ...integer(15, 2),
