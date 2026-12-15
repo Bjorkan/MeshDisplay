@@ -102,7 +102,7 @@ This prototype renders a regional local-Mercator world directly in Three.js.
 It uses one Web Worker and four in-flight requests to decode Terrarium DEMs,
 simplify the surface to a 32 × 32-cell mesh per chunk, paint landuse, woods,
 water, major roads and building footprints onto a static 128 × 128 colour
-bitmap, and extract up to 80 illustrative rectangular buildings per chunk.
+bitmap, and extract up to 512 illustrative buildings per city chunk.
 A maximum 25 active chunks and 64 cached chunks limits geometry and memory.
 The previous cover remains visible while a new LOD is loaded; work is deferred
 until a scroll/pan settles. Beyond tile zoom 14, camera zoom is independent
@@ -129,8 +129,25 @@ survey-grade elevation display.
 Houses retain their geographic centre and dominant footprint orientation.
 Dimensions snap to 2 m and heights to 3 m. Two shared flat/gabled meshes
 (12/16 triangles), vertex-coloured roofs and a small wall palette replace
-generic axis-aligned boxes. The 80-building cap remains; spatial selection
+generic axis-aligned boxes. The city cap is now 240 at z13 and 512 at z14; spatial selection
 keeps multiple neighbourhoods visible instead of taking the first features.
 At most two instanced building batches per chunk, no new textures or
 real-time shadows. Distance haze and compact monospace labels reinforce
 the retro aesthetic. Existing station sculptures remain unchanged.
+
+### City density and zoom transitions
+
+Small and large footprints and separate outer polygons are retained; holes
+do not become buildings. The selection spreads across an 8 × 8 grid and
+three footprint size classes. City tile z13 allows 240 buildings, z14 allows
+512; the same two instanced batches are used. Unselected footprints remain
+visible on the ground. No extra building textures are loaded.
+
+Wheel input eases the camera distance over time; chunk LOD has a 0.4-zoom
+hysteresis band. The worker prefetches the target cover while moving (at most
+two in-flight requests), while geometry materialization waits until settled
+and processes at most two chunks per frame. A completed LOD replacement
+uses a 220 ms complementary screen-door fade with depth testing, not
+transparent overlapping terrain. At most two covers are temporarily visible;
+reduced-motion users get an immediate swap. The camera target height eases
+to the new surface. No adaptive mesh or vertex geomorph is introduced.

@@ -109,10 +109,10 @@ export function retroBuilding(
   if (!(u >= 0 && u < 1 && v >= 0 && v < 1)) return null
   const w = (maxX - minX) * size
   const d = (maxZ - minZ) * size
-  if (Math.min(w, d) < 2 || Math.max(w, d) > size * 0.2) return null
+  if (!Number.isFinite(w + d) || Math.min(w, d) < 0.75) return null
   const snap = (metres: number) => Math.max(2, Math.round(metres / 2) * 2)
-  const width = snap(Math.min(w, d))
-  const depth = snap(Math.max(w, d))
+  const width = snap(Math.min(w, d, size * 0.85))
+  const depth = snap(Math.min(Math.max(w, d), size * 0.85))
   const rawHeight = Number(properties.render_height)
   const height = Math.min(
     99,
@@ -141,11 +141,17 @@ export function retroBuilding(
 
 /** Retain multiple neighbourhoods under the hard instance budget. */
 export function chooseBuildings(buildings: RetroBuilding[], limit: number): RetroBuilding[] {
-  const cells: RetroBuilding[][] = Array.from({length: 16}, () => [])
+  // Divide each neighbourhood into small, medium and large footprints.
+  // Interleave size classes instead of exhausting the budget on warehouses.
+  const cells: RetroBuilding[][] = Array.from({length: 64 * 3}, () => [])
+  const sizes = buildings.map((b) => b.width * b.depth).sort((a, b) => a - b)
+  const small = sizes[Math.floor(sizes.length / 3)] ?? 0
+  const medium = sizes[Math.floor(sizes.length * 2 / 3)] ?? 0
   for (const building of buildings) {
-    cells[
-      Math.min(3, Math.floor(building.v * 4)) * 4 + Math.min(3, Math.floor(building.u * 4))
-    ].push(building)
+    const area = building.width * building.depth
+    const kind = area <= small ? 0 : area <= medium ? 1 : 2
+    const cell = Math.min(7, Math.floor(building.v * 8)) * 8 + Math.min(7, Math.floor(building.u * 8))
+    cells[cell * 3 + kind].push(building)
   }
   for (const cell of cells) {
     cell.sort((a, b) => b.width * b.depth - a.width * a.depth || a.u - b.u || a.v - b.v)
@@ -162,4 +168,21 @@ export function chooseBuildings(buildings: RetroBuilding[], limit: number): Retr
     if (!added) break
   }
   return chosen
+}
+
+/** MVT rings use opposite winding for holes. Handle separate outer polygons
+ * independently so a multipolygon does not turn an entire block into one box. */
+export function outerRings(rings: Point[][]): Point[][] {
+  let sign = 0
+  return rings.filter((ring) => {
+    let area = 0
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]
+      const b = ring[(i + 1) % ring.length]
+      area += a.x * b.y - b.x * a.y
+    }
+    if (Math.abs(area) < 1e-12) return false
+    if (!sign) sign = Math.sign(area)
+    return Math.sign(area) === sign
+  })
 }

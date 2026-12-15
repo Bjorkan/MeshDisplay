@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {buildingGeometry} from './buildingGeometry'
 import {BUILDING_COLORS} from './retro'
+import {fadeProgress, installLodFade, LOD_FADE_MS, type FadeMode} from './lodTransition'
 import {
   DRAPE,
   GRID,
@@ -20,6 +21,7 @@ type Chunk = {
   group: THREE.Group
   texture: THREE.DataTexture
   ground: THREE.Mesh
+  fadeMode: FadeMode
   buildings: THREE.InstancedMesh[]
 }
 type Result = {key: string; data?: ChunkData; error?: string}
@@ -35,6 +37,14 @@ export class MiniatureChunks {
   })
   private readonly cache = new Map<string, Chunk>()
   private readonly pending = new Set<string>()
+  private readonly staged = new Map<string, ChunkData>()
+  private readonly fade = {value: 1}
+  private readonly oldWalls: THREE.MeshLambertMaterial
+  private readonly newWalls: THREE.MeshLambertMaterial
+  private outgoing = new Set<string>()
+  private fadeStart = 0
+  private level: number | undefined
+  private transitions = 0
   private readonly failed = new Map<string, number>()
   private readonly archetypes = {flat: buildingGeometry('flat'), gable: buildingGeometry('gable')}
   private readonly walls = new THREE.MeshLambertMaterial({
@@ -54,21 +64,27 @@ export class MiniatureChunks {
     private readonly options: Omit<ChunkRequest, 'tile' | 'metres'>,
     scene: THREE.Scene,
     private readonly changed: () => void,
+    private readonly invalidate: () => void,
     private readonly status: (status: 'loading' | 'ready' | 'degraded' | 'fallback') => void,
   ) {
     scene.add(this.root)
+    this.oldWalls = this.walls.clone()
+    this.newWalls = this.walls.clone()
+    installLodFade(this.walls, this.fade, {value: 0})
+    installLodFade(this.oldWalls, this.fade, {value: -1})
+    installLodFade(this.newWalls, this.fade, {value: 1})
     this.worker.onmessage = ({data}: MessageEvent<Result>) => {
       if (this.disposed) return
       this.pending.delete(data.key)
       if (data.data) {
         this.failed.delete(data.key)
-        if (!this.cache.has(data.key)) this.cache.set(data.key, this.create(data.data))
+        if (!this.cache.has(data.key) && this.wanted.has(data.key)) this.staged.set(data.key, data.data)
       } else {
         this.failed.set(data.key, Date.now() + 8000)
       }
       this.evict()
       this.pump()
-      this.commit()
+      this.invalidate()
     }
     this.worker.onerror = () => {
       if (!this.disposed) this.status(this.active.size ? 'degraded' : 'fallback')
@@ -77,6 +93,7 @@ export class MiniatureChunks {
 
   setMoving(moving: boolean) {
     this.moving = moving
+    if (!moving) this.invalidate()
   }
 
   request(x: number, z: number, zoom: number) {
@@ -84,10 +101,13 @@ export class MiniatureChunks {
       this.frame.x + x / this.frame.metres,
       this.frame.y + z / this.frame.metres,
       zoom,
+      this.level,
     )
+    this.level = tiles[0]?.z
     this.wanted = new Map(
       tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
     )
+    for (const key of this.staged.keys()) if (!this.wanted.has(key)) this.staged.delete(key)
     // Refresh access order for the target inventory.
     for (const key of this.wanted.keys()) {
       const chunk = this.cache.get(key)
@@ -102,17 +122,17 @@ export class MiniatureChunks {
   }
 
   private pump() {
-    if (this.disposed || this.moving) return
+    if (this.disposed) return
     clearTimeout(this.retry)
     let retryAt = Infinity
     for (const [key, request] of this.wanted) {
-      if (this.cache.has(key) || this.pending.has(key)) continue
+      if (this.cache.has(key) || this.pending.has(key) || this.staged.has(key)) continue
       const failedUntil = this.failed.get(key) ?? 0
       if (failedUntil > Date.now()) {
         retryAt = Math.min(retryAt, failedUntil)
         continue
       }
-      if (this.pending.size >= 4) break
+      if (this.pending.size >= (this.moving ? 2 : 4)) break
       this.pending.add(key)
       this.worker.postMessage(request)
     }
@@ -141,6 +161,8 @@ export class MiniatureChunks {
       geometry,
       new THREE.MeshLambertMaterial({map: texture, flatShading: true, side: THREE.DoubleSide}),
     )
+    const fadeMode = {value: 0}
+    installLodFade(ground.material, this.fade, fadeMode)
     const group = new THREE.Group()
     group.position.set(
       (data.tile.x / 2 ** data.tile.z - this.frame.x) * this.frame.metres,
@@ -182,11 +204,11 @@ export class MiniatureChunks {
       group.add(batch)
       buildings.push(batch)
     }
-    return {data, group, texture, ground, buildings}
+    return {data, group, texture, ground, fadeMode, buildings}
   }
 
   private commit() {
-    if (this.disposed || this.moving || !this.wanted.size) return
+    if (this.disposed || this.moving || this.outgoing.size || !this.wanted.size) return
     const complete = [...this.wanted.keys()].every((key) => this.cache.has(key))
     // First load: progressively reveal terrain as it arrives. Later zoom
     // transitions are atomic, keeping the previous LOD visible.
@@ -195,13 +217,68 @@ export class MiniatureChunks {
     const next = new Set([...this.wanted.keys()].filter((key) => this.cache.has(key)))
     if (!next.size) return
     if (next.size === this.active.size && [...next].every((key) => this.active.has(key))) return
-    for (const key of this.active) if (!next.has(key)) this.cache.get(key)?.group.removeFromParent()
-    for (const key of next) if (!this.active.has(key)) this.root.add(this.cache.get(key)!.group)
+    const oldLevel = this.cache.get(this.active.values().next().value ?? '')?.data.tile.z
+    const newLevel = this.cache.get(next.values().next().value ?? '')?.data.tile.z
+    const fade = complete && oldLevel !== undefined && oldLevel !== newLevel &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (fade) {
+      this.outgoing = new Set(this.active)
+      this.fade.value = 0
+      this.fadeStart = performance.now()
+      this.transitions++
+      for (const key of this.outgoing) this.setFade(key, -1)
+    } else {
+      for (const key of this.active) if (!next.has(key)) this.cache.get(key)?.group.removeFromParent()
+    }
+    for (const key of next) {
+      if (!this.active.has(key)) this.root.add(this.cache.get(key)!.group)
+      if (fade) this.setFade(key, 1)
+    }
     this.active = next
     this.evict()
     const degraded = [...next].some((key) => !this.cache.get(key)!.data.vectorReady)
     this.status(degraded ? 'degraded' : complete ? 'ready' : 'loading')
     this.changed()
+  }
+
+  private setFade(key: string, mode: number) {
+    const chunk = this.cache.get(key)
+    if (!chunk) return
+    chunk.fadeMode.value = mode
+    for (const batch of chunk.buildings) {
+      batch.material = mode < 0 ? this.oldWalls : mode > 0 ? this.newWalls : this.walls
+    }
+  }
+
+  /** Materialize at most two prepared chunks per frame, outside the gesture.
+   * Keep worker preparation independent of GPU upload. */
+  advance(now: number): boolean {
+    if (this.disposed) return false
+    if (this.outgoing.size) {
+      this.fade.value = fadeProgress(now - this.fadeStart)
+      if (now - this.fadeStart >= LOD_FADE_MS) {
+        for (const key of this.outgoing) {
+          this.setFade(key, 0)
+          this.cache.get(key)?.group.removeFromParent()
+        }
+        this.outgoing.clear()
+        for (const key of this.active) this.setFade(key, 0)
+        this.evict()
+      }
+    }
+    if (!this.moving) {
+      let count = 0
+      for (const [key, data] of this.staged) {
+        this.staged.delete(key)
+        if (!this.wanted.has(key)) continue
+        this.cache.set(key, this.create(data))
+        if (++count >= 2) break
+      }
+      this.evict()
+      this.commit()
+      this.pump()
+    }
+    return this.outgoing.size > 0 || (!this.moving && this.staged.size > 0)
   }
 
   height(x: number, z: number): number | null {
@@ -225,6 +302,9 @@ export class MiniatureChunks {
     const chunks = [...this.active].map((key) => this.cache.get(key)!)
     return {
       chunks: chunks.length,
+      transitions: this.transitions,
+      fading: this.outgoing.size > 0,
+      staged: this.staged.size,
       cached: this.cache.size,
       level: chunks[0]?.data.tile.z ?? 0,
       triangles: (chunks.length * layout.indices.length) / 3,
@@ -249,8 +329,8 @@ export class MiniatureChunks {
 
   private evict() {
     for (const [key, chunk] of this.cache) {
-      if (this.cache.size <= MAX_CACHE) break
-      if (this.active.has(key) || this.wanted.has(key)) continue
+      if (this.cache.size + this.staged.size <= MAX_CACHE) break
+      if (this.active.has(key) || this.wanted.has(key) || this.outgoing.has(key)) continue
       this.cache.delete(key)
       this.release(chunk)
     }
@@ -266,8 +346,12 @@ export class MiniatureChunks {
     for (const chunk of this.cache.values()) this.release(chunk)
     this.cache.clear()
     this.pending.clear()
+    this.staged.clear()
+    this.outgoing.clear()
     this.root.removeFromParent()
     for (const geometry of Object.values(this.archetypes)) geometry.dispose()
     this.walls.dispose()
+    this.oldWalls.dispose()
+    this.newWalls.dispose()
   }
 }

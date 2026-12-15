@@ -2,6 +2,7 @@ import {VectorTile} from '@mapbox/vector-tile'
 import {PbfReader} from 'pbf'
 import {
   chooseBuildings,
+  outerRings,
   quantizePalette,
   retroBuilding,
   retroElevation,
@@ -10,7 +11,7 @@ import {
 import {
   DRAPE,
   GRID,
-  MAX_BUILDINGS,
+  buildingBudget,
   clamp,
   geographic,
   meshLayout,
@@ -202,12 +203,10 @@ async function landscape(request: ChunkRequest) {
                 return {x: p.x / DRAPE, y: p.y / DRAPE}
               }),
             )
-            const building = retroBuilding(
-              footprint,
-              request.metres / 2 ** request.tile.z,
-              f.properties,
-            )
-            if (building) buildings.push(building)
+            for (const ring of outerRings(footprint)) {
+              const building = retroBuilding([ring], request.metres / 2 ** request.tile.z, f.properties)
+              if (building) buildings.push(building)
+            }
           }
         }
       }
@@ -222,7 +221,7 @@ async function landscape(request: ChunkRequest) {
       // Broad settlement areas stay legible: footprints become 3D houses at
       // city LOD, so avoid painting thousands of tiny dark marks under them.
       if (request.tile.z < 13) paint('building', palette.footprint, () => true)
-      else paint('building', palette.settlement, () => true)
+      else paint('building', palette.footprint, () => true)
       paint('water', palette.water, () => true)
       paint(
         'transportation',
@@ -244,7 +243,7 @@ async function landscape(request: ChunkRequest) {
   }
   return {
     colors: quantizePalette(ctx.getImageData(0, 0, DRAPE, DRAPE).data),
-    buildings: chooseBuildings(buildings, MAX_BUILDINGS),
+    buildings: chooseBuildings(buildings, buildingBudget(request.tile.z)),
     vectorReady,
   }
 }

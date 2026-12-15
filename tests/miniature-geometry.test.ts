@@ -1,6 +1,8 @@
 import {expect, test} from 'bun:test'
 import {
   cover,
+  chunkLevel,
+  buildingBudget,
   frameAt,
   geographic,
   GRID,
@@ -52,4 +54,14 @@ test('Terrarium and surface interpolation preserve ground anchors including sea 
   expect(mesh.indices.length / 3).toBe(2 * GRID ** 2 + 8 * GRID)
   expect(mesh.positions.length / 3).toBe((GRID + 1) ** 2 + 4 * (GRID + 1))
   expect(Math.max(...mesh.indices)).toBeLessThan(mesh.positions.length / 3)
+})
+
+test('LOD hysteresis prevents repeated threshold changes and city budget increases', () => {
+  expect(chunkLevel(15.1, 13)).toBe(13)
+  expect(chunkLevel(15.3, 13)).toBe(14)
+  expect(chunkLevel(14.9, 14)).toBe(14)
+  expect(chunkLevel(14.7, 14)).toBe(13)
+  expect(chunkLevel(19, 13)).toBe(14)
+  expect(buildingBudget(13)).toBe(240)
+  expect(buildingBudget(14)).toBe(512)
 })

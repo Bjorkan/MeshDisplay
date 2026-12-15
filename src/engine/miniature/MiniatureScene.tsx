@@ -126,6 +126,10 @@ export function MiniatureScene(props: Props) {
     let moving = false
     let gesture = false
     let adjusting = false
+    let wheelGoal: number | undefined
+    let lastFrame = 0
+    let lastPrefetch = -Infinity
+    let targetHeight: number | undefined
     let pointer = {x: 0, y: 0}
     let selected: string | undefined
     let signature = ''
@@ -141,10 +145,10 @@ export function MiniatureScene(props: Props) {
         (512 * 2 ** zoom)
       )
     }
-    function zoom() {
+    function zoom(distance = camera.position.distanceTo(controls.target)) {
       return Math.log2(
         ((element!.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))) * frame.metres) /
-          (512 * Math.max(1, camera.position.distanceTo(controls.target))),
+          (512 * Math.max(1, distance)),
       )
     }
     function limits() {
@@ -190,16 +194,13 @@ export function MiniatureScene(props: Props) {
       () => {
         const y = chunks.height(controls.target.x, controls.target.z)
         if (y !== null) {
-          camera.position.y += y - controls.target.y
-          controls.target.y = y
-          adjusting = true
-          controls.update()
-          adjusting = false
+          targetHeight = y
         }
         needsNetwork = true
         reconcile()
         invalidate()
       },
+      invalidate,
       (next) => {
         if (!disposed && !contextLost)
           setStatus(config.terrainEnabled ? next : next === 'ready' ? 'disabled' : next)
@@ -233,6 +234,9 @@ export function MiniatureScene(props: Props) {
       d.terrainDrapeSize = String(DRAPE)
       d.pixelRatio = String(renderer.getPixelRatio())
       d.miniatureChunks = String(s.chunks)
+      d.miniatureTransitions = String(s.transitions)
+      d.miniatureFading = String(s.fading)
+      d.miniatureStaged = String(s.staged)
       d.miniatureCached = String(s.cached)
       d.miniatureLevel = String(s.level)
       d.miniatureTriangles = String(s.triangles)
@@ -246,9 +250,43 @@ export function MiniatureScene(props: Props) {
       d.linkCount = String(n.linkCount)
       d.drawCalls = String(renderer.info.render.calls)
     }
-    function render() {
+    function render(now: number) {
       raf = 0
       if (disposed || contextLost) return
+      const dt = lastFrame ? Math.min(50, Math.max(1, now - lastFrame)) : 16
+      lastFrame = now
+      const blend = 1 - Math.exp(-dt / 65)
+      if (wheelGoal !== undefined) {
+        const offset = camera.position.clone().sub(controls.target)
+        const distance = offset.length()
+        const done = Math.abs(distance - wheelGoal) <= Math.max(0.01, wheelGoal * 0.002)
+        offset.setLength(done ? wheelGoal : distance + (wheelGoal - distance) * blend)
+        adjusting = true
+        camera.position.copy(controls.target).add(offset)
+        controls.update()
+        adjusting = false
+        if (done) {
+          wheelGoal = undefined
+          settled()
+        } else invalidate()
+      }
+      if (targetHeight !== undefined) {
+        const delta = targetHeight - controls.target.y
+        const done = Math.abs(delta) < 0.05
+        const step = done ? delta : delta * blend
+        camera.position.y += step
+        controls.target.y += step
+        adjusting = true
+        controls.update()
+        adjusting = false
+        if (done) targetHeight = undefined
+        else invalidate()
+      }
+      if (moving && now - lastPrefetch >= 120) {
+        lastPrefetch = now
+        chunks.request(controls.target.x, controls.target.z, zoom(wheelGoal))
+      }
+      if (chunks.advance(now)) invalidate()
       const range = camera.position.distanceTo(controls.target)
       camera.near = Math.max(0.5, range / 10000)
       camera.far = Math.max(20000, range * 15)
@@ -325,11 +363,12 @@ export function MiniatureScene(props: Props) {
       moving = true
       chunks.setMoving(true)
       clearTimeout(settle)
-      if (!gesture) settle = setTimeout(settled, 180)
+      if (!gesture && wheelGoal === undefined) settle = setTimeout(settled, 180)
       invalidate()
     }
     controls.addEventListener('change', changed)
     controls.addEventListener('start', () => {
+      wheelGoal = undefined
       gesture = true
       changed()
     })
@@ -348,6 +387,16 @@ export function MiniatureScene(props: Props) {
     })
     resize.observe(element)
     const canvas = renderer.domElement
+    const wheel = (event: WheelEvent) => {
+      if (gesture || event.ctrlKey) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1
+      const distance = wheelGoal ?? camera.position.distanceTo(controls.target)
+      wheelGoal = clamp(distance * Math.exp(event.deltaY * unit * 0.00077), controls.minDistance, controls.maxDistance)
+      changed()
+    }
+    canvas.addEventListener('wheel', wheel, {capture: true, passive: false})
     const down = (e: PointerEvent) => {
       pointer = {x: e.clientX, y: e.clientY}
     }
@@ -389,6 +438,8 @@ export function MiniatureScene(props: Props) {
         const node = p.data.nodes.find((n) => n.id === selected)
         if (node?.lon != null && node.lat != null) {
           const [x, z] = local(frame, node.lon, node.lat)
+          wheelGoal = undefined
+          targetHeight = undefined
           placeCamera(x, z, 17.5, start.bearing, 40, chunks.height(x, z) ?? 0)
           changed()
         }
@@ -415,6 +466,7 @@ export function MiniatureScene(props: Props) {
       clearInterval(orbit)
       resize.disconnect()
       controls.dispose()
+      canvas.removeEventListener('wheel', wheel, true)
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('webglcontextlost', lost)

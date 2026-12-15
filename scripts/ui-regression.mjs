@@ -86,7 +86,7 @@ async function scenario(name, viewport, snapshot, run) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: 1,
-    reducedMotion: 'reduce',
+    reducedMotion: name === 'miniature-city-pan' ? 'no-preference' : 'reduce',
   })
   const page = await context.newPage()
   const errors = []
@@ -300,6 +300,8 @@ try {
         const h = document.querySelector('.map-host')?.dataset
         return (
           h?.miniatureLevel === '14' &&
+          h.miniatureFading === 'false' &&
+          Number(h.miniatureTransitions) > 0 &&
           Number(h.miniatureChunks) === 25 &&
           Number(h.centerElevation) > 0 &&
           Number(h.stationCount) > 0
@@ -316,13 +318,14 @@ try {
       buildingCount: Number(await host.getAttribute('data-miniature-buildings')),
       gabledBuildings: Number(await host.getAttribute('data-miniature-gabled-buildings')),
       buildingBatches: Number(await host.getAttribute('data-miniature-building-batches')),
+      transitions: Number(await host.getAttribute('data-miniature-transitions')),
     })
     await writeFile(resolve(output, 'miniature-city-pan.json'), JSON.stringify(metrics, null, 2))
     console.log('Miniature city pan metrics:', metrics)
     assert.equal(await host.getAttribute('data-terrain-drape-size'), '128')
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '32')
     assert.ok(metrics.cachedChunks <= 64)
-    assert.ok(metrics.buildingCount <= 25 * 80)
+    assert.ok(metrics.buildingCount <= 25 * 512)
     assert.ok(metrics.gabledBuildings > 0)
     assert.ok(metrics.buildingBatches <= 25 * 2)
     assert.ok(metrics.terrainTriangles <= 25 * (2 * 32 ** 2 + 8 * 32))

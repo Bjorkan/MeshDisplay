@@ -9,7 +9,8 @@ export const GRID = 32
 export const DRAPE = 128
 export const MAX_CHUNKS = 25
 export const MAX_CACHE = 64
-export const MAX_BUILDINGS = 80
+export const MAX_BUILDINGS = 512
+export const buildingBudget = (z: number) => z >= 14 ? MAX_BUILDINGS : z >= 13 ? 240 : 0
 export const CIRCUMFERENCE = 40075016.686
 
 export type Tile = {z: number; x: number; y: number}
@@ -60,8 +61,16 @@ export function tileAt(x: number, y: number, z: number): Tile {
 
 /** A small, nearest-first cover with a stable integer LOD. At the maximum
  * LOD, zooming further only changes the camera, not the chunk inventory. */
-export function cover(x: number, y: number, zoom: number): Tile[] {
-  const z = clamp(Math.floor(zoom + 1e-6) - 1, 3, 14)
+export function chunkLevel(zoom: number, previous?: number): number {
+  if (previous === undefined) return clamp(Math.floor(zoom + 1e-6) - 1, 3, 14)
+  let level = previous
+  while (level < 14 && zoom >= level + 2.2) level++
+  while (level > 3 && zoom < level + 0.8) level--
+  return level
+}
+
+export function cover(x: number, y: number, zoom: number, previous?: number): Tile[] {
+  const z = chunkLevel(zoom, previous)
   const center = tileAt(x, y, z)
   const n = 2 ** z
   const result: Tile[] = []
