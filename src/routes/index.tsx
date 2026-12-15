@@ -6,10 +6,10 @@ import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {applySnapshotDelta, parseSnapshot, trafficMessageSchema} from '../shared/api'
 import {mergeTrafficMessages, trafficView, type TrafficBatch} from '../shared/liveTraffic'
 import {mapConfigSchema} from '../shared/mapConfig'
-import {effectiveTerrain, qualitySchema} from '../shared/quality'
+import {qualitySchema} from '../shared/quality'
+import {worldTextScale} from '../shared/displayDefaults'
 import {themeSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
-import {QUALITY_COLORS, QUALITY_LABELS} from '../shared/linkQuality'
 
 const MiniatureScene = lazy(() =>
   import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})),
@@ -19,23 +19,13 @@ const search = z.object({
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
   packetDisplay: z.enum(['auto', 'pulse', 'off']).catch('auto'),
-  packetSize: z.number().min(3).max(12).catch(6),
   packetNames: z.boolean().catch(true),
   publicChat: z.boolean().catch(false),
   nodeReactions: z.boolean().catch(true),
-  linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
-  packetFollow: z.boolean().catch(true),
-  historicalReplays: z.boolean().catch(true),
-  textScale: z
-    .union([z.literal(1), z.literal(1.5), z.literal(2)])
-    .optional()
-    .catch(undefined),
   autoResume: z.boolean().catch(true),
-  bubbles: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
-  terrain: z.boolean().optional().catch(undefined),
   theme: themeSchema.optional().catch(undefined),
   selected: z
     .string()
@@ -65,7 +55,12 @@ function Display() {
   const presenting = prefs.kiosk && !awake
   const autoTour = prefs.tour ?? (prefs.kiosk && !prefs.orbit)
   const theme = prefs.theme ?? (prefs.kiosk ? 'auto' : 'day')
-  const textScale = prefs.textScale ?? (prefs.kiosk ? 1.5 : 1)
+  const [textScale, setTextScale] = useState(() => worldTextScale(window.innerWidth, window.innerHeight))
+  useEffect(() => {
+    const resize = () => setTextScale(worldTextScale(window.innerWidth, window.innerHeight))
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const mapSettings = useQuery({
     queryKey: ['map-config'],
@@ -83,9 +78,9 @@ function Display() {
     return {
       ...mapSettings.data,
       quality,
-      terrainEnabled: effectiveTerrain(mapSettings.data.terrainEnabled, quality, prefs.terrain),
+      terrainEnabled: true,
     }
-  }, [mapSettings.data, prefs.quality, prefs.terrain])
+  }, [mapSettings.data, prefs.quality])
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
@@ -149,8 +144,8 @@ function Display() {
   }, [client])
   const data = query.data
   const mapData = useMemo(
-    () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
-    [data, trafficBatch, prefs.linkMode],
+    () => (data ? trafficView(data, trafficBatch, 'traffic') : data),
+    [data, trafficBatch],
   )
   const toggle = (
     name:
@@ -159,12 +154,9 @@ function Display() {
       | 'orbit'
       | 'tour'
       | 'autoResume'
-      | 'bubbles'
       | 'packetNames'
       | 'publicChat'
-      | 'nodeReactions'
-      | 'packetFollow'
-      | 'historicalReplays',
+      | 'nodeReactions',
   ) =>
     void navigate({
       search: (old) => ({
@@ -207,29 +199,36 @@ function Display() {
   useEffect(() => {
     if (!prefs.kiosk) return
     let timer: ReturnType<typeof setTimeout> | undefined
-    const wake = () => {
-      setAwake(true)
+    const restartIdle = () => {
       clearTimeout(timer)
       if (prefs.autoResume && !settingsOpen && !detailsOpen && !prefs.selected)
         timer = setTimeout(() => setAwake(false), 120000)
     }
-    if (awake && prefs.autoResume && !settingsOpen && !detailsOpen && !prefs.selected)
-      timer = setTimeout(() => setAwake(false), 120000)
-    window.addEventListener('pointermove', wake)
+    const wake = () => {
+      setAwake(true)
+      restartIdle()
+    }
+    // A real press is the only wake gesture. Hover, wheel and keyboard
+    // events merely extend the idle timer after Explore is already open.
+    const activity = () => {
+      if (awake) restartIdle()
+    }
+    if (awake) restartIdle()
     window.addEventListener('pointerdown', wake)
-    window.addEventListener('wheel', wake, {passive: true})
-    window.addEventListener('keydown', wake)
+    window.addEventListener('pointermove', activity)
+    window.addEventListener('wheel', activity, {passive: true})
+    window.addEventListener('keydown', activity)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('pointermove', wake)
       window.removeEventListener('pointerdown', wake)
-      window.removeEventListener('wheel', wake)
-      window.removeEventListener('keydown', wake)
+      window.removeEventListener('pointermove', activity)
+      window.removeEventListener('wheel', activity)
+      window.removeEventListener('keydown', activity)
     }
   }, [prefs.kiosk, prefs.autoResume, awake, settingsOpen, detailsOpen, prefs.selected])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || presenting) return
       e.preventDefault()
       if (settingsOpen) setSettingsOpen(false)
       else if (detailsOpen) setDetailsOpen(false)
@@ -238,7 +237,7 @@ function Display() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [settingsOpen, detailsOpen, prefs.selected, prefs.kiosk])
+  }, [settingsOpen, detailsOpen, prefs.selected, prefs.kiosk, presenting])
   if (!data)
     return (
       <main className="loading">
@@ -267,18 +266,16 @@ function Display() {
               mapConfig={effectiveMapConfig}
               appearance={{theme}}
               labels={prefs.labels && !presenting}
-              bubbles={prefs.bubbles}
+              presentationLocked={presenting}
               textScale={textScale}
               traffic={prefs.traffic}
               packetDisplay={prefs.packetDisplay}
-              packetSize={prefs.packetSize}
+              packetSize={6}
               packetNames={prefs.packetNames}
               nodeReactions={prefs.nodeReactions}
               publicChat={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
               orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
               tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
-              packetFollow={prefs.packetFollow}
-              historicalReplays={prefs.historicalReplays}
               selectedId={presenting ? undefined : prefs.selected}
               onSelect={select}
               onOrbitInterrupt={interruptOrbit}
@@ -317,26 +314,6 @@ function Display() {
       )}
       {!presenting && (
         <footer>
-          {prefs.linkMode === 'quality' && (
-            <div className="legend">
-              <div className="quality-legend" aria-label="Link SNR quality">
-                {QUALITY_COLORS.map((color, i) => (
-                  <span key={color} style={{color}}>
-                    ■ {QUALITY_LABELS[i]}
-                  </span>
-                ))}
-                <span style={{color: '#fff1ca'}}>■ Packet</span>
-              </div>
-              <small>
-                {prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h
-                received-packet mean or last reported neighbor SNR · Gray = unknown
-              </small>
-              <small>
-                * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
-                observers · Illustrative links
-              </small>
-            </div>
-          )}
           <div className="controls">
             {(['labels', 'traffic', 'orbit'] as const).map((n) => (
               <button type="button" key={n} onClick={() => toggle(n)} aria-pressed={prefs[n]}>
@@ -376,68 +353,6 @@ function Display() {
                   />
                   Resume presentation after 2 minutes
                 </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={prefs.bubbles}
-                    onChange={() => toggle('bubbles')}
-                  />
-                  Station bubbles
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={prefs.packetFollow}
-                    onChange={() => toggle('packetFollow')}
-                  />
-                  Follow live packets during tours
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={prefs.historicalReplays}
-                    onChange={() => toggle('historicalReplays')}
-                  />
-                  Historical packet highlights (last 24h)
-                </label>
-                <label>World text size</label>
-                <select
-                  aria-label="World text size"
-                  value={prefs.textScale ?? 'auto'}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    void navigate({
-                      search: (old) => ({
-                        ...old,
-                        textScale:
-                          value === '2' ? 2 : value === '1.5' ? 1.5 : value === '1' ? 1 : undefined,
-                      }),
-                      replace: true,
-                    })
-                  }}
-                >
-                  <option value="auto">Automatic (larger in Presentation)</option>
-                  <option value={1}>Normal · 100%</option>
-                  <option value={1.5}>Large · 150%</option>
-                  <option value={2}>TV · 200%</option>
-                </select>
-                <label>Link display</label>
-                <select
-                  aria-label="Link display"
-                  value={prefs.linkMode}
-                  onChange={(event) =>
-                    void navigate({
-                      search: (old) => ({
-                        ...old,
-                        linkMode: event.target.value === 'quality' ? 'quality' : 'traffic',
-                      }),
-                      replace: true,
-                    })
-                  }
-                >
-                  <option value="traffic">Live traffic</option>
-                  <option value="quality">Network quality (24h)</option>
-                </select>
                 <label>Packet animation</label>
                 <select
                   aria-label="Packet animation"
@@ -481,21 +396,6 @@ function Display() {
                   />
                   Station activity lights
                 </label>
-                <label>Packet size</label>
-                <select
-                  aria-label="Packet size"
-                  value={prefs.packetSize}
-                  onChange={(event) =>
-                    void navigate({
-                      search: (old) => ({...old, packetSize: Number(event.target.value)}),
-                      replace: true,
-                    })
-                  }
-                >
-                  <option value={3}>Small (40 px peak)</option>
-                  <option value={6}>Normal (64 px peak)</option>
-                  <option value={12}>Large (96 px peak)</option>
-                </select>
                 <label>Graphics quality</label>
                 <select
                   aria-label="Graphics quality"
@@ -510,26 +410,6 @@ function Display() {
                   {qualitySchema.options.map((quality) => (
                     <option key={quality}>{quality}</option>
                   ))}
-                </select>
-                <label>Terrain</label>
-                <select
-                  aria-label="Terrain detail"
-                  disabled={!mapSettings.data?.terrainEnabled}
-                  value={prefs.terrain === undefined ? 'auto' : String(prefs.terrain)}
-                  onChange={(event) =>
-                    void navigate({
-                      search: (old) => ({
-                        ...old,
-                        terrain:
-                          event.target.value === 'auto' ? undefined : event.target.value === 'true',
-                      }),
-                      replace: true,
-                    })
-                  }
-                >
-                  <option value="auto">Profile default</option>
-                  <option value="false">Flat map</option>
-                  <option value="true">Real 3D terrain</option>
                 </select>
                 <label>Lighting</label>
                 <select

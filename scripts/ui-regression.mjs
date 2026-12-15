@@ -358,8 +358,7 @@ try {
     await fetch(fixtureOrigin + '/control', {method: 'POST'})
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(cityNodes[20].id)
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
-    await page.getByRole('combobox', {name: 'Link display'}).selectOption('quality')
-    await page.getByText('Network quality · SNR', {exact: false}).waitFor()
+    assert.equal(await page.getByRole('combobox', {name: 'Link display'}).count(), 0)
     await page.getByRole('button', {name: 'Station details'}).click()
     await page.getByRole('region', {name: 'Connection quality'}).waitFor()
     await page.waitForFunction(
@@ -456,7 +455,7 @@ try {
         })
         await ready(
           page,
-          '/?quality=quality&orbit=false&packetSize=12#map=16.3/57.78005/14.16028/-55/40',
+          '/?quality=quality&orbit=false#map=16.3/57.78005/14.16028/-55/40',
           fixture.site.name,
         )
         await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
@@ -579,12 +578,7 @@ try {
     const daylight = Number(await page.locator('.map-host').getAttribute('data-daylight'))
     assert.ok(daylight >= 0 && daylight <= 1)
     await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('day')
-    await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('false')
-    await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 45000})
-    await page.waitForFunction(
-      () => document.querySelector('.map-host')?.dataset.centerElevation === '0',
-    )
-    await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('true')
+    assert.equal(await page.getByRole('combobox', {name: 'Terrain detail'}).count(), 0)
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })
   await scenario('terrain-recovery', desktop, fixture, async (page) => {
@@ -685,20 +679,29 @@ try {
     await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
     assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
     assert.equal(await page.locator('.miniature-label:not([hidden])').count(), 0)
+    const bookmark = new URL(page.url()).hash
     await page.mouse.move(400, 300)
+    await page.mouse.wheel(0, -180)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('.display.presenting').count(), 1)
+    assert.equal(new URL(page.url()).hash, bookmark)
+    await page.mouse.click(400, 300)
     await page.getByRole('button', {name: 'Exit presentation'}).waitFor()
     await page.getByRole('button', {name: 'Resume presentation'}).click()
     await page.locator('.display.presenting').waitFor()
     assert.equal(await page.locator('.header, footer').count(), 0)
-    await page.keyboard.press('Escape')
+    await page.mouse.click(400, 300)
+    await page.getByRole('button', {name: 'Exit presentation'}).click()
     await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
     await page.getByRole('button', {name: 'Presentation', exact: true}).click()
     await page.locator('.display.presenting').waitFor()
   })
+  await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
   await scenario('low-camera-angle', desktop, fixture, async (page) => {
     await ready(
       page,
-      '/?kiosk=false&orbit=false&tour=false&terrain=false#map=16/57.782/14.162/-28/78',
+      '/?kiosk=false&orbit=false&tour=false#map=16/57.782/14.162/-28/78',
       fixture.site.name,
     )
     const host = page.locator('.map-host')
@@ -719,6 +722,7 @@ try {
       () => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 81.9,
     )
   })
+  await fetch(fixtureOrigin + '/control', {method: 'POST'})
   await scenario('continuous-orbit', desktop, fixture, async (page) => {
     await ready(page, '/?orbit=true#map=14/57.782/14.162/-28/40', fixture.site.name)
     const host = page.locator('.map-host')
@@ -782,6 +786,7 @@ try {
     )
     await page.waitForFunction(() => new URL(location.href).searchParams.get('tour') === 'false')
   })
+  await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
   const followNodes = [
     {id: ids[0], kind: 'repeater', name: 'West', lat: 57.7826, lon: 14.1598, lastSeen: now},
     {id: ids[1], kind: 'repeater', name: 'Centre', lat: 57.7826, lon: 14.1618, lastSeen: now},
@@ -798,10 +803,10 @@ try {
       })
       await ready(
         page,
-        '/?tour=false&terrain=false&quality=performance#map=15.7/57.7826/14.1618/-28/40',
+        '/?tour=false&quality=performance#map=15.7/57.7826/14.1618/-28/40',
         fixture.site.name,
       )
-      await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 30000})
+      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
       await page.getByRole('button', {name: 'Autopilot', exact: true}).click()
       await page.locator('.map-host[data-camera-tour="overview"]').waitFor()
       let sequence = 0
@@ -853,6 +858,7 @@ try {
       }
     },
   )
+  await fetch(fixtureOrigin + '/control', {method: 'POST'})
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(
       page,
@@ -862,13 +868,21 @@ try {
     await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
     await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
-    await page.getByRole('combobox', {name: 'World text size'}).selectOption('2')
-    await page.locator('.map-host[data-text-scale="2"]').waitFor()
+    for (const name of ['World text size', 'Packet size', 'Terrain detail', 'Link display']) {
+      assert.equal(await page.getByRole('combobox', {name}).count(), 0)
+    }
+    for (const name of ['Station bubbles', 'Follow live packets during tours', 'Historical packet highlights (last 24h)']) {
+      assert.equal(await page.getByRole('checkbox', {name, exact: true}).count(), 0)
+    }
+    await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
+    await page.setViewportSize({width: 1280, height: 720})
+    await page.locator('.map-host[data-text-scale="1"]').waitFor()
     assert.equal(
       await page.locator('.station-bubble').evaluate((bubble) => getComputedStyle(bubble).fontSize),
-      '26px',
+      '13px',
     )
-    await page.getByRole('combobox', {name: 'World text size'}).selectOption('1')
+    await page.setViewportSize(desktop)
+    await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
     await page.getByRole('button', {name: 'Close map settings'}).click()
     await page.waitForFunction(
       () =>
@@ -883,7 +897,7 @@ try {
   await scenario('presentation-4k', {width: 3840, height: 2160}, fixture, async (page) => {
     await ready(
       page,
-      '/?kiosk=true&tour=false&terrain=false&quality=performance&textScale=2&theme=day',
+      '/?kiosk=true&tour=false&quality=performance&theme=day',
       fixture.site.name,
     )
     await page.locator('.map-host[data-text-scale="2"]').waitFor()

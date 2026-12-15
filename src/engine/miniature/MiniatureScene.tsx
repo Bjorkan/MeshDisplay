@@ -43,13 +43,11 @@ type Props = PacketPresentation & {
   creditsHost: HTMLDivElement | null
   fullscreenHost: HTMLDivElement | null
   labels: boolean
-  bubbles: boolean
+  presentationLocked: boolean
   textScale: number
   traffic: boolean
   orbit: boolean
   tour: boolean
-  packetFollow: boolean
-  historicalReplays: boolean
   selectedId?: string
   onSelect: (id: string | null) => void
   onOrbitInterrupt: () => void
@@ -416,20 +414,13 @@ export function MiniatureScene(props: Props) {
       if (
         following &&
         (!touring ||
-          !latest.current.packetFollow ||
           !latest.current.traffic ||
           latest.current.packetDisplay === 'off' ||
           moving ||
           gesture)
       )
         finishFollow()
-      if (
-        replay &&
-        (!touring ||
-          !latest.current.historicalReplays ||
-          !latest.current.traffic ||
-          latest.current.packetDisplay === 'off')
-      ) {
+      if (replay && !touring) {
         if (flight) cancelFlight()
         finishReplay()
       }
@@ -437,7 +428,6 @@ export function MiniatureScene(props: Props) {
         const view = latest.current
         const packet =
           director.canChoosePacket &&
-          view.packetFollow &&
           view.traffic &&
           view.packetDisplay !== 'off' &&
           now - network.followSampledAt <= 250
@@ -447,7 +437,7 @@ export function MiniatureScene(props: Props) {
           tourDt,
           view.data,
           packet,
-          view.historicalReplays && view.traffic && view.packetDisplay !== 'off',
+          true,
         )
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
@@ -702,7 +692,7 @@ export function MiniatureScene(props: Props) {
         element!.clientWidth,
         element!.clientHeight,
         view.data,
-        view.bubbles ? (view.selectedId ?? (touring ? director.subject : undefined)) : undefined,
+        view.selectedId ?? (touring ? director.subject : undefined),
         view.textScale,
       )
       diagnostics()
@@ -906,6 +896,11 @@ export function MiniatureScene(props: Props) {
     resize.observe(element)
     const canvas = renderer.domElement
     const wheel = (event: WheelEvent) => {
+      if (latest.current.presentationLocked) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
       interruptOrbit()
       if (gesture || event.ctrlKey) return
       event.preventDefault()
@@ -1057,7 +1052,7 @@ export function MiniatureScene(props: Props) {
     props.data,
     props.selectedId,
     props.labels,
-    props.bubbles,
+    props.presentationLocked,
     props.textScale,
     props.traffic,
     props.appearance.theme,
@@ -1068,8 +1063,6 @@ export function MiniatureScene(props: Props) {
     props.nodeReactions,
     props.orbit,
     props.tour,
-    props.packetFollow,
-    props.historicalReplays,
   ])
   return (
     <div className="world" data-terrain={status}>

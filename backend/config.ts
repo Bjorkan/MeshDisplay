@@ -31,11 +31,6 @@ const schema = z.object({
   MAP_VECTOR_URL: publicTileJsonUrl.default(DEFAULT_VECTOR_URL),
   MAP_DEM_ATTRIBUTION: z.string().max(512).default(''),
   MAP_VECTOR_ATTRIBUTION: z.string().max(512).default(''),
-  TERRAIN_ENABLED: z
-    .string()
-    .default('true')
-    .transform((v) => !['', '0', 'false', 'no'].includes(v.toLowerCase()))
-    .pipe(z.boolean()),
   PORT: num(3000, 1, 65535).pipe(z.number().int()),
   DATA_DIR: z.string().default('./data'),
   SITE_NAME: z.string().default('MeshDisplay'),
@@ -51,7 +46,7 @@ export const mapConfig = mapConfigSchema.parse({
   quality: config.MAP_QUALITY,
   publicChatEnabled: config.PUBLIC_CHAT_CHANNEL_ID > 0,
   timeZone: config.SITE_TIME_ZONE,
-  terrainEnabled: config.TERRAIN_ENABLED,
+  terrainEnabled: true,
   vectorEnabled: config.VECTOR_ENABLED,
   demUrl: config.MAP_DEM_URL,
   vectorUrl: config.MAP_VECTOR_URL,

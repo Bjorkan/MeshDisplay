@@ -432,3 +432,7 @@ Use Beacon's scoped `/stats/top-nodes` and `/stats/top-observers` to nominate st
 ### Lower camera angles
 
 Manual tilt and geographic bookmarks allow a polar angle up to 82° (8° above horizontal). The director targets 72° for station showcases, 64° for neighborhoods, 58° for historical replays and 55° for overviews, while transit remains at 30°. Terrain safety may raise the camera angle; automatic approach requires known DEM and retains swept clearance checks, with a 12 m approach margin instead of the 220 m transit margin. Manual views are rechecked when terrain arrives. This is terrain clearance, not full collision detection against individual buildings.
+
+### Fixed presentation defaults (supersedes older preference proposals)
+
+Presentation wakes only on pointerdown (touch or mouse press); passive mouse movement, wheel and keyboard cannot interrupt it. Once awake, activity extends the existing optional idle-resume timer. Real 3D terrain is mandatory, fixed 2× relief. Only live traffic is drawn on the map; quality data may remain in station details. World text is determined by the CSS viewport short edge (100% below 1000px, 150% at 1000px, 200% at 1800px). Station bubbles, historical highlights and live packet follow are built-in; packet size is fixed to 64 CSS-pixel nominal peak. Ignore obsolete URL preferences for these features. Follow requires actual visible live packets; historical replay remains available during Autopilot independently of live-animation settings. Reduced-motion safety and terrain retry remain.

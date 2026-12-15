@@ -16,7 +16,6 @@ jobs:
     timeout-minutes: 12
     env:
       BEACON_URL: ''
-      TERRAIN_ENABLED: 'true'
       VECTOR_ENABLED: 'true'
       MAP_DEM_URL: http://127.0.0.1:3001/dem.json
       MAP_VECTOR_URL: http://127.0.0.1:3001/vector.json
