@@ -2,7 +2,7 @@ import {TreesLayer} from 'maplibre-landmarks'
 
 export const WOODLAND = 'woodland'
 export const TREE_LAYER = 'woodland-3d'
-export const TREE_BUDGET = 1600
+export const TREE_BUDGET = 1000
 
 /** Native Protomaps vector polygons, native Landmarks tree models and scattering. */
 export function woodlandLayer() {
@@ -19,7 +19,7 @@ export function woodlandLayer() {
     minZoom: 13,
     fullDensityZoom: 15,
     lodDistanceM: 300,
-    farCutoff: false,
+    farCutoff: true,
     riseMs: 0,
     wind: {strength: 0},
     season: 'summer',

@@ -124,7 +124,6 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: VECTOR,
         'source-layer': 'building',
         minzoom: 13,
-        ...(config.buildingsUrl ? {maxzoom: 14} : {}),
         paint: {
           'fill-extrusion-color': [
             'interpolate',
@@ -236,7 +235,12 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           ? {filter: ['!=', ['get', 'has_parts'], true] as ['!=', ['get', string], boolean]}
           : {}),
         paint: {
-          'fill-extrusion-height': buildingHeight() as ExpressionSpecification,
+          // Untagged buildings still need a visible wall; use an explicitly illustrative minimum.
+          'fill-extrusion-height': [
+            'max',
+            buildingHeight() as ExpressionSpecification,
+            ['+', buildingBase() as ExpressionSpecification, 3],
+          ],
           'fill-extrusion-base': buildingBase() as ExpressionSpecification,
           'fill-extrusion-color': [
             'interpolate',

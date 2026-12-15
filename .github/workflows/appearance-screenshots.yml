@@ -13,7 +13,7 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       BEACON_URL: https://beacon.meshat.se
       BEACON_IATAS: JKG

@@ -114,6 +114,12 @@ export function Scene(props: Props) {
     let disposed = false
     let contextLost = false
     let rebuildAfterLoss = false
+    // Third-party modules can request a frame after MapLibre has nulled its style.
+    // Never schedule those frames while the native style is absent.
+    const repaint = map.triggerRepaint.bind(map)
+    map.triggerRepaint = () => {
+      if (!disposed && map.style) repaint()
+    }
     const customLayers: (ModuleLayer | LabelOcclusion)[] = []
     let weather: ModuleLayer[] = []
     let weatherName: Appearance['weather'] | undefined
@@ -158,7 +164,7 @@ export function Scene(props: Props) {
     let sampled = false
     let expired = false
     const updateStatus = () => {
-      if (contextLost || !mapConfig.terrainEnabled || !map.getSource(DEM)) return
+      if (contextLost || !map.style || !mapConfig.terrainEnabled || !map.getSource(DEM)) return
       const height = renderedElevation(map, map.getCenter())
       map.getContainer().dataset.centerElevation = height === null ? 'unavailable' : String(height)
       if (height !== null) {
@@ -175,7 +181,7 @@ export function Scene(props: Props) {
       updateStatus()
     }, 12000)
     const retry = window.setInterval(() => {
-      if (contextLost) return
+      if (contextLost || !map.style) return
       for (const id of failedMetadata) {
         const source = map.getSource<RasterDEMTileSource | VectorTileSource>(id)
         source?.setUrl(id === VECTOR ? mapConfig.vectorUrl : mapConfig.demUrl)
@@ -196,6 +202,7 @@ export function Scene(props: Props) {
       updateStatus()
     })
     map.on('error', (event) => {
+      if (disposed || contextLost || !map.style) return
       const {sourceId: source, tile} = event as {sourceId?: string; tile?: FailedTile}
       const category = source ?? 'map'
       if (!loggedErrors.has(category)) {
@@ -210,8 +217,13 @@ export function Scene(props: Props) {
         // Keep ordinary buildings when the optional detailed archive is unavailable.
         for (const id of DETAIL_WALLS)
           if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
-        map.setLayerZoomRange('building-blocks', 13, 24)
-        if (map.getLayer('building-roofs')) map.removeLayer('building-roofs')
+        map.setLayoutProperty('building-blocks', 'visibility', 'visible')
+        if (map.getLayer('building-roofs')) {
+          map.removeLayer('building-roofs')
+          const index = customLayers.findIndex((layer) => layer.id === 'building-roofs')
+          if (index >= 0) customLayers.splice(index, 1)
+          roofsLayer = undefined
+        }
         map.getContainer().dataset.buildingsFallback = 'true'
       }
       if (source === DEM || source === RELIEF || source === VECTOR) {
@@ -220,11 +232,11 @@ export function Scene(props: Props) {
           if (!tiles) failedTiles.set(source, (tiles = new Set()))
           tiles.add(tile)
         } else failedMetadata.add(source)
-      } else if (!map.isStyleLoaded()) setStatus('fallback')
+      }
       updateStatus()
     })
     const updateCamera = () => {
-      if (contextLost || !map.getLayer('ground')) return
+      if (contextLost || !map.style || !map.getLayer('ground')) return
       const host = map.getContainer()
       host.dataset.cameraZoom = String(map.getZoom())
       host.dataset.cameraRange = String(
@@ -255,27 +267,52 @@ export function Scene(props: Props) {
         .length.toString()
       diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
     })
+    const updateBuildings = () => {
+      if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
+      const host = map.getContainer()
+      if (map.getZoom() < 14) {
+        delete host.dataset.nearbyBuildings
+        return
+      }
+      const detailed = DETAIL_WALLS.filter((id) => !!map.getLayer(id))
+      const detailedCount = detailed.length ? map.queryRenderedFeatures({layers: detailed}).length : 0
+      const ready =
+        !!map.getSource(BUILDINGS) &&
+        map.isSourceLoaded(BUILDINGS) &&
+        host.dataset.buildingsFallback !== 'true' &&
+        detailedCount > 0
+      const visibility = ready ? 'none' : 'visible'
+      if (map.getLayoutProperty('building-blocks', 'visibility') !== visibility)
+        map.setLayoutProperty('building-blocks', 'visibility', visibility)
+      host.dataset.buildingsSource = ready ? 'overture' : 'openfreemap'
+      host.dataset.nearbyBuildings = String(
+        map.queryRenderedFeatures({layers: ['building-blocks', ...detailed]}).length,
+      )
+      host.dataset.detailedBuildingCount = String(detailedCount)
+      if (map.getSource(BUILDINGS) && map.isSourceLoaded(BUILDINGS)) {
+        const tagged = ['building', 'building_part'].flatMap((sourceLayer) =>
+          map.querySourceFeatures(BUILDINGS, {sourceLayer}),
+        )
+        host.dataset.taggedRoofFeatures = String(
+          tagged.filter((feature) => feature.properties.roof_shape && feature.properties.roof_shape !== 'flat').length,
+        )
+      }
+    }
+    let lastBuildingUpdate = -Infinity
+    map.on('render', () => {
+      const now = performance.now()
+      if (now - lastBuildingUpdate < 1000) return
+      lastBuildingUpdate = now
+      updateBuildings()
+    })
     map.on('idle', () => {
-      if (contextLost || !map.getLayer('ground')) return
+      if (contextLost || !map.style || !map.getLayer('ground')) return
       updateStatus()
       updateCamera()
-      const host = map.getContainer()
-      if (map.getZoom() >= 14 && map.getLayer('building-blocks')) {
-        const x = host.clientWidth / 2
-        const y = host.clientHeight / 2
-        host.dataset.nearbyBuildings = String(
-          map.queryRenderedFeatures(
-            [
-              [x - 100, y - 100],
-              [x + 100, y + 100],
-            ],
-            {layers: ['building-blocks', ...DETAIL_WALLS].filter((id) => !!map.getLayer(id))},
-          ).length,
-        )
-      } else delete host.dataset.nearbyBuildings
+      updateBuildings()
     })
     const addLayers = () => {
-      if (disposed || contextLost || (!rebuildAfterLoss && map.getLayer('mesh-stations'))) return
+      if (disposed || contextLost || !map.style || (!rebuildAfterLoss && map.getLayer('mesh-stations'))) return
       rebuildAfterLoss = false
       disposeLayers()
       if (mapConfig.vectorEnabled) {
@@ -366,13 +403,23 @@ export function Scene(props: Props) {
       updateStatus()
     }
     map.on('style.load', addLayers)
+    // Capture the DOM loss event before MapLibre discards its native style. Dispose
+    // custom modules while their layer/source handles are still valid so no old
+    // renderer or asynchronous repaint callback survives into the restored context.
+    const beforeContextLoss = () => {
+      if (disposed) return
+      contextLost = true
+      rebuildAfterLoss = true
+      if (map.style) disposeLayers()
+    }
+    map.getCanvas().addEventListener('webglcontextlost', beforeContextLoss, true)
     map.on('webglcontextlost', () => {
       if (disposed) return
       contextLost = true
       setLoaded(false)
       setStatus('fallback')
-      // Do not mutate MapLibre's style while its WebGL context is lost.
-      // The style may be transiently null during native restoration.
+      // The capture listener detached modules before the native style was discarded.
+      // Worker restart events may be synthetic; the restore hook handles those too.
       rebuildAfterLoss = true
       appearanceRef.current = null
       // Do not let stale counts certify a successful restoration.
@@ -396,8 +443,8 @@ export function Scene(props: Props) {
       requestAnimationFrame(() => {
         if (disposed) return
         contextLost = false
-        if (map.isStyleLoaded()) addLayers()
-        else map.once('idle', addLayers)
+        if (map.style && map.getLayer('ground')) addLayers()
+        else map.once('style.load', addLayers)
       })
     })
 
@@ -406,7 +453,8 @@ export function Scene(props: Props) {
       disposed = true
       window.clearTimeout(timer)
       window.clearInterval(retry)
-      disposeLayers()
+      map.getCanvas().removeEventListener('webglcontextlost', beforeContextLoss, true)
+      if (map.style) disposeLayers()
       map.remove()
       mapRef.current = null
     }
@@ -414,7 +462,7 @@ export function Scene(props: Props) {
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !loaded) return
+    if (!map || !map.style || !loaded) return
     updateStationLabels(map, data.nodes, selectedId, labels)
     stationModelsRef.current?.update()
     map.triggerRepaint()
@@ -448,6 +496,7 @@ export function Scene(props: Props) {
     const map = mapRef.current
     if (
       !map ||
+      !map.style ||
       !loaded ||
       focusLat == null ||
       focusLon == null ||
@@ -466,7 +515,7 @@ export function Scene(props: Props) {
     const map = mapRef.current
     if (!map || !loaded || !orbit || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const interval = window.setInterval(() => {
-      if (!map.isMoving()) map.rotateTo(map.getBearing() + 1, {duration: 950})
+      if (map.style && !map.isMoving()) map.rotateTo(map.getBearing() + 1, {duration: 950})
     }, 1000)
     return () => window.clearInterval(interval)
   }, [orbit, loaded])

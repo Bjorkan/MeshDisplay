@@ -29,9 +29,10 @@ export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
         new CloudsLayer({
           id: 'environment-clouds',
           coverage: 0.45,
-          steps: 8,
+          steps: 4,
+          radius: 18000,
           flyThrough: false,
-          shadows: 0.18,
+          shadows: 0.12,
           wind: {speed: 0},
         }),
       ]
@@ -49,7 +50,7 @@ export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
         new SnowLayer({
           id: 'environment-snow',
           intensity: 0.45,
-          maxFlakes: 3000,
+          maxFlakes: 1800,
           settle: 0,
         }),
       ]

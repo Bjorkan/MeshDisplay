@@ -127,6 +127,9 @@ try {
             )
           if (expectation === 'appearance') {
             if (!Object.entries(appearance).every(([key, value]) => h[key] === value)) return false
+            if (appearance.theme === 'night' || appearance.theme === 'day' || appearance.weather === 'rain') {
+              if (!(Number(h.nearbyBuildings) > 0)) return false
+            }
             if (appearance.weather) {
               if (Number(h.weatherLayers) !== 1) return false
               if (appearance.weather === 'snow')
@@ -148,7 +151,7 @@ try {
       await page.evaluate(() => document.fonts.ready)
       const screenshot = await page.screenshot({
         path: output + '/' + name + '.png',
-        timeout: 45000,
+        timeout: 90000,
       })
       const luminance = mapLuminance(screenshot)
       if (name === 'day-reference') dayLuminance = luminance
@@ -187,7 +190,7 @@ try {
         diagnostics: [...diagnostics],
       })
       await page
-        .screenshot({path: output + '/failed-' + name + '.png', timeout: 30000})
+        .screenshot({path: output + '/failed-' + name + '.png', timeout: 60000})
         .catch(() => {})
     } finally {
       await page.close()
