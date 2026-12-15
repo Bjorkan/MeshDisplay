@@ -312,6 +312,8 @@ try {
           Number(h.miniatureChunks) === 25 &&
           Number(h.centerElevation) > 0 &&
           Number(h.miniatureVectorTiles) === 25 &&
+          h.miniatureSeamMismatches === '0' &&
+          h.miniatureSeamFallbacks === '0' &&
           Number(h.miniatureBuildings) >= 25 * 200 &&
           Number(h.miniatureGabledBuildings) > 0 &&
           h.miniatureStyle === 'retro' &&
@@ -344,6 +346,8 @@ try {
       chunks: Number(await host.getAttribute('data-miniature-chunks')),
       cachedChunks: Number(await host.getAttribute('data-miniature-cached')),
       terrainTriangles: Number(await host.getAttribute('data-miniature-triangles')),
+      seamMismatches: Number(await host.getAttribute('data-miniature-seam-mismatches')),
+      seamFallbacks: Number(await host.getAttribute('data-miniature-seam-fallbacks')),
       drawCalls: Number(await host.getAttribute('data-draw-calls')),
       buildingCount: Number(await host.getAttribute('data-miniature-buildings')),
       gabledBuildings: Number(await host.getAttribute('data-miniature-gabled-buildings')),
@@ -362,7 +366,9 @@ try {
     )
     assert.ok(metrics.gabledBuildings > 0)
     assert.ok(metrics.buildingBatches <= 25 * 2)
-    assert.ok(metrics.terrainTriangles <= 25 * (2 * 32 ** 2 + 8 * 32))
+    assert.equal(metrics.terrainTriangles, 25 * 2 * 32 ** 2)
+    assert.equal(metrics.seamMismatches, 0)
+    assert.equal(metrics.seamFallbacks, 0)
     if (process.env.UI_MAX_PAN_GAP_MS) {
       assert.ok(
         metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS),

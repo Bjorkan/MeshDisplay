@@ -9,6 +9,8 @@ import {
   cover,
   meshLayout,
   surfaceHeight,
+  terrainPositions,
+  terrainEdgeMatches,
   tileAt,
   tileKey,
   type ChunkData,
@@ -18,6 +20,7 @@ import {
 
 type Chunk = {
   data: ChunkData
+  positions: Float32Array
   group: THREE.Group
   texture: THREE.DataTexture
   ground: THREE.Mesh
@@ -45,6 +48,7 @@ export class MiniatureChunks {
   private fadeStart = 0
   private level: number | undefined
   private transitions = 0
+  private seamMismatches = 0
   private readonly failed = new Map<string, number>()
   private readonly archetypes = {flat: buildingGeometry('flat'), gable: buildingGeometry('gable')}
   private readonly walls = new THREE.MeshLambertMaterial({
@@ -147,7 +151,8 @@ export class MiniatureChunks {
   private create(data: ChunkData): Chunk {
     const size = this.frame.metres / 2 ** data.tile.z
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3))
+    const positions = terrainPositions(data.heights, size, {tile: data.tile, frame: this.frame})
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     geometry.setAttribute('uv', new THREE.BufferAttribute(layout.uv, 2))
     geometry.setIndex(new THREE.BufferAttribute(layout.indices, 1))
     geometry.computeVertexNormals()
@@ -165,12 +170,15 @@ export class MiniatureChunks {
     const fadeMode = {value: 0}
     installLodFade(ground.material, this.fade, fadeMode)
     const group = new THREE.Group()
-    group.position.set(
+    const buildingGroup = new THREE.Group()
+    buildingGroup.position.set(
       (data.tile.x / 2 ** data.tile.z - this.frame.x) * this.frame.metres,
       0,
       (data.tile.y / 2 ** data.tile.z - this.frame.y) * this.frame.metres,
     )
-    group.add(ground)
+    // Ground positions are already in the common site-local frame. Only
+    // building instances need the old tile-local translation.
+    group.add(ground, buildingGroup)
     const buildings: THREE.InstancedMesh[] = []
     for (const roof of ['flat', 'gable'] as const) {
       const items = data.buildings.filter((building) => building.roof === roof)
@@ -202,10 +210,10 @@ export class MiniatureChunks {
       batch.instanceMatrix.needsUpdate = true
       if (batch.instanceColor) batch.instanceColor.needsUpdate = true
       batch.computeBoundingSphere()
-      group.add(batch)
+      buildingGroup.add(batch)
       buildings.push(batch)
     }
-    return {data, group, texture, ground, fadeMode, buildings}
+    return {data, positions, group, texture, ground, fadeMode, buildings}
   }
 
   private commit() {
@@ -240,10 +248,28 @@ export class MiniatureChunks {
       if (fade) this.setFade(key, 1)
     }
     this.active = next
+    this.checkSeams()
     this.evict()
-    const degraded = [...next].some((key) => !this.cache.get(key)!.data.vectorReady)
+    const degraded = [...next].some((key) => {
+      const data = this.cache.get(key)!.data
+      return !data.vectorReady || data.seamFallback
+    })
     this.status(degraded ? 'degraded' : complete ? 'ready' : 'loading')
     this.changed()
+  }
+
+  /** Only on cover changes, never during camera movement or each frame. */
+  private checkSeams() {
+    this.seamMismatches = 0
+    for (const key of this.active) {
+      const chunk = this.cache.get(key)!
+      const {x, y, z} = chunk.data.tile
+      for (const direction of ['east', 'south'] as const) {
+        const neighbor = tileKey({z, x: x + Number(direction === 'east'), y: y + Number(direction === 'south')})
+        if (!this.active.has(neighbor)) continue
+        if (!terrainEdgeMatches(chunk.positions, this.cache.get(neighbor)!.positions, direction)) this.seamMismatches++
+      }
+    }
   }
 
   private setFade(key: string, mode: number) {
@@ -308,6 +334,8 @@ export class MiniatureChunks {
     return {
       chunks: chunks.length,
       transitions: this.transitions,
+      seamMismatches: this.seamMismatches,
+      seamFallbacks: chunks.filter((chunk) => chunk.data.seamFallback).length,
       fading: this.outgoing.size > 0,
       staged: this.staged.size,
       cached: this.cache.size,

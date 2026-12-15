@@ -9,6 +9,9 @@ import {
   local,
   MAX_CHUNKS,
   meshLayout,
+  demSampleLocation,
+  terrainPositions,
+  terrainEdgeMatches,
   parentTile,
   sampleDem,
   surfaceHeight,
@@ -51,8 +54,8 @@ test('Terrarium and surface interpolation preserve ground anchors including sea 
   expect(surfaceHeight(heights, 0.25 / GRID, 0.25 / GRID)).toBe(7.5)
   expect(surfaceHeight(heights, 0.75 / GRID, 0.75 / GRID)).toBe(57.5)
   const mesh = meshLayout(heights, 1000)
-  expect(mesh.indices.length / 3).toBe(2 * GRID ** 2 + 8 * GRID)
-  expect(mesh.positions.length / 3).toBe((GRID + 1) ** 2 + 4 * (GRID + 1))
+  expect(mesh.indices.length / 3).toBe(2 * GRID ** 2)
+  expect(mesh.positions.length / 3).toBe((GRID + 1) ** 2)
   expect(Math.max(...mesh.indices)).toBeLessThan(mesh.positions.length / 3)
 })
 
@@ -64,4 +67,44 @@ test('LOD hysteresis prevents repeated threshold changes and city budget increas
   expect(chunkLevel(19, 13)).toBe(14)
   expect(buildingBudget(13)).toBe(240)
   expect(buildingBudget(14)).toBe(512)
+})
+
+test('DEM ownership is identical on every shared edge and corner, including overzoom', () => {
+  const tile = {z: 14, x: 8835, y: 4951}
+  const east = {...tile, x: tile.x + 1}
+  const south = {...tile, y: tile.y + 1}
+  const diagonal = {...east, y: east.y + 1}
+  for (const maxzoom of [16, 14, 13, 12]) {
+    for (let i = 0; i <= GRID; i++) {
+      expect(demSampleLocation(tile, maxzoom, GRID, i)).toEqual(demSampleLocation(east, maxzoom, 0, i))
+      expect(demSampleLocation(tile, maxzoom, i, GRID)).toEqual(demSampleLocation(south, maxzoom, i, 0))
+    }
+    expect(demSampleLocation(tile, maxzoom, GRID, GRID)).toEqual(demSampleLocation(diagonal, maxzoom, 0, 0))
+  }
+  expect(demSampleLocation({z: 3, x: 7, y: 7}, 3, GRID, GRID)).toEqual({tile: {z: 3, x: 7, y: 7}, u: 1, v: 1})
+})
+
+test('actual Float32 terrain positions match exactly across adjacent tiles at regional offsets', () => {
+  const frame = frameAt(14.16, 57.78)
+  for (const z of [3, 10, 13, 14]) {
+    const tile = tileAt(frame.x, frame.y, z)
+    const size = frame.metres / 2 ** z
+    const make = (sampleTile: typeof tile) => {
+      const heights = new Float32Array((GRID + 1) ** 2)
+      for (let y = 0; y <= GRID; y++) for (let x = 0; x <= GRID; x++) {
+        const owner = demSampleLocation(sampleTile, 12, x, y)
+        // Deliberately different source tile values; exact shared edges
+        // depend on canonical ownership rather than a continuous fixture.
+        heights[y * (GRID + 1) + x] = owner.tile.x + owner.tile.y * 0.1 + owner.u * 12 + owner.v * 5
+      }
+      return terrainPositions(heights, size, {tile: sampleTile, frame})
+    }
+    const a = make(tile)
+    const b = make({...tile, x: tile.x + 1})
+    const c = make({...tile, y: tile.y + 1})
+    expect(terrainEdgeMatches(a, b, 'east')).toBe(true)
+    expect(terrainEdgeMatches(a, c, 'south')).toBe(true)
+    b[1] += 4
+    expect(terrainEdgeMatches(a, b, 'east')).toBe(false)
+  }
 })

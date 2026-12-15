@@ -14,7 +14,7 @@ import {
   buildingBudget,
   clamp,
   geographic,
-  meshLayout,
+  demSampleLocation,
   parentTile,
   sampleDem,
   tileKey,
@@ -111,38 +111,56 @@ async function demImage(s: Source, tile: Tile) {
         bitmap.close()
       }
     },
-    16,
+    36,
   )
 }
 
 async function heightsFor(request: ChunkRequest) {
   const heights = new Float32Array((GRID + 1) ** 2)
-  if (!request.demUrl) return heights
+  if (!request.demUrl) return {heights, seamFallback: false}
   const s = await source(request.demUrl)
   const parent = parentTile(request.tile, s.maxzoom)
   if (parent.tile.z < s.minzoom) throw new Error('DEM coverage unavailable at this level')
   const image = await demImage(s, parent.tile)
+  const images = new Map<string, ImageData>([[tileKey(parent.tile), image]])
+  // At most the current source tile and its east/south/corner neighbours.
+  // Overzoomed interior edges need no additional tile requests. The shared
+  // worker LRU reuses these images for adjacent chunks.
+  const neighbors = new Map<string, Tile>()
+  for (const x of [0, GRID]) {
+    for (const y of [0, GRID]) {
+      const location = demSampleLocation(request.tile, s.maxzoom, x, y)
+      const key = tileKey(location.tile)
+      if (!images.has(key)) neighbors.set(key, location.tile)
+    }
+  }
+  let seamFallback = false
+  await Promise.all([...neighbors].map(async ([key, tile]) => {
+    try {
+      images.set(key, await demImage(s, tile))
+    } catch {
+      // Preserve coverage at a provider boundary/outage. There cannot be a
+      // guaranteed shared edge with an unavailable owner; report it.
+      seamFallback = true
+    }
+  }))
   for (let y = 0; y <= GRID; y++) {
-    const wy = (request.tile.y + y / GRID) / 2 ** request.tile.z
+    const wy = (request.tile.y * GRID + y) / (GRID * 2 ** request.tile.z)
     const lat = geographic(0, wy)[1]
     const verticalScale = request.metres / (40075016.686 * Math.cos((lat * Math.PI) / 180))
     for (let x = 0; x <= GRID; x++) {
+      const location = demSampleLocation(request.tile, s.maxzoom, x, y)
+      const owner = images.get(tileKey(location.tile))
+      const dem = owner ?? image
+      const u = owner ? location.u : parent.u + (x / GRID) * parent.scale
+      const v = owner ? location.v : parent.v + (y / GRID) * parent.scale
       heights[y * (GRID + 1) + x] =
-        retroElevation(
-          sampleDem(
-            image.data,
-            image.width,
-            image.height,
-            parent.u + (x / GRID) * parent.scale,
-            parent.v + (y / GRID) * parent.scale,
-          ),
-          request.tile.z,
-        ) *
+        retroElevation(sampleDem(dem.data, dem.width, dem.height, u, v), request.tile.z) *
         request.exaggeration *
         verticalScale
     }
   }
-  return heights
+  return {heights, seamFallback}
 }
 
 async function landscape(request: ChunkRequest) {
@@ -260,16 +278,15 @@ const scope = self as unknown as {
 scope.onmessage = async ({data: request}) => {
   const key = tileKey(request.tile)
   try {
-    const [heights, ground] = await Promise.all([heightsFor(request), landscape(request)])
-    const {positions} = meshLayout(heights, request.metres / 2 ** request.tile.z)
+    const [{heights, seamFallback}, ground] = await Promise.all([heightsFor(request), landscape(request)])
     const data: ChunkData = {
       tile: request.tile,
-      positions,
       heights,
+      seamFallback,
       ...ground,
       elevationReady: !!request.demUrl,
     }
-    scope.postMessage({key, data}, [positions.buffer, heights.buffer, ground.colors.buffer])
+    scope.postMessage({key, data}, [heights.buffer, ground.colors.buffer])
   } catch (error) {
     scope.postMessage({key, error: error instanceof Error ? error.message : String(error)})
   }

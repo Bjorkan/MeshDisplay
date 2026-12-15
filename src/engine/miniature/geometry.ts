@@ -18,8 +18,8 @@ export type Frame = {x: number; y: number; metres: number}
 export type Building = RetroBuilding
 export type ChunkData = {
   tile: Tile
-  positions: Float32Array
   heights: Float32Array
+  seamFallback: boolean
   colors: Uint8Array
   buildings: Building[]
   vectorReady: boolean
@@ -100,6 +100,20 @@ export function parentTile(
   return {tile: {z, x, y}, u: tile.x / scale - x, v: tile.y / scale - y, scale: 1 / scale}
 }
 
+/** Assign every lattice vertex to a single DEM source tile, including
+ * east/south borders and corners. Both sides of a boundary address the
+ * same pixel-centre-clamped sample, even with parent-tile overzoom. */
+export function demSampleLocation(tile: Tile, maxzoom: number, x: number, y: number) {
+  const z = Math.min(tile.z, maxzoom)
+  const n = 2 ** z
+  const factor = 2 ** (tile.z - z) * GRID
+  const sx = (tile.x * GRID + x) / factor
+  const sy = (tile.y * GRID + y) / factor
+  const tx = clamp(Math.floor(sx), 0, n - 1)
+  const ty = clamp(Math.floor(sy), 0, n - 1)
+  return {tile: {z, x: tx, y: ty}, u: sx - tx, v: sy - ty}
+}
+
 export function terrarium(r: number, g: number, b: number): number {
   return r * 256 + g + b / 256 - 32768
 }
@@ -146,42 +160,62 @@ export function surfaceHeight(heights: Float32Array, u: number, v: number): numb
     : heights[d] + (heights[c] - heights[d]) * (1 - fx) + (heights[b] - heights[d]) * (1 - fy)
 }
 
-/** Fixed 2048 surface triangles plus boundary skirts. Skirts cover small
- * differences at DEM tile edges; neither slopes nor altitude are flattened. */
-export function meshLayout(heights: Float32Array, size: number) {
-  const count = (GRID + 1) ** 2
-  const positions = new Float32Array((count + 4 * (GRID + 1)) * 3)
-  const uv = new Float32Array((positions.length / 3) * 2)
-  const indices: number[] = []
-  const put = (i: number, x: number, z: number, h: number) => {
-    positions.set([x * size, h, z * size], i * 3)
-    uv.set([x, z], i * 2)
-  }
+/** All ground meshes use the same site-local coordinate system and model
+ * transform. Integer lattice indices produce bit-identical Float32 edge
+ * coordinates, instead of independently rounded tile offsets. */
+export function terrainPositions(
+  heights: Float32Array,
+  size: number,
+  placement?: {tile: Tile; frame: Frame},
+): Float32Array {
+  const positions = new Float32Array((GRID + 1) ** 2 * 3)
   for (let y = 0; y <= GRID; y++) {
     for (let x = 0; x <= GRID; x++) {
       const i = y * (GRID + 1) + x
-      put(i, x / GRID, y / GRID, heights[i])
+      const px = placement
+        ? ((placement.tile.x * GRID + x) / (GRID * 2 ** placement.tile.z) - placement.frame.x) * placement.frame.metres
+        : x / GRID * size
+      const pz = placement
+        ? ((placement.tile.y * GRID + y) / (GRID * 2 ** placement.tile.z) - placement.frame.y) * placement.frame.metres
+        : y / GRID * size
+      positions[i * 3] = px
+      positions[i * 3 + 1] = heights[i]
+      positions[i * 3 + 2] = pz
+    }
+  }
+  return positions
+}
+
+/** A same-level cover has shared edge vertices and needs no vertical
+ * skirts. Removing the duplicate walls also removes edge z-fighting. */
+export function meshLayout(heights: Float32Array, size: number) {
+  const positions = terrainPositions(heights, size)
+  const uv = new Float32Array((GRID + 1) ** 2 * 2)
+  const indices: number[] = []
+  for (let y = 0; y <= GRID; y++) {
+    for (let x = 0; x <= GRID; x++) {
+      const i = y * (GRID + 1) + x
+      uv[i * 2] = x / GRID
+      uv[i * 2 + 1] = y / GRID
       if (x < GRID && y < GRID) {
         const c = i + GRID + 1
         indices.push(i, c, i + 1, i + 1, c, c + 1)
       }
     }
   }
-  const edges = [
-    Array.from({length: GRID + 1}, (_, i) => GRID - i),
-    Array.from({length: GRID + 1}, (_, i) => i * (GRID + 1)),
-    Array.from({length: GRID + 1}, (_, i) => GRID * (GRID + 1) + i),
-    Array.from({length: GRID + 1}, (_, i) => (GRID - i) * (GRID + 1) + GRID),
-  ]
-  for (const [edgeIndex, edge] of edges.entries()) {
-    const start = count + edgeIndex * (GRID + 1)
-    for (const [i, vertex] of edge.entries()) {
-      put(start + i, uv[vertex * 2], uv[vertex * 2 + 1], heights[vertex] - Math.max(50, size / 16))
-      if (i < GRID)
-        indices.push(vertex, start + i, edge[i + 1], edge[i + 1], start + i, start + i + 1)
+  return {positions, uv, indices: Uint16Array.from(indices)}
+}
+
+/** Compare actual rendered Float32 xyz vertices along a same-LOD seam. */
+export function terrainEdgeMatches(a: Float32Array, b: Float32Array, direction: 'east' | 'south'): boolean {
+  for (let i = 0; i <= GRID; i++) {
+    const ai = direction === 'east' ? i * (GRID + 1) + GRID : GRID * (GRID + 1) + i
+    const bi = direction === 'east' ? i * (GRID + 1) : i
+    for (let axis = 0; axis < 3; axis++) {
+      if (a[ai * 3 + axis] !== b[bi * 3 + axis]) return false
     }
   }
-  return {positions, uv, indices: Uint16Array.from(indices)}
+  return true
 }
 
 export function tileUrl(template: string, tile: Tile, scheme = 'xyz'): string {

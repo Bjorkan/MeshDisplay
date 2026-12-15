@@ -222,3 +222,20 @@ Extremely crowded sites that cannot fit within the bound fall back to a
 marker. Real geographic coordinates are unchanged in the snapshot and
 station details. Display labels, selection/focus, terrain samples and
 traffic endpoints use the same displaced geographical anchor in both engines.
+
+### Seam-free same-level terrain
+
+Adjacent Miniature tiles use one canonical DEM source owner per global
+grid vertex, including corners and overzoomed parent boundaries. The
+worker reuses neighboring DEM images (36-image bounded LRU; at most
+one east, south and diagonal halo per source tile). If an owner cannot
+be fetched, local edge sampling remains available and the cover is
+reported degraded. All ground meshes share an identical model transform
+and bit-identical site-local Float32 lattice coordinates. Building batches
+retain their original tile-local transform. Duplicate vertical skirts are
+removed because active covers contain a single LOD; a complementary fade
+still handles transitions between complete covers. Terrain geometry drops
+from 2,304 to 2,048 triangles per tile. The same rendered height field
+continues to anchor buildings and stations. Diagnostics check actual
+shared XYZ vertices on cover changes, not on each frame; browser
+regressions require zero mismatched edges and zero missing halo owners.

@@ -244,6 +244,8 @@ export function MiniatureScene(props: Props) {
       d.miniatureCached = String(s.cached)
       d.miniatureLevel = String(s.level)
       d.miniatureTriangles = String(s.triangles)
+      d.miniatureSeamMismatches = String(s.seamMismatches)
+      d.miniatureSeamFallbacks = String(s.seamFallbacks)
       d.miniatureBuildings = String(s.buildings)
       d.miniatureGabledBuildings = String(s.gabledBuildings)
       d.miniatureBuildingBatches = String(s.buildingBatches)
