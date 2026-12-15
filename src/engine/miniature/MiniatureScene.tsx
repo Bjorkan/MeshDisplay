@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {MiniatureSky} from './sky'
 import {createPortal} from 'react-dom'
 import * as THREE from 'three'
@@ -45,6 +45,7 @@ type Props = PacketPresentation & {
   creditsHost: HTMLDivElement | null
   labels: boolean
   presentationLocked: boolean
+  frozen: boolean
   textScale: number
   traffic: boolean
   orbit: boolean
@@ -185,6 +186,7 @@ export function MiniatureScene(props: Props) {
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
     let lastOrbit = latest.current.orbit
     let lastTour = latest.current.tour
+    let lastFrozen = false
     let tourBlocked = false
     let orbitBlocked = false
     let orbiting = false
@@ -271,7 +273,7 @@ export function MiniatureScene(props: Props) {
       scene,
       () => {
         const y = chunks.height(controls.target.x, controls.target.z)
-        if (y !== null && !flight && !following) {
+        if (y !== null && !flight && !following && !latest.current.frozen) {
           targetHeight = y
         }
         needsNetwork = true
@@ -319,6 +321,9 @@ export function MiniatureScene(props: Props) {
       d.cameraReplay = replayReady ? (replay?.kind ?? 'off') : 'off'
       d.cameraFlyover = areaGlide ? 'approach' : flight && glideActive ? 'glide' : 'off'
       d.cameraFlight = flight?.phase ?? 'idle'
+      d.cameraFrozen = String(latest.current.frozen)
+      d.cameraPosition = camera.position.toArray().join(',')
+      d.cameraTarget = controls.target.toArray().join(',')
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
       d.cameraPitch = ((controls.getPolarAngle() * 180) / Math.PI).toFixed(2)
@@ -649,7 +654,7 @@ export function MiniatureScene(props: Props) {
       if (chunks.advance(now)) invalidate()
       // Low manual views and stationary/orbiting shots must also respect
       // newly committed terrain. Do not modify a flight's accepted pose.
-      if (!flight && !following) {
+      if (!flight && !following && !latest.current.frozen) {
         const pose = readPose()
         const pitch = terrainSafePitch(
           pose,
@@ -777,7 +782,7 @@ export function MiniatureScene(props: Props) {
       history.replaceState(history.state, '', location.pathname + location.search + hash)
     }
     function settled() {
-      if (disposed || contextLost) return
+      if (disposed || contextLost || latest.current.frozen) return
       moving = false
       // This regional view cannot be panned outside the finite Mercator world.
       const x = clamp(controls.target.x, -frame.x * frame.metres, (1 - frame.x) * frame.metres)
@@ -803,7 +808,7 @@ export function MiniatureScene(props: Props) {
     const changed = () => {
       // OrbitControls emits end for each wheel event. Debounce the expensive
       // network commit across the whole scroll gesture; terrain can advance.
-      if (adjusting) return
+      if (adjusting || latest.current.frozen) return
       moving = true
       chunks.setMoving(true)
       clearTimeout(settle)
@@ -915,7 +920,7 @@ export function MiniatureScene(props: Props) {
       camera.aspect = width / height
       limits()
       renderer.setSize(width, height)
-      if (flight) invalidate()
+      if (flight || latest.current.frozen) invalidate()
       else changed()
     })
     resize.observe(element)
@@ -964,7 +969,7 @@ export function MiniatureScene(props: Props) {
     const restored = () => {
       contextLost = false
       setStatus(config.terrainEnabled ? 'ready' : 'disabled')
-      if (flight) invalidate()
+      if (flight || latest.current.frozen) invalidate()
       else settled()
     }
     canvas.addEventListener('webglcontextlost', lost)
@@ -974,6 +979,28 @@ export function MiniatureScene(props: Props) {
     function sync() {
       const p = latest.current
       element!.style.setProperty('--world-text-scale', String(p.textScale))
+      if (lastFrozen !== p.frozen) {
+        lastFrozen = p.frozen
+        controls.enabled = !p.frozen
+        if (p.frozen) {
+          // Cancel all automatic motion, including unfinished manual focus,
+          // wheel easing and DEM height settling, without changing the pose.
+          clearTimeout(settle)
+          finishReplay()
+          finishFollow()
+          cancelFlight()
+          wheelGoal = undefined
+          targetHeight = undefined
+          moving = false
+          gesture = false
+          orbiting = false
+          cameraController.interrupt()
+          director.reset()
+          chunks.setMoving(false)
+          chunks.request(controls.target.x, controls.target.z, zoom())
+          needsNetwork = true
+        }
+      }
       if (lastTour !== p.tour) {
         finishReplay()
         finishFollow()
@@ -993,7 +1020,7 @@ export function MiniatureScene(props: Props) {
         needsNetwork = true
         const chosen = p.data.nodes.find((n) => n.id === selected)
         const node = chosen?.assoc ? p.data.nodes.find((n) => n.id === chosen.assoc) : chosen
-        if (node?.lon != null && node.lat != null) {
+        if (!p.frozen && node?.lon != null && node.lat != null) {
           const [x, z] = local(frame, node.lon, node.lat)
           wheelGoal = undefined
           targetHeight = undefined
@@ -1074,13 +1101,14 @@ export function MiniatureScene(props: Props) {
     }
   }, [lat, lon, radiusKm, config])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     update.current?.()
   }, [
     props.data,
     props.selectedId,
     props.labels,
     props.presentationLocked,
+    props.frozen,
     props.textScale,
     props.traffic,
     props.appearance.theme,

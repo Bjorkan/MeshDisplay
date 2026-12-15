@@ -80,8 +80,8 @@ export function RegionPicker({
           className="region-choice region-all"
           aria-pressed={all}
           onClick={() => {
-            setAll(true)
-            setSelected(new Set(items.map((r) => r.iata)))
+            setAll(!all)
+            setSelected(new Set(all ? [] : items.map((r) => r.iata)))
           }}
         >
           <RetroIcon name="all" />

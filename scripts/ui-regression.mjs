@@ -701,6 +701,36 @@ try {
     assert.equal(await page.locator('.header, footer, .settings-panel').count(), 0)
     await page.waitForFunction(() => !new URL(location.href).searchParams.has('selected'))
   })
+  await scenario('freeze-view', desktop, fixture, async (page) => {
+    await ready(page, '/?labels=true#map=16/57.782/14.162/-28/40', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    const host = page.locator('.map-host')
+    await page.getByRole('button', {name: 'Freeze view', exact: true}).click()
+    await page.locator('.display.frozen').waitFor()
+    await page.locator('.map-host[data-camera-frozen="true"]').waitFor()
+    const pose = async () => [
+      await host.getAttribute('data-camera-position'),
+      await host.getAttribute('data-camera-target'),
+      await host.getAttribute('data-camera-bearing'),
+      await host.getAttribute('data-camera-pitch'),
+    ]
+    const frozenPose = await pose()
+    assert.equal(await page.locator('.header, footer, .settings-panel').count(), 0)
+    assert.equal(await host.getAttribute('data-camera-tour'), 'off')
+    await page.clock.install()
+    await page.mouse.wheel(0, -180)
+    await page.clock.fastForward(181000)
+    assert.equal(await page.locator('.display.frozen').count(), 1)
+    assert.deepEqual(await pose(), frozenPose)
+    await page.mouse.click(640, 400)
+    await page.locator('.display.explore').waitFor()
+    await page.locator('.map-host[data-camera-frozen="false"]').waitFor()
+    assert.deepEqual(await pose(), frozenPose)
+    await page.clock.fastForward(119000)
+    assert.equal(await page.locator('.display.explore').count(), 1)
+    await page.clock.fastForward(2000)
+    await page.locator('.display.presenting').waitFor()
+  })
   await scenario('touch-presentation', {width: 1280, height: 800}, fixture, async (page) => {
     await ready(page, '/?kiosk=true&tour=false&orbit=false', fixture.site.name)
     await page.locator('.display.presenting').waitFor()
@@ -947,7 +977,20 @@ try {
     await page.mouse.click(24, 80)
     await page.getByRole('button', {name: 'Select regions', exact: true}).click()
     await page.getByRole('dialog', {name: 'Select regions'}).waitFor()
-    await page.getByRole('button', {name: 'STO Stockholms län'}).click()
+    const all = page.locator('.region-all')
+    const jkg = page.getByRole('button', {name: 'JKG Jönköpings län'})
+    const sto = page.getByRole('button', {name: 'STO Stockholms län'})
+    await all.click()
+    assert.equal(await all.getAttribute('aria-pressed'), 'true')
+    assert.equal(await jkg.getAttribute('aria-pressed'), 'true')
+    assert.equal(await sto.getAttribute('aria-pressed'), 'true')
+    await all.click()
+    assert.equal(await all.getAttribute('aria-pressed'), 'false')
+    assert.equal(await jkg.getAttribute('aria-pressed'), 'false')
+    assert.equal(await sto.getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.getByRole('button', {name: 'Apply regions'}).isDisabled(), true)
+    await jkg.click()
+    await sto.click()
     await page.getByRole('button', {name: 'Apply regions'}).click()
     await page.locator('.display.presenting').waitFor()
     await page.waitForFunction(

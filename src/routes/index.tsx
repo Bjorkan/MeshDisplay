@@ -47,8 +47,12 @@ function Display() {
     {scope: string; batch: TrafficBatch} | undefined
   >(undefined)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
-  const [awake, setAwake] = useState(Boolean(prefs.selected))
-  const presenting = !awake
+  const [mode, setMode] = useState<'explore' | 'presentation' | 'frozen'>(
+    prefs.selected ? 'explore' : 'presentation',
+  )
+  const presenting = mode === 'presentation'
+  const frozen = mode === 'frozen'
+  const hidden = mode !== 'explore'
   const theme = prefs.theme ?? 'auto'
   const [textScale, setTextScale] = useState(() =>
     worldTextScale(window.innerWidth, window.innerHeight),
@@ -193,18 +197,25 @@ function Display() {
   const toggle = (name: 'labels' | 'packetNames' | 'publicChat' | 'nodeReactions') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) => {
-    setAwake(true)
+    setMode('explore')
     void navigate({search: (old) => ({...old, selected: id ?? undefined}), replace: true})
   }
   const resumePresentation = useCallback(() => {
     setSettingsOpen(false)
     setRegionsOpen(false)
-    setAwake(false)
+    setMode('presentation')
     void navigate({search: (old) => ({...old, selected: undefined}), replace: true})
   }, [navigate])
+  const freezeView = () => {
+    setSettingsOpen(false)
+    setRegionsOpen(false)
+    setMode('frozen')
+    void navigate({search: (old) => ({...old, selected: undefined}), replace: true})
+  }
   useEffect(() => {
-    if (!awake) {
-      const wake = () => setAwake(true)
+    if (frozen) return
+    if (presenting) {
+      const wake = () => setMode('explore')
       window.addEventListener('pointerdown', wake)
       return () => window.removeEventListener('pointerdown', wake)
     }
@@ -225,19 +236,20 @@ function Display() {
       window.removeEventListener('wheel', restartIdle)
       window.removeEventListener('keydown', restartIdle)
     }
-  }, [awake, resumePresentation])
+  }, [frozen, presenting, resumePresentation])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || presenting) return
       e.preventDefault()
-      if (regionsOpen) setRegionsOpen(false)
+      if (frozen) setMode('explore')
+      else if (regionsOpen) setRegionsOpen(false)
       else if (settingsOpen) setSettingsOpen(false)
       else if (prefs.selected) select(null)
       else resumePresentation()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [regionsOpen, settingsOpen, prefs.selected, presenting, resumePresentation])
+  }, [regionsOpen, settingsOpen, prefs.selected, presenting, frozen, resumePresentation])
   const applyRegions = (selection: string) => {
     if (lockedScope) return
     try {
@@ -248,7 +260,7 @@ function Display() {
     setLocalScope(selection)
     setRegionsOpen(false)
     setSettingsOpen(false)
-    setAwake(false)
+    setMode('presentation')
     void navigate({search: (old) => ({...old, selected: undefined}), hash: '', replace: true})
   }
   if (!data)
@@ -263,7 +275,7 @@ function Display() {
         'display ' +
         (effectiveMapConfig?.quality ?? 'performance') +
         ' kiosk' +
-        (presenting ? ' presenting idle' : ' explore')
+        (frozen ? ' frozen idle' : presenting ? ' presenting idle' : ' explore')
       }
     >
       <div className="scene">
@@ -275,8 +287,9 @@ function Display() {
               creditsHost={creditsHost}
               mapConfig={effectiveMapConfig}
               appearance={{theme}}
-              labels={prefs.labels && !presenting}
-              presentationLocked={presenting}
+              labels={prefs.labels && !hidden}
+              presentationLocked={hidden}
+              frozen={frozen}
               textScale={textScale}
               traffic={true}
               packetDisplay="auto"
@@ -287,19 +300,19 @@ function Display() {
               orbit={false}
               tour={presenting}
               selectedId={
-                presenting || !data.nodes.some((node) => node.id === prefs.selected)
+                hidden || !data.nodes.some((node) => node.id === prefs.selected)
                   ? undefined
                   : prefs.selected
               }
               onSelect={select}
-              onOrbitInterrupt={() => setAwake(true)}
+              onOrbitInterrupt={() => setMode('explore')}
             />
           ) : (
             <div className="loading">Waiting for map configuration…</div>
           )}
         </Suspense>
       </div>
-      {!presenting && (
+      {!hidden && (
         <header className="header">
           <h1>{data.site.name}</h1>
           <div
@@ -310,14 +323,14 @@ function Display() {
           </div>
         </header>
       )}
-      {!presenting && !data.nodes.length && (
+      {!hidden && !data.nodes.length && (
         <div className="empty">
           No mapped infrastructure yet.
           <br />
           <small>Waiting for signed adverts or configured observer locations.</small>
         </div>
       )}
-      {!presenting && (
+      {!hidden && (
         <footer>
           <div className="controls">
             <button
@@ -430,6 +443,15 @@ function Display() {
             <button
               type="button"
               className="retro-button"
+              aria-label="Freeze view"
+              title="Freeze view (tap anywhere to explore)"
+              onClick={freezeView}
+            >
+              <RetroIcon name="freeze" />
+            </button>
+            <button
+              type="button"
+              className="retro-button"
               aria-label="Resume presentation"
               title="Resume presentation"
               onClick={resumePresentation}
@@ -439,7 +461,7 @@ function Display() {
           </div>
         </footer>
       )}
-      {!presenting && regionsOpen && !lockedScope && (
+      {!hidden && regionsOpen && !lockedScope && (
         <RegionPicker
           items={catalog.data?.items ?? []}
           selection={scope || catalog.data?.defaultSelection || 'all'}
@@ -449,6 +471,14 @@ function Display() {
         />
       )}
       <div className="map-meta" ref={setCreditsHost} />
+      {frozen && (
+        <button
+          type="button"
+          className="frozen-wake"
+          aria-label="Return to explore"
+          onClick={() => setMode('explore')}
+        />
+      )}
     </main>
   )
 }

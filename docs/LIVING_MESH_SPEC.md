@@ -464,3 +464,7 @@ The director searches the selected snapshot for compact groups of real stations.
 ### Directed link expiration
 
 Live miniature links retain full visibility for the existing five-minute lifetime. On expiry the visible segment retracts from the latest sender toward the receiver using the same 2200 ms duration as packet-driven creation. A new observation resets expiry. Persistent quality links do not retract; reduced motion removes expired links immediately. Retraction uses the existing beam shader and respects the existing visible-link budget and scoped node inventory.
+
+### Frozen view and region selection
+
+Explore includes a pause-shaped Freeze view control. It cancels all camera movement at the current pose, hides the same chrome as presentation, and keeps live packet traffic and lighting updates running. Frozen mode has no inactivity timeout. A tap or click anywhere (or Escape) returns to Explore without selecting a station; the normal two-minute inactivity deadline starts again. Terrain height corrections are suspended while frozen to preserve the exact view. The All regions control toggles all selections off when already active; an empty selection cannot be applied.
