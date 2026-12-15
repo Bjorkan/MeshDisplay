@@ -10,7 +10,10 @@ type Batch = {primitives: StationPrimitive[]; meshes: THREE.InstancedMesh[]; use
 
 /** Packet glyphs keep their authored colour even in dusk and regional fog. */
 function packetMaterial(material: THREE.Material): THREE.Material {
-  if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshBasicMaterial) {
+  if (
+    material instanceof THREE.MeshStandardMaterial ||
+    material instanceof THREE.MeshBasicMaterial
+  ) {
     return new THREE.MeshBasicMaterial({
       color: material.color,
       map: material.map,
