@@ -21,7 +21,8 @@ import {
 } from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {matchesIata} from '../src/shared/regions'
-import {siteForScope} from './regions'
+import {siteForScope, boundariesForScope} from './regions'
+import {insideBoundaries, boundaryLegFilter} from '../src/shared/regionBoundaries'
 import {packetReference} from '../src/shared/packetMetadata'
 import {packetMetadata} from './beacon/packetMetadata'
 import {
@@ -868,12 +869,21 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     const n = byId.get(nodeId)
     if (n && n.kind !== 'observer') byId.set(nodeId, {...n, observerIds})
   }
+  const geographic = boundariesForScope(scope)
+  const fallbackIds = new Set<string>()
+  if (geographic.missing.length && geographic.boundaries.length) {
+    for (const [table, column] of [['node_iatas','nodeId'], ['observer_iatas','observerId']])
+      for (const row of db.query<{id: string; iata: string}, []>('SELECT ' + column + ' AS id,iata FROM ' + table).all())
+        if (geographic.missing.includes(row.iata)) fallbackIds.add(row.id)
+    for (const o of observers) if (geographic.missing.includes(o.region)) fallbackIds.add(o.id)
+  }
   const localNodes = [...byId.values()]
     .filter((n) =>
       scope
         ? memberIds.has(n.id) && n.lat != null && n.lon != null && Math.abs(n.lat) < 85
         : withinRadius(n, site),
     )
+    .filter(n => !geographic.boundaries.length || fallbackIds.has(n.id) || insideBoundaries(geographic.boundaries, n))
     .sort((a, b) => b.lastSeen - a.lastSeen)
   const localIds = new Set(localNodes.map((n) => n.id))
   const nodes = localNodes.slice(0, 500),
@@ -895,6 +905,11 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
         delete parsed.data.meshmapper
       if (Object.keys(parsed.data).length) node.details = parsed.data
     }
+  }
+  const boundaryFallbackIds = nodes.filter(n => fallbackIds.has(n.id) && !insideBoundaries(geographic.boundaries,n)).map(n => n.id)
+  const allowedLeg = boundaryLegFilter(geographic.boundaries,nodes,boundaryFallbackIds)
+  if (geographic.boundaries.length) {
+    for (const n of nodes) if (n.observerIds) n.observerIds = n.observerIds.filter(id=>ids.has(id))
   }
   const region = iataSql(scope)
   const observerScope = scope
@@ -936,6 +951,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     .all(now - LINK_WINDOW_MS, now - LINK_WINDOW_MS, ...observerArgs)
   for (const row of linkCandidates) {
     for (const event of observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope)) {
+      if (!allowedLeg(event.from,event.to)) continue
       if (
         event.heardAt >= now - TRAFFIC_EVENT_WINDOW_MS &&
         event.heardAt <= now &&
@@ -1006,10 +1022,12 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
   return {
     version: SNAPSHOT_VERSION,
     site: displaySite,
+    boundaries: geographic.boundaries,
+    boundaryFallbackIds,
     source,
     publicMessages: recentPublicMessages(ids, scope, now),
     nodes,
-    observers,
+    observers: geographic.boundaries.length ? observers.filter(o=>ids.has(o.id)) : observers,
     recent:
       scope && scope !== 'all'
         ? recent.map((row) => ({
@@ -1018,14 +1036,14 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
             lastHop: row.lastHop && ids.has(row.lastHop) ? row.lastHop : null,
           }))
         : recent,
-    links: presentation.links,
+    links: presentation.links.filter(l=>allowedLeg(l.from,l.to)),
     trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
-    highlights: packetHighlights(nodes, nodeByUuid, now, scope),
+    highlights: packetHighlights(nodes, nodeByUuid, now, scope).filter(h=>h.route.every(l=>allowedLeg(l.from,l.to))),
     directorSubjects:
       scope && scope !== 'all'
         ? undefined
         : highlightProvider.get(now)?.subjects.filter((subject) => ids.has(subject.nodeId)),
-    qualityLinks: presentation.qualityLinks,
+    qualityLinks: presentation.qualityLinks.filter(l=>allowedLeg(l.from,l.to)),
     // Packet summary rows contain global counts, not per-IATA evidence.
     // Scoped displays consume the exact regional observations instead.
     packets: scope ? [] : packets,

@@ -1,3 +1,4 @@
+import type {RegionBoundary} from './regionBoundaries'
 export type Site = {name: string; lat: number; lon: number; radiusKm: number}
 export type StationDetails = {
   radio?: string
@@ -140,6 +141,8 @@ export type DirectorSubject = {nodeId: string; kind: 'node' | 'observer'; observ
 export type Snapshot = {
   version: number
   site: Site
+  boundaries?: RegionBoundary[]
+  boundaryFallbackIds?: string[]
   publicMessages?: {ref: string; firstHeard: number; sender?: string; preview: string}[]
   source: 'unconfigured' | 'connecting' | 'connected' | 'offline'
   nodes: Node[]

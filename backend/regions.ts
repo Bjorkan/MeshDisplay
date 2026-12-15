@@ -1,3 +1,4 @@
+import type {RegionBoundary} from '../src/shared/regionBoundaries'
 import {normalizeIatas, regionSchema, regionSite, type Region} from '../src/shared/regions'
 import {config, site} from './config'
 let items: Region[] = []
@@ -25,4 +26,17 @@ export function regionCatalog() {
 }
 export function siteForScope(scope: string) {
   return scope ? regionSite(scope, items, site) : site
+}
+
+const boundaries = new Map<string, RegionBoundary>()
+export function updateRegionBoundary(iata: string, geometry: RegionBoundary['geometry'] | null) {
+  if (geometry) boundaries.set(iata, {iata, geometry})
+  else boundaries.delete(iata)
+}
+export function boundariesForScope(scope: string) {
+  const codes = scope && scope !== 'all' ? scope.split(',') : []
+  return {
+    boundaries: codes.flatMap(code => boundaries.has(code) ? [boundaries.get(code)!] : []),
+    missing: codes.filter(code => !boundaries.has(code)),
+  }
 }

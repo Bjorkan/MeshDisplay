@@ -43,6 +43,7 @@ type ScopeCache = {
 }
 const scopes = new Map<string, ScopeCache>()
 function scopeCache(scope: string): ScopeCache | undefined {
+  beacon.ensureBorders(scope)
   let item = scopes.get(scope)
   if (!item) {
     if (scopes.size >= 16) {
@@ -120,6 +121,7 @@ function publishTraffic(rows: ObservationRow[]) {
   const now = Date.now()
   for (const [scope, entry] of scopes) {
     if (!entry.connections) continue
+    beacon.ensureBorders(scope)
     for (const [id, at] of entry.sent) if (now - at > 60000) entry.sent.delete(id)
     const events = liveTrafficEvents(
       rows,

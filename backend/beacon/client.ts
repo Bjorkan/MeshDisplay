@@ -1,3 +1,4 @@
+import {boundaryGeometrySchema} from '../../src/shared/regionBoundaries'
 import {z} from 'zod'
 import {regionSchema} from '../../src/shared/regions'
 import {
@@ -155,6 +156,7 @@ export function createBeaconClient(config: BeaconClientConfig) {
           `Beacon request failed: ${path} (${response.status})`,
         )
       }
+      if (response.status === 204) return schema.parse(null)
       const body = await readCapped(response)
       return schema.parse(JSON.parse(body.toString('utf8')))
     })()
@@ -169,6 +171,7 @@ export function createBeaconClient(config: BeaconClientConfig) {
   return {
     getInfo: (): Promise<BeaconInfo> => get('/info', {}, beaconInfoSchema),
     listIatas: () => get('/iatas', {}, z.array(regionSchema).max(256)),
+    getIataBorder: (iata: string) => get('/iatas/' + encodeURIComponent(iata) + '/border', {}, z.object({type: z.literal('Feature'), geometry: boundaryGeometrySchema}).nullable()),
     listPublicChannels: () =>
       get(
         '/channels',

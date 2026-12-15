@@ -1,3 +1,4 @@
+import {regionBoundarySchema} from './regionBoundaries'
 import {z} from 'zod'
 
 /**
@@ -166,6 +167,8 @@ export const packetHighlightSchema = z.object({
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
   site: siteSchema,
+  boundaries: z.array(regionBoundarySchema).max(256).optional(),
+  boundaryFallbackIds: z.array(z.string()).max(500).optional(),
   publicMessages: z.array(z.object({ref: z.string(), firstHeard: z.number(), sender: z.string().max(80).optional(), preview: z.string().max(120)})).max(100).optional(),
   source: z.enum(['unconfigured', 'connecting', 'connected', 'offline']),
   nodes: z.array(nodeSchema),

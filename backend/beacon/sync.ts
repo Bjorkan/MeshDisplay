@@ -1,5 +1,5 @@
 import {config, site} from '../config'
-import {regionCatalog, updateRegionCatalog} from '../regions'
+import {regionCatalog, updateRegionCatalog, updateRegionBoundary} from '../regions'
 import {withinRadius} from '../../src/shared/geo'
 import {
   insertObservations,
@@ -263,7 +263,7 @@ export function startBeaconSync(
       lastPollAt: null,
       diagnostics: readDiagnostics(),
     })
-    return {state: () => 'unconfigured' as const, details, stop: async () => {}}
+    return {state: () => 'unconfigured' as const, details, ensureBorders: (_scope: string) => {}, stop: async () => {}}
   }
 
   const iatas =
@@ -280,6 +280,46 @@ export function startBeaconSync(
     fetchFn: overrides?.fetchFn,
   })
 
+  const borderDue = new Map<string, number>()
+  const borderQueue = new Set<string>()
+  let fetchingBorders = false
+  async function fetchBorders() {
+    if (fetchingBorders || stopping) return
+    fetchingBorders = true
+    try {
+      for (const code of borderQueue) {
+        borderQueue.delete(code)
+        if (stopping) break
+        borderDue.set(code, Date.now() + 10 * 60000)
+        try {
+          const feature = await client.getIataBorder(code)
+          if (stopping) break
+          updateRegionBoundary(code, feature?.geometry ?? null)
+          borderDue.set(code, Date.now() + 86400000)
+          onChange()
+        } catch (error) {
+          if (error instanceof BeaconHttpError && error.status === 404) {
+            updateRegionBoundary(code, null)
+            borderDue.set(code, Date.now() + 86400000)
+            onChange()
+          } else if (error instanceof BeaconHttpError && error.status === 429) {
+            borderDue.set(code, Date.now() + Math.max(600,error.retryAfterSec ?? 0)*1000)
+            break
+          }
+        }
+      }
+    } finally { fetchingBorders = false }
+  }
+  function ensureBorders(scope: string) {
+    if (!scope || scope === 'all' || stopping) return
+    for (const code of scope.split(',')) {
+      if (/^[A-Z0-9]{3}$/.test(code) && (borderDue.get(code) ?? 0) <= Date.now()) {
+        borderQueue.add(code)
+        borderDue.set(code, Date.now() + 600000)
+      }
+    }
+    void fetchBorders()
+  }
   // UUID (Beacon row id) -> public key, seeded from the database on boot.
   const observerKeys = new Map<string, string>()
   const pendingObserverEvents: {uuid: string; resolve: (key: string) => void}[] = []
@@ -960,6 +1000,7 @@ export function startBeaconSync(
       lastPollAt,
       diagnostics: readDiagnostics(),
     }),
+    ensureBorders,
     stop,
   }
 }

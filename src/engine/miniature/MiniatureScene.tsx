@@ -42,6 +42,7 @@ import {
   GRID,
 } from './geometry'
 import {MiniatureChunks} from './chunks'
+import {RegionBorder} from './regionBorder'
 import {MiniatureNetwork} from './network'
 
 type Props = PacketPresentation & {
@@ -295,6 +296,7 @@ export function MiniatureScene(props: Props) {
           setStatus(config.terrainEnabled ? next : next === 'ready' ? 'disabled' : next)
       },
     )
+    const border = new RegionBorder(scene,frame,(x,z)=>chunks.height(x,z))
     const network = new MiniatureNetwork(
       frame,
       (x, z) => chunks.height(x, z),
@@ -799,6 +801,7 @@ export function MiniatureScene(props: Props) {
         touring ? director.neighborSubject : undefined,
         replayReady ? replay : undefined,
       )
+      border.update(view.data.boundaries ?? [], readPose().range)
       renderer.render(scene, camera)
       renderedFrames++
       network.positionLabels(
@@ -1263,6 +1266,7 @@ export function MiniatureScene(props: Props) {
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restored)
+      border.dispose()
       network.dispose()
       sky.dispose()
       chunks.dispose()
