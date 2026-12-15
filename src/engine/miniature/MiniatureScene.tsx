@@ -170,7 +170,7 @@ export function MiniatureScene(props: Props) {
     let renderedFrames = 0
     let lastPrefetch = -Infinity
     let targetHeight: number | undefined
-    let pointer = {x: 0, y: 0}
+    let pointer: {id: number; x: number; y: number; dragged: boolean} | undefined
     let selected: string | undefined
     let signature = ''
     let lastTraffic: Snapshot['links'] | undefined
@@ -588,6 +588,7 @@ export function MiniatureScene(props: Props) {
         applyPose(pose)
         if (flight.outcome) {
           const arrived = flight.outcome === 'arrived'
+          if (!arrived) stationFocus = undefined
           flight = undefined
           chunks.request(controls.target.x, controls.target.z, zoom())
           needsNetwork = true
@@ -644,13 +645,17 @@ export function MiniatureScene(props: Props) {
         sightCheckedAt = now
         const pose = readPose()
         const target = sightTarget(pose)
-        if (target && stationVisible(pose, target, sightHeight, sightBuildings)) {
+        if (target && stationVisible(pose, target, sightHeight, sightBuildings) &&
+          Math.hypot(target.x - pose.x, target.z - pose.z) < 30) {
           sightState = 'clear'
         } else {
           sightState = 'blocked'
           const aim = stationView(pose)
           if (aim) {
-            if (motionPreference.matches) applyPose(aim)
+            if (motionPreference.matches) {
+              applyPose(aim)
+              sightState = 'clear'
+            }
             else {
               // No new director stop: this is a local correction of the
               // current station shot, with the usual swept terrain gate.
@@ -927,7 +932,7 @@ export function MiniatureScene(props: Props) {
       const [x, z] = local(frame, node.lon, node.lat)
       const ground = sightHeight(x, z)
       if (ground === null) return undefined
-      const factor = pose.range <= 1350 ? 0.5 : 1
+      const factor = pose.range <= 1000 ? 0.5 : 1
       return {x, y: ground + tipHeightM(familyForKind(node.kind)) * factor * 0.3, z}
     }
 
@@ -1054,15 +1059,36 @@ export function MiniatureScene(props: Props) {
     canvas.addEventListener('wheel', wheel, {capture: true, passive: false})
     const down = (e: PointerEvent) => {
       interruptOrbit()
-      pointer = {x: e.clientX, y: e.clientY}
+      if (pointer && pointer.id !== e.pointerId) {
+        pointer.dragged = true
+        return
+      }
+      pointer = {id: e.pointerId, x: e.clientX, y: e.clientY, dragged: e.button !== 0}
+    }
+    const move = (e: PointerEvent) => {
+      if (
+        pointer?.id === e.pointerId &&
+        Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 5
+      )
+        pointer.dragged = true
+    }
+    const cancelPointer = () => {
+      pointer = undefined
     }
     const up = (e: PointerEvent) => {
-      if (e.button !== 0 || Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 5) return
+      if (!pointer || pointer.id !== e.pointerId) return
+      move(e)
+      const dragged = pointer.dragged
+      pointer = undefined
+      if (dragged || e.button !== 0 || latest.current.frozen) return
       const rect = canvas.getBoundingClientRect()
       const id = network.pick(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height)
-      if (id) latest.current.onSelect(id === latest.current.selectedId ? null : id)
+      if (id && id === latest.current.selectedId) focusStation(id)
+      else if (id !== (latest.current.selectedId ?? null)) latest.current.onSelect(id)
     }
     canvas.addEventListener('pointerdown', down, true)
+    canvas.addEventListener('pointermove', move, true)
+    canvas.addEventListener('pointercancel', cancelPointer)
     canvas.addEventListener('pointerup', up)
     const lost = (event: Event) => {
       event.preventDefault()
@@ -1083,6 +1109,35 @@ export function MiniatureScene(props: Props) {
     canvas.addEventListener('webglcontextrestored', restored)
     document.addEventListener('visibilitychange', resetMotionClock)
     motionPreference.addEventListener('change', resetMotionClock)
+    function focusStation(id: string) {
+      const p = latest.current
+      const chosen = p.data.nodes.find((n) => n.id === id)
+      const node = chosen?.assoc ? p.data.nodes.find((n) => n.id === chosen.assoc) : chosen
+      if (!p.frozen && node?.lon != null && node.lat != null) {
+        const anchor = network.stationSightTarget(node.id)
+        const [x, z] = anchor ? [anchor.x, anchor.z] : local(frame, node.lon, node.lat)
+        wheelGoal = undefined
+        targetHeight = undefined
+        if (motionPreference.matches) {
+          cancelFlight()
+          placeCamera(
+            x,
+            z,
+            node.kind === 'repeater'
+              ? zoom(REPEATER_FOCUS_RANGE)
+              : 17.5 - Math.log2(STATION_FOCUS_SCALE),
+            start.bearing,
+            (controls.getPolarAngle() * 180) / Math.PI,
+            chunks.height(x, z) ?? 0,
+          )
+          changed()
+        } else {
+          startFlight(x, z, node.kind === 'repeater' ? REPEATER_FOCUS_RANGE : 650, 'manual')
+        }
+        stationFocus = {id: node.id, keepBearing: false}
+        sightCheckedAt = -Infinity
+      }
+    }
     function sync() {
       const p = latest.current
       element!.style.setProperty('--world-text-scale', String(p.textScale))
@@ -1131,31 +1186,7 @@ export function MiniatureScene(props: Props) {
         cancelFlight()
         selected = p.selectedId
         needsNetwork = true
-        const chosen = p.data.nodes.find((n) => n.id === selected)
-        const node = chosen?.assoc ? p.data.nodes.find((n) => n.id === chosen.assoc) : chosen
-        if (!p.frozen && node?.lon != null && node.lat != null) {
-          const [x, z] = local(frame, node.lon, node.lat)
-          wheelGoal = undefined
-          targetHeight = undefined
-          if (motionPreference.matches) {
-            cancelFlight()
-            placeCamera(
-              x,
-              z,
-              node.kind === 'repeater'
-                ? zoom(REPEATER_FOCUS_RANGE)
-                : 17.5 - Math.log2(STATION_FOCUS_SCALE),
-              start.bearing,
-              (controls.getPolarAngle() * 180) / Math.PI,
-              chunks.height(x, z) ?? 0,
-            )
-            changed()
-          } else {
-            startFlight(x, z, node.kind === 'repeater' ? REPEATER_FOCUS_RANGE : 650, 'manual')
-          }
-          stationFocus = {id: node.id, keepBearing: false}
-          sightCheckedAt = -Infinity
-        }
+        if (selected) focusStation(selected)
       }
       reconcile()
       invalidate()
@@ -1205,6 +1236,8 @@ export function MiniatureScene(props: Props) {
       controls.dispose()
       canvas.removeEventListener('wheel', wheel, true)
       canvas.removeEventListener('pointerdown', down, true)
+      canvas.removeEventListener('pointermove', move, true)
+      canvas.removeEventListener('pointercancel', cancelPointer)
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restored)

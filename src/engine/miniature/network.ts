@@ -90,6 +90,8 @@ export class MiniatureNetwork {
   private readonly assets = new Map<string, StationAsset>()
   private readonly requested = new Set<string>()
   private readonly batches = new Map<string, THREE.InstancedMesh[]>()
+  private readonly batchOwners = new Map<THREE.InstancedMesh, string[]>()
+  private readonly markerOwners = new Set<string>()
   private readonly representations = new Map<string, StationRepresentation>()
   private readonly cables = new RetroCableBatch(this.group, () => this.assetReady())
   private accessoryCount = 0
@@ -191,7 +193,9 @@ export class MiniatureNetwork {
     const markerPositions: number[] = []
     const markerColors: number[] = []
     const markerSizes: number[] = []
-    const assignments = new Map<string, {ground: THREE.Vector3; yaw: number; factor: number}[]>()
+    const assignments = new Map<string, {id: string; ground: THREE.Vector3; yaw: number; factor: number}[]>()
+    this.batchOwners.clear()
+    this.markerOwners.clear()
     const layout = this.presented ?? stationLayout(data.nodes)
     this.displaced = 0
     const cables: THREE.Matrix4[] = []
@@ -229,7 +233,7 @@ export class MiniatureNetwork {
       const key = family + '#' + asset.lod
       const points = assignments.get(key) ?? []
       if (points.length >= MAX) return false
-      points.push({ground, yaw, factor})
+      points.push({id, ground, yaw, factor})
       assignments.set(key, points)
       return true
     }
@@ -277,6 +281,7 @@ export class MiniatureNetwork {
           ),
       })
       if (!associated && !modelled) {
+        this.markerOwners.add(node.id)
         // Use the logical antenna anchor, not a dot half buried in the ground.
         // Full station models are already their own visual representation.
         const tip = this.placements.get(node.id)!.tip
@@ -336,6 +341,7 @@ export class MiniatureNetwork {
           )
         mesh.count = positions.length
         mesh.visible = true
+        this.batchOwners.set(mesh, positions.map(({id}) => id.endsWith('#acc') ? id.slice(0, -4) : id))
         updateBatchBounds(mesh)
       }
     }
@@ -798,12 +804,27 @@ export class MiniatureNetwork {
   }
 
   pick(x: number, y: number, width: number, height: number) {
+    // Actual GLB bodies, including the MQTT accessory, share their owning
+    // station ID. Test the nearest intersected instance, not just its tip.
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2((2 * x) / width - 1, 1 - (2 * y) / height), this.camera)
+    const meshes = [...this.batchOwners.keys()]
+    for (const hit of ray.intersectObjects(meshes, false)) {
+      if (hit.instanceId === undefined) continue
+      const owner = this.batchOwners.get(hit.object as THREE.InstancedMesh)?.[hit.instanceId]
+      if (owner) return owner
+    }
     let best: string | null = null
     let distance = 24 ** 2
     const point = new THREE.Vector3()
     for (const [id, placement] of this.placements) {
       if (placement.node.assoc) continue
-      for (const anchor of [placement.ground, placement.tip, placement.label]) {
+      // Only a native marker needs a pixel hit radius; visible labels can
+      // also select their station without catching arbitrary blank terrain.
+      const anchors = this.markerOwners.has(id) ? [placement.tip] : []
+      const label = this.labels.get(id)
+      if (label && !label.hidden) anchors.push(placement.label)
+      for (const anchor of anchors) {
         point.copy(anchor).project(this.camera)
         if (point.z < -1 || point.z > 1) continue
         const d = (((point.x + 1) * width) / 2 - x) ** 2 + (((1 - point.y) * height) / 2 - y) ** 2

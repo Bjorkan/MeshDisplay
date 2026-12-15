@@ -18,14 +18,17 @@ export function stationVisible(
   const eye = cameraPosition(pose)
   const ground = height(eye.x, eye.z)
   if (ground === null || eye.y < ground + 12) return false
-  const samples = Math.min(128, Math.max(8, Math.ceil(Math.hypot(eye.x - target.x, eye.z - target.z) / 8)))
+  const samples = Math.min(
+    128,
+    Math.max(8, Math.ceil(Math.hypot(eye.x - target.x, eye.z - target.z) / 8)),
+  )
   for (let i = 0; i <= samples; i++) {
     const t = i / samples
     const x = target.x + (eye.x - target.x) * t
     const z = target.z + (eye.z - target.z) * t
     const y = target.y + (eye.y - target.y) * t
-    const ground = height(x, z)
-    if (ground === null || ground + 2 > y) return false
+    const surface = height(x, z)
+    if (surface === null || surface + 2 > y) return false
   }
   return !obstacles(eye, target)
 }

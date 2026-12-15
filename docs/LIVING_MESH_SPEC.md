@@ -472,3 +472,5 @@ Explore includes a pause-shaped Freeze view control. It cancels all camera movem
 ### Unobstructed station focus
 
 Automatic station shots and explicit station selection check the line of sight to the lower visible part of the rendered model, not just camera clearance or the floating label. Sample real DEM along the sightline and conservatively test rendered building roof envelopes. Prefer the requested view, then try alternative bearings and progressively steeper angles at the same range; neighbor shots retain their directional bearing. Recheck after terrain/model updates and glide to a clear viewpoint when necessary. Do not orbit into a blocked view. Unknown elevation is not proof of visibility. Manual map movement and frozen mode are exempt. Building envelopes are conservative approximations, not full scene-wide mesh collision detection.
+
+Click or tap a station sculpture, marker, or its attached MQTT observer terminal to focus the owning station. Repeated taps refocus rather than toggle selection. A blank map tap clears selection; drag/pinch gestures and taps on the information card do not.

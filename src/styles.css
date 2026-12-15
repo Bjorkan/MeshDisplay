@@ -867,3 +867,8 @@ select:focus-visible {
 .frozen-wake:focus-visible {
   outline: 0;
 }
+
+/* A tap on the selected station's information card is not a map tap. */
+.explore .station-bubble {
+  pointer-events: auto;
+}

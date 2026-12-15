@@ -663,6 +663,11 @@ try {
     await selectStation(page, ids[0])
     await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
     await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
+    await page.locator('.station-bubble').click()
+    assert.equal(new URL(page.url()).searchParams.get('selected'), ids[0])
+    await page.mouse.click(30, 120)
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('selected'))
+    await page.locator('.station-bubble').waitFor({state: 'hidden'})
     assert.equal(await page.locator('.focus-card').count(), 0)
   })
   await scenario('kiosk', desktop, fixture, async (page) => {
