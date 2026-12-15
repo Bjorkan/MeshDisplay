@@ -637,6 +637,30 @@ try {
     await page.keyboard.press('Escape')
     await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
   })
+  await scenario('continuous-orbit', desktop, fixture, async (page) => {
+    await ready(page, '/?orbit=true#map=14/57.782/14.162/-28/40', fixture.site.name)
+    const host = page.locator('.map-host')
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'true',
+    )
+    const bearing = Number(await host.getAttribute('data-camera-bearing'))
+    const range = Number(await host.getAttribute('data-camera-range'))
+    const bookmark = new URL(page.url()).hash
+    await page.waitForFunction(
+      (start) =>
+        Math.abs(Number(document.querySelector('.map-host')?.dataset.cameraBearing) - start) > 0.25,
+      bearing,
+      {timeout: 15000},
+    )
+    assert.ok(Math.abs(Number(await host.getAttribute('data-camera-range')) - range) < 0.1)
+    assert.equal(new URL(page.url()).hash, bookmark, 'Orbit must not rewrite a camera bookmark')
+    await page.mouse.move(desktop.width / 2, desktop.height / 2)
+    await page.mouse.wheel(0, -100)
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'false',
+    )
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('orbit') === 'false')
+  })
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(
       page,

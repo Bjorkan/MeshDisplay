@@ -139,7 +139,12 @@ function Display() {
   const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) =>
-    void navigate({search: (old) => ({...old, selected: id ?? undefined}), replace: true})
+    void navigate({
+      search: (old) => ({...old, selected: id ?? undefined, ...(id ? {orbit: false} : {})}),
+      replace: true,
+    })
+  const interruptOrbit = () =>
+    void navigate({search: (old) => ({...old, orbit: false}), replace: true})
   const exitKiosk = () => void navigate({search: (old) => ({...old, kiosk: false}), replace: true})
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
@@ -224,6 +229,7 @@ function Display() {
               orbit={prefs.orbit && !prefs.selected}
               selectedId={prefs.selected}
               onSelect={select}
+              onOrbitInterrupt={interruptOrbit}
             />
           ) : (
             <div className="loading">Waiting for map configuration…</div>

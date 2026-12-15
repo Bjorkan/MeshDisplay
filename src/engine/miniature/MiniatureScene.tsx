@@ -8,6 +8,7 @@ import type {Snapshot} from '../../shared/types'
 import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
 import {StationPresentation} from './stationPresentation'
+import {CameraController} from './cameraController'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
@@ -24,6 +25,7 @@ type Props = PacketPresentation & {
   orbit: boolean
   selectedId?: string
   onSelect: (id: string | null) => void
+  onOrbitInterrupt: () => void
 }
 type Status = 'loading' | 'ready' | 'disabled' | 'degraded' | 'fallback'
 
@@ -143,6 +145,13 @@ export function MiniatureScene(props: Props) {
     let lastTheme: Appearance['theme'] | undefined
     let needsNetwork = true
     const presentation = new StationPresentation()
+    const cameraController = new CameraController()
+    const orbitOffset = new THREE.Vector3()
+    const orbitAxis = new THREE.Vector3(0, 1, 0)
+    const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
+    let lastOrbit = latest.current.orbit
+    let orbitBlocked = false
+    let orbiting = false
     let lastPresentationFrame = -Infinity
 
     function rangeFor(zoom: number) {
@@ -235,6 +244,8 @@ export function MiniatureScene(props: Props) {
       d.quality = config.quality
       d.theme = latest.current.appearance.theme
       d.labelMode = latest.current.labels ? 'names' : 'dots'
+      d.cameraOrbit = String(orbiting)
+      d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
       d.cameraZoom = zoom().toFixed(3)
       d.cameraRange = camera.position.distanceTo(controls.target).toFixed(2)
       d.centerElevation = String(
@@ -309,6 +320,32 @@ export function MiniatureScene(props: Props) {
         adjusting = false
         if (done) targetHeight = undefined
         else invalidate()
+      }
+      // Pure rotation keeps the target, range and tile cover unchanged. Do
+      // not route this programmatic update through the manual gesture handler.
+      if (
+        moving ||
+        gesture ||
+        wheelGoal !== undefined ||
+        document.hidden ||
+        motionPreference.matches
+      ) {
+        cameraController.interrupt()
+        orbiting = false
+      } else {
+        const sample = cameraController.orbit(now, latest.current.orbit && !orbitBlocked)
+        orbiting = sample.needsFrame
+        if (sample.radians) {
+          orbitOffset
+            .copy(camera.position)
+            .sub(controls.target)
+            .applyAxisAngle(orbitAxis, sample.radians)
+          adjusting = true
+          camera.position.copy(controls.target).add(orbitOffset)
+          controls.update()
+          adjusting = false
+        }
+        if (sample.needsFrame) invalidate()
       }
       if (moving && now - lastPrefetch >= 120) {
         lastPrefetch = now
@@ -435,8 +472,23 @@ export function MiniatureScene(props: Props) {
       if (!gesture && wheelGoal === undefined) settle = setTimeout(settled, 180)
       invalidate()
     }
+    function interruptOrbit() {
+      cameraController.interrupt()
+      orbiting = false
+      if (latest.current.orbit && !orbitBlocked) {
+        orbitBlocked = true
+        latest.current.onOrbitInterrupt()
+      }
+      invalidate()
+    }
+    function resetMotionClock() {
+      cameraController.interrupt()
+      orbiting = false
+      invalidate()
+    }
     controls.addEventListener('change', changed)
     controls.addEventListener('start', () => {
+      interruptOrbit()
       wheelGoal = undefined
       gesture = true
       changed()
@@ -457,6 +509,7 @@ export function MiniatureScene(props: Props) {
     resize.observe(element)
     const canvas = renderer.domElement
     const wheel = (event: WheelEvent) => {
+      interruptOrbit()
       if (gesture || event.ctrlKey) return
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -471,6 +524,7 @@ export function MiniatureScene(props: Props) {
     }
     canvas.addEventListener('wheel', wheel, {capture: true, passive: false})
     const down = (e: PointerEvent) => {
+      interruptOrbit()
       pointer = {x: e.clientX, y: e.clientY}
     }
     const up = (e: PointerEvent) => {
@@ -479,11 +533,13 @@ export function MiniatureScene(props: Props) {
       const id = network.pick(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height)
       if (id) latest.current.onSelect(id === latest.current.selectedId ? null : id)
     }
-    canvas.addEventListener('pointerdown', down)
+    canvas.addEventListener('pointerdown', down, true)
     canvas.addEventListener('pointerup', up)
     const lost = (event: Event) => {
       event.preventDefault()
       contextLost = true
+      cameraController.interrupt()
+      orbiting = false
       setStatus('fallback')
     }
     const restored = () => {
@@ -493,8 +549,14 @@ export function MiniatureScene(props: Props) {
     }
     canvas.addEventListener('webglcontextlost', lost)
     canvas.addEventListener('webglcontextrestored', restored)
+    document.addEventListener('visibilitychange', resetMotionClock)
+    motionPreference.addEventListener('change', resetMotionClock)
     function sync() {
       const p = latest.current
+      if (lastOrbit !== p.orbit) {
+        lastOrbit = p.orbit
+        orbitBlocked = false
+      }
       if (p.appearance.theme !== lastTheme) {
         const night = p.appearance.theme === 'night'
         hemisphere.intensity = night ? 0.55 : 1.4
@@ -527,13 +589,6 @@ export function MiniatureScene(props: Props) {
       reconcile()
       invalidate()
     }
-    const orbit = setInterval(() => {
-      if (disposed || moving || !latest.current.orbit) return
-      const offset = camera.position.clone().sub(controls.target)
-      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 180)
-      camera.position.copy(controls.target).add(offset)
-      controls.update()
-    }, 1000)
     update.current = sync
     chunks.request(controls.target.x, controls.target.z, zoom())
     sync()
@@ -543,11 +598,12 @@ export function MiniatureScene(props: Props) {
       update.current = null
       cancelAnimationFrame(raf)
       clearTimeout(settle)
-      clearInterval(orbit)
+      document.removeEventListener('visibilitychange', resetMotionClock)
+      motionPreference.removeEventListener('change', resetMotionClock)
       resize.disconnect()
       controls.dispose()
       canvas.removeEventListener('wheel', wheel, true)
-      canvas.removeEventListener('pointerdown', down)
+      canvas.removeEventListener('pointerdown', down, true)
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', restored)
@@ -568,6 +624,7 @@ export function MiniatureScene(props: Props) {
     props.appearance.theme,
     props.packetDisplay,
     props.packetSize,
+    props.orbit,
   ])
   return (
     <div className="world" data-terrain={status}>
