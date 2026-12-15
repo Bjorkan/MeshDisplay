@@ -15,7 +15,6 @@ import {
   AttributionControl,
   FullscreenControl,
   NavigationControl,
-  type ExpressionSpecification,
   type RasterDEMTileSource,
   type VectorTileSource,
   setWorkerUrl,
@@ -256,60 +255,13 @@ export function Scene(props: Props) {
       diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
     })
     // Single building system: the ordinary OpenFreeMap walls are the only
-    // extruded buildings. Houses grow out of the ground like trees when their
-    // pixels first render. The growth base is captured per style lifetime so a
-    // RoofsLayer wall wrapper keeps working underneath the animation.
-    let wallsGrow: number | undefined
-    let blockBase: {height: ExpressionSpecification; base: ExpressionSpecification} | null = null
-    let blocksGrown = false
-    const growBlocks = () => {
-      if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
-      if (!blockBase) {
-        blockBase = {
-          height: map.getPaintProperty(
-            'building-blocks',
-            'fill-extrusion-height',
-          ) as unknown as ExpressionSpecification,
-          base: map.getPaintProperty(
-            'building-blocks',
-            'fill-extrusion-base',
-          ) as unknown as ExpressionSpecification,
-        }
-      }
-      const {height, base} = blockBase
-      if (wallsGrow !== undefined) window.cancelAnimationFrame(wallsGrow)
-      const start = performance.now()
-      const duration = 600
-      const step = (now: number) => {
-        if (disposed || !map.style || !map.getLayer('building-blocks')) return
-        const t = Math.min(1, (now - start) / duration)
-        const eased = t * t * (3 - 2 * t)
-        map.setPaintProperty('building-blocks', 'fill-extrusion-height', [
-          'max',
-          0,
-          ['*', eased, height],
-        ] as unknown as ExpressionSpecification)
-        map.setPaintProperty('building-blocks', 'fill-extrusion-base', [
-          '*',
-          eased,
-          base,
-        ] as unknown as ExpressionSpecification)
-        if (t < 1) wallsGrow = window.requestAnimationFrame(step)
-      }
-      wallsGrow = window.requestAnimationFrame(step)
-    }
+    // extruded buildings.
     const updateBuildings = () => {
       if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
       const host = map.getContainer()
       host.dataset.nearbyBuildings = String(
         map.queryRenderedFeatures({layers: ['building-blocks']}).length,
       )
-      // Grow once real wall pixels arrive; re-arm below the layer minzoom.
-      if (map.getZoom() < 13) blocksGrown = false
-      else if (!blocksGrown && Number(host.dataset.nearbyBuildings) > 0) {
-        blocksGrown = true
-        growBlocks()
-      }
     }
     let lastBuildingUpdate = -Infinity
     map.on('render', () => {
@@ -417,9 +369,6 @@ export function Scene(props: Props) {
         latest.current.selectedId,
         latest.current.labels,
       )
-      // A fresh style starts flat walls again; the first rendered pixels grow.
-      blockBase = null
-      blocksGrown = false
       setLoaded(true)
       updateStatus()
       updateBuildings()
@@ -474,7 +423,6 @@ export function Scene(props: Props) {
     return () => {
       disposed = true
       window.clearTimeout(timer)
-      if (wallsGrow !== undefined) window.cancelAnimationFrame(wallsGrow)
       window.clearInterval(retry)
       map.getCanvas().removeEventListener('webglcontextlost', beforeContextLoss, true)
       if (map.style) disposeLayers()
