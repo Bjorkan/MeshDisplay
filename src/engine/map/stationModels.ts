@@ -132,9 +132,12 @@ class StationLandmarksModule implements LayerModule {
   private readonly pending = new Map<string, Promise<StationAsset>>()
   private readonly batches = new Map<string, THREE.InstancedMesh[]>()
   private readonly representation = new Map<string, StationRepresentation>()
-  private readonly probe = new Map<string, {ground: THREE.Vector3; worldHeightM: number}>()
   private readonly warned = new Set<string>()
   private readonly lastGood = new Map<string, number>()
+  private readonly elevationSamples = new Map<string, number | null>()
+  private sampledZoom = -1
+  private lastSync = -Infinity
+  private readonly retryAfter = new Map<string, number>()
   private map: LibreMap | undefined
   private attached = false
   private dirty = true
@@ -167,12 +170,19 @@ class StationLandmarksModule implements LayerModule {
     // and when DEM tiles arrive. Commits are signature-guarded, so idle
     // frames never rewrite instances or the shared placement registry.
     map.on('move', this.invalidate)
-    map.on('sourcedata', this.invalidate)
+    map.on('moveend', this.invalidate)
+    map.on('sourcedata', this.sourceChanged)
   }
 
   private readonly invalidate = () => {
     this.dirty = true
     this.map?.triggerRepaint()
+  }
+
+  private readonly sourceChanged = (event: {sourceId?: string}) => {
+    if (event.sourceId !== 'elevation') return
+    this.elevationSamples.clear()
+    this.invalidate()
   }
 
   update() {
@@ -186,12 +196,11 @@ class StationLandmarksModule implements LayerModule {
     this.root.position.set(...localPosition(origin, [this.site.lon, this.site.lat]))
     this.root.scale.setScalar(this.siteFrame.origin.scale / origin.scale)
     this.root.updateMatrixWorld(true)
-    if (this.dirty) {
+    const now = performance.now()
+    if (this.dirty && now - this.lastSync >= 100) {
+      this.lastSync = now
       this.dirty = false
       this.synchronize()
-    } else if (this.refreshRepresentations()) {
-      this.dirty = true
-      map.triggerRepaint()
     }
   }
 
@@ -201,7 +210,6 @@ class StationLandmarksModule implements LayerModule {
   }
 
   frame() {
-    if (this.pending.size > 0) return true
     return this.dirty ? 100 : false
   }
 
@@ -209,9 +217,11 @@ class StationLandmarksModule implements LayerModule {
     this.disposed = true
     this.attached = false
     this.map?.off('move', this.invalidate)
-    this.map?.off('sourcedata', this.invalidate)
+    this.map?.off('moveend', this.invalidate)
+    this.map?.off('sourcedata', this.sourceChanged)
+    this.elevationSamples.clear()
+    this.retryAfter.clear()
     this.lastGood.clear()
-    this.probe.clear()
     this.representation.clear()
     this.measuredAnchors.clear()
     this.root.clear()
@@ -223,26 +233,6 @@ class StationLandmarksModule implements LayerModule {
     this.map = undefined
   }
 
-  /** Representation-only refresh on camera movement: no instance rewrite
-   * unless an LOD boundary actually flips. Returns true when it flipped. */
-  private refreshRepresentations(): boolean {
-    const map = this.map
-    if (!map) return false
-    const camera = this.cameraState(map)
-    let changed = false
-    for (const [id, previous] of this.representation) {
-      const probe = this.probe.get(id)
-      if (!probe) continue
-      const extent = projectedExtentPx(probe.worldHeightM, probe.ground, camera)
-      const next = extent < 0 ? 'marker' : nextRepresentation(previous, extent)
-      if (next !== previous) {
-        this.representation.set(id, next)
-        changed = true
-      }
-    }
-    return changed
-  }
-
   private key(family: StationModelFamily, lod: LodIndex): string {
     return `${family}#lod${lod}`
   }
@@ -250,10 +240,12 @@ class StationLandmarksModule implements LayerModule {
   private ensureAsset(family: StationModelFamily, lod: LodIndex) {
     const key = this.key(family, lod)
     if (this.assets.has(key) || this.pending.has(key)) return
+    if ((this.retryAfter.get(key) ?? 0) > Date.now()) return
     const load = loadStationAsset(family, lod).then(
       (asset) => {
         this.pending.delete(key)
         if (this.disposed) return asset
+        this.retryAfter.delete(key)
         this.assets.set(key, asset)
         this.adoptMeasuredAnchors(asset)
         this.dirty = true
@@ -262,6 +254,8 @@ class StationLandmarksModule implements LayerModule {
       },
       (error: unknown) => {
         this.pending.delete(key)
+        if (this.disposed) throw error
+        this.retryAfter.set(key, Date.now() + 30000)
         if (!this.warned.has(key)) {
           this.warned.add(key)
           console.warn('Station asset unavailable', key, error)
@@ -344,7 +338,11 @@ class StationLandmarksModule implements LayerModule {
     if (!map) return null
     if (!this.terrain.terrainEnabled) return 0
     const key = coord.join(',')
+    if (this.elevationSamples.has(key)) {
+      return this.elevationSamples.get(key) ?? this.lastGood.get(key) ?? null
+    }
     const height = renderedElevation(map, coord)
+    this.elevationSamples.set(key, height)
     if (height !== null) {
       this.lastGood.set(key, height)
       return height
@@ -371,7 +369,6 @@ class StationLandmarksModule implements LayerModule {
     camera: PinholeCamera,
     map: LibreMap,
   ): StationRepresentation {
-    this.probe.set(id, {ground: ground.clone(), worldHeightM})
     const extent = projectedExtentPx(worldHeightM, ground, camera)
     if (extent < 0 || this.isOffscreen(map, coord)) return 'marker'
     const previous = this.representation.get(id)
@@ -381,11 +378,18 @@ class StationLandmarksModule implements LayerModule {
   private synchronize() {
     const map = this.map
     if (!map || !this.attached) return
+    const zoom = Math.floor(map.getZoom())
+    if (zoom !== this.sampledZoom) {
+      this.sampledZoom = zoom
+      this.elevationSamples.clear()
+    }
+    const allNodes = stationModelNodes(this.read())
     const bounds = map.getBounds()
-    const nodes = stationModelNodes(this.read()).filter((node) => {
+    const nodes = allNodes.filter((node) => {
       if (node.lon == null || node.lat == null) return false
       return bounds.contains([node.lon, node.lat])
     })
+    nodes.sort((a, b) => a.id.localeCompare(b.id))
     const camera = this.cameraState(map)
     const currentIds = new Set<string>()
     for (const node of nodes) {
@@ -395,17 +399,21 @@ class StationLandmarksModule implements LayerModule {
     for (const id of [...this.representation.keys()]) {
       if (!currentIds.has(id)) {
         this.representation.delete(id)
-        this.probe.delete(id)
       }
     }
-    for (const key of [...this.lastGood.keys()]) {
-      if (
-        !nodes.some(
-          (node) => node.lon != null && node.lat != null && `${node.lon},${node.lat}` === key,
-        )
-      ) {
-        this.lastGood.delete(key)
+    const coordinates = new Set<string>()
+    for (const node of allNodes) {
+      if (node.lon == null || node.lat == null) continue
+      coordinates.add(`${node.lon},${node.lat}`)
+      const family = familyForKind(node.kind)
+      if (family && hasObserverAccessory(node)) {
+        const eastM = accessoryOffsetM(family) * stationScale(family)
+        coordinates.add(offsetLngLat(node.lon, node.lat, eastM, 0).join(','))
       }
+    }
+    for (const key of this.lastGood.keys()) if (!coordinates.has(key)) this.lastGood.delete(key)
+    for (const key of this.elevationSamples.keys()) {
+      if (!coordinates.has(key)) this.elevationSamples.delete(key)
     }
     const placements: StationPlacement[] = []
     const assignments: {

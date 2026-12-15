@@ -5,7 +5,8 @@ import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapEl
 import type {Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {localFrame} from '../geo/mapFrame'
-import {getStationPlacement, stationPlacementVersion} from './stationPlacement'
+import {getStationPlacement} from './stationPlacement'
+import {trafficFrameDelay} from './performance'
 import {tipHeightM} from './stationModelCatalogue'
 import type {MapConfig} from '../../shared/mapConfig'
 
@@ -42,7 +43,6 @@ export function stationLayer(
   } as const
   const linkBaseOpacity = 0.9
   let map: LibreMap | undefined
-  let signature = ''
   let lastSample = -Infinity
   let dirty = true
   let previous: StationView | undefined
@@ -50,100 +50,104 @@ export function stationLayer(
   const invalidate = () => {
     dirty = true
   }
-  let pulses: {mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; time: number}[] = []
-  const fades: {mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; time: number}[] = []
-  const dynamicGeometries: THREE.BufferGeometry[] = []
+  const sourceChanged = (event: {sourceId?: string}) => {
+    if (event.sourceId === 'elevation') invalidate()
+  }
+  type Visual = {
+    mesh: THREE.Mesh<THREE.TubeGeometry, THREE.MeshBasicMaterial>
+    pulse: THREE.Mesh
+    curve: THREE.QuadraticBezierCurve3
+    a: THREE.Vector3
+    b: THREE.Vector3
+    time: number
+  }
+  const visuals = new Map<string, Visual>()
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
+  function removeVisual(key: string, visual: Visual) {
+    objects.remove(visual.mesh, visual.pulse)
+    visual.mesh.geometry.dispose()
+    visual.mesh.material.dispose()
+    visuals.delete(key)
+  }
   function clearObjects() {
-    objects.clear()
-    for (const geometry of dynamicGeometries.splice(0)) geometry.dispose()
-    for (const fade of fades.splice(0)) fade.material.dispose()
-    pulses = []
+    for (const [key, visual] of visuals) removeVisual(key, visual)
   }
 
   function synchronize() {
     if (!map) return
-    const {data, selectedId, traffic} = read()
+    const {data, traffic} = read()
+    if (!traffic) {
+      clearObjects()
+      lastGood.clear()
+      map.getContainer().dataset.linkCount = '0'
+      return
+    }
+    const now = Date.now()
     const bounds = map.getBounds()
-    const anchors = data.nodes.slice(0, 500).flatMap((node) => {
-      if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
-        return []
+    const limit = config.quality === 'performance' ? 20 : config.quality === 'balanced' ? 40 : 60
+    const links = data.links.slice(0, limit).filter((link) => now - link.time < LINK_WINDOW_MS)
+    const needed = new Set(links.flatMap((link) => [link.from, link.to]))
+    const tops = new Map<string, THREE.Vector3>()
+    for (const node of data.nodes) {
+      if (!needed.has(node.id) || node.lon == null || node.lat == null) continue
+      if (!validMapCoordinate(node.lon, node.lat)) continue
       const coord: [number, number] = [node.lon, node.lat]
-      if (!bounds.contains(coord)) return []
-      // Registry anchors keep traffic on the sculpture even while the model
-      // itself is a marker; fall back to a logical anchor when the landmark
-      // module has not placed the node yet.
+      if (!bounds.contains(coord)) continue
       const placement = getStationPlacement(node.id)
-      if (placement) return [{node, anchor: placement.tip}]
-      const coordinate = coord.join(',')
-      const height = config.terrainEnabled ? renderedElevation(map!, coord) : 0
-      if (height !== null) {
-        lastGood.set(node.id, {coordinate, height})
+      if (placement) {
+        tops.set(node.id, placement.tip)
+        continue
       }
+      const coordinate = coord.join(',')
+      const height = config.terrainEnabled ? renderedElevation(map, coord) : 0
+      if (height !== null) lastGood.set(node.id, {coordinate, height})
       const cached = lastGood.get(node.id)
       const anchor = terrainAnchor(
         !config.terrainEnabled ? 0 : cached?.coordinate === coordinate ? cached.height : null,
         config.exaggeration,
         tipHeightM(null),
       )
-      if (!anchor) return []
-      return [{node, anchor: frame.point(...coord, anchor.modelBaseMeters)}]
-    })
-    const currentIds = new Set(data.nodes.slice(0, 500).map((node) => node.id))
-    for (const id of lastGood.keys()) if (!currentIds.has(id)) lastGood.delete(id)
-    const next = JSON.stringify([
-      selectedId,
-      traffic,
-      stationPlacementVersion(),
-      anchors.map(({node, anchor}) => [node.id, node.kind, anchor.toArray()]),
-      traffic
-        ? data.links
-            .slice(0, 60)
-            .map((link) => [link.id, link.from, link.to, link.time, link.confidence])
-        : [],
-    ])
-    if (signature === next) return
-    signature = next
-    clearObjects()
-    const tops = new Map<string, THREE.Vector3>()
-    for (const {node, anchor} of anchors) {
-      tops.set(node.id, anchor.clone())
+      if (anchor) tops.set(node.id, frame.point(...coord, anchor.modelBaseMeters))
     }
-    let linkCount = 0
-    map.getContainer().dataset.linkCount = '0'
-    if (!traffic) return
-    for (const link of data.links.slice(0, 60)) {
+    for (const id of lastGood.keys()) if (!needed.has(id)) lastGood.delete(id)
+    const keep = new Set<string>()
+    for (const link of links) {
       const a = tops.get(link.from)
       const b = tops.get(link.to)
       if (!a || !b || a.equals(b)) continue
-      // Arches fade out over the link window; a new packet for the same pair
-      // restarts its arch at full opacity.
-      const fade = Math.max(0, 1 - Math.max(0, Date.now() - link.time) / LINK_WINDOW_MS)
-      if (fade <= 0) continue
-      const midpoint = a.clone().lerp(b, 0.5)
-      midpoint.y += Math.max(TRAFFIC_MIN_LIFT_M, a.distanceTo(b) * TRAFFIC_LIFT_FACTOR)
-      const curve = new THREE.QuadraticBezierCurve3(a, midpoint, b)
-      const geometry = new THREE.TubeGeometry(curve, 32, TRAFFIC_TUBE_RADIUS_M, 4, false)
-      dynamicGeometries.push(geometry)
-      const material = new THREE.MeshBasicMaterial({
-        color: linkColors[link.confidence],
-        transparent: true,
-        opacity: linkBaseOpacity * fade,
-      })
-      const mesh = new THREE.Mesh(geometry, material)
-      objects.add(mesh)
-      fades.push({mesh, material, time: link.time})
-      linkCount++
-      if (
-        !matchMedia('(prefers-reduced-motion: reduce)').matches &&
-        Date.now() - link.time < TRAFFIC_PULSE_WINDOW_MS
-      ) {
-        const mesh = new THREE.Mesh(pulseGeometry, selectedMaterial)
-        objects.add(mesh)
-        pulses.push({mesh, curve, time: link.time})
+      const key = link.from + '>' + link.to
+      if (keep.has(key)) continue
+      keep.add(key)
+      let visual = visuals.get(key)
+      if (visual && (!visual.a.equals(a) || !visual.b.equals(b))) {
+        removeVisual(key, visual)
+        visual = undefined
       }
+      if (!visual) {
+        const midpoint = a.clone().lerp(b, 0.5)
+        midpoint.y += Math.max(TRAFFIC_MIN_LIFT_M, a.distanceTo(b) * TRAFFIC_LIFT_FACTOR)
+        const curve = new THREE.QuadraticBezierCurve3(a.clone(), midpoint, b.clone())
+        const geometry = new THREE.TubeGeometry(
+          curve,
+          config.quality === 'performance' ? 16 : 32,
+          TRAFFIC_TUBE_RADIUS_M,
+          4,
+          false,
+        )
+        const material = new THREE.MeshBasicMaterial({transparent: true})
+        const mesh = new THREE.Mesh(geometry, material)
+        const pulse = new THREE.Mesh(pulseGeometry, selectedMaterial)
+        pulse.visible = false
+        objects.add(mesh, pulse)
+        visual = {mesh, pulse, curve, a: a.clone(), b: b.clone(), time: link.time}
+        visuals.set(key, visual)
+      }
+      visual.time = link.time
+      visual.mesh.material.color.set(linkColors[link.confidence])
     }
-    map.getContainer().dataset.linkCount = String(linkCount)
+    for (const [key, visual] of visuals) if (!keep.has(key)) removeVisual(key, visual)
+    map.getContainer().dataset.linkCount = String(visuals.size)
   }
 
   const module: LayerModule = {
@@ -151,7 +155,7 @@ export function stationLayer(
       map = instance
       scene.add(root)
       map.on('move', invalidate)
-      map.on('sourcedata', invalidate)
+      map.on('sourcedata', sourceChanged)
     },
     update() {
       invalidate()
@@ -165,8 +169,8 @@ export function stationLayer(
       const now = performance.now()
       const view = read()
       if (
-        previous?.data !== view.data ||
-        previous?.selectedId !== view.selectedId ||
+        previous?.data.links !== view.data.links ||
+        previous?.data.nodes !== view.data.nodes ||
         previous?.traffic !== view.traffic
       )
         dirty = true
@@ -177,29 +181,36 @@ export function stationLayer(
         synchronize()
       }
       root.updateMatrixWorld(true)
-      for (const {mesh, curve, time} of pulses) {
-        const t = (Date.now() - time) / TRAFFIC_PULSE_WINDOW_MS
-        mesh.visible = t >= 0 && t <= 1
-        if (mesh.visible) curve.getPoint(t, mesh.position)
+      const wallTime = Date.now()
+      let removed = false
+      for (const [key, visual] of visuals) {
+        const age = Math.max(0, wallTime - visual.time)
+        if (age >= LINK_WINDOW_MS) {
+          removeVisual(key, visual)
+          removed = true
+          continue
+        }
+        const t = (wallTime - visual.time) / TRAFFIC_PULSE_WINDOW_MS
+        visual.pulse.visible = !reducedMotion && t >= 0 && t <= 1
+        if (visual.pulse.visible) visual.curve.getPoint(t, visual.pulse.position)
+        visual.mesh.material.opacity = linkBaseOpacity * (1 - age / LINK_WINDOW_MS)
+        visual.mesh.visible = visual.mesh.material.opacity > 0.01
       }
-      for (const fade of fades) {
-        const opacity =
-          linkBaseOpacity * Math.max(0, 1 - Math.max(0, Date.now() - fade.time) / LINK_WINDOW_MS)
-        fade.material.opacity = opacity
-        fade.mesh.visible = opacity > 0.01
-      }
+      if (removed && map) map.getContainer().dataset.linkCount = String(visuals.size)
     },
     frame() {
-      if (
-        pulses.some(({time}) => Date.now() >= time && Date.now() - time <= TRAFFIC_PULSE_WINDOW_MS)
+      return trafficFrameDelay(
+        Array.from(visuals.values(), (visual) => visual.time),
+        Date.now(),
+        dirty,
+        reducedMotion,
+        LINK_WINDOW_MS,
+        TRAFFIC_PULSE_WINDOW_MS,
       )
-        return true
-      if (fades.length > 0) return true
-      return dirty ? 100 : false
     },
     onRemove() {
       map?.off('move', invalidate)
-      map?.off('sourcedata', invalidate)
+      map?.off('sourcedata', sourceChanged)
       lastGood.clear()
       clearObjects()
       for (const resource of [pulseGeometry, selectedMaterial]) resource.dispose()

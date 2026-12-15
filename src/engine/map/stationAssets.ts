@@ -59,10 +59,18 @@ export function loadStationAsset(family: StationModelFamily, lod: LodIndex): Pro
   if (cached) return cached
   const load = loader
     .loadAsync(modelUrl(family, lod))
-    .then((gltf) => validateStationAsset(family, lod, gltf.scene, 0))
+    .then((gltf) => {
+      const asset = validateStationAsset(family, lod, gltf.scene, 0)
+      const errorIndex = errors.findIndex((entry) => entry.family === family && entry.lod === lod)
+      if (errorIndex !== -1) errors.splice(errorIndex, 1)
+      return asset
+    })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
-      errors.push({family, lod, message})
+      cache.delete(cacheKey)
+      if (!errors.some((entry) => entry.family === family && entry.lod === lod)) {
+        errors.push({family, lod, message})
+      }
       throw error
     })
   cache.set(cacheKey, load)
