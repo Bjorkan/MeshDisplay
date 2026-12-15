@@ -394,20 +394,32 @@ export function presenceOf(status: string, lastSeen: number, now: number): Prese
 
 // The production snapshot refreshes every second. Historical signal aggregation
 // is shared across clients, bounded, and refreshed at most once per 30 seconds.
-let signalCache: {key: string; expires: number; data: ReturnType<typeof aggregateSignals>} | undefined
-function historicalSignals(ids: Set<string>, uuid: Map<string, string>, now: number, cache: boolean) {
+let signalCache:
+  {key: string; expires: number; data: ReturnType<typeof aggregateSignals>} | undefined
+function historicalSignals(
+  ids: Set<string>,
+  uuid: Map<string, string>,
+  now: number,
+  cache: boolean,
+) {
   const key = [...ids].sort().join(',')
   if (cache && signalCache?.key === key && now < signalCache.expires) return signalCache.data
-  const rows = db.query<SignalRow, [number, number, number]>(
-    `SELECT id,observerId,time,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,packetHash,resolvedPath
+  if (!ids.size) return new Map<string, never>()
+  const localIds = [...ids]
+  const placeholders = localIds.map(() => '?').join(',')
+  const rows = db
+    .query<SignalRow, (number | string)[]>(
+      `SELECT id,observerId,time,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,packetHash,resolvedPath
        FROM observations o
        WHERE o.time>=? AND o.time<=? AND o.snr IS NOT NULL AND o.kind<>9
        AND (o.hops=0 OR o.hashSize IN (2,3))
        AND NOT EXISTS (SELECT 1 FROM observations bad
          WHERE bad.packetHash=o.packetHash AND bad.time>=?
          AND bad.time<=o.time AND bad.resolvedConfidence IN ('ambiguous','conflict'))
+       AND o.observerId IN (${placeholders})
        ORDER BY o.time DESC,o.id DESC LIMIT 20000`,
-  ).all(now - QUALITY_WINDOW_MS, now, now - QUALITY_WINDOW_MS)
+    )
+    .all(now - QUALITY_WINDOW_MS, now, now - QUALITY_WINDOW_MS, ...localIds)
   const data = aggregateSignals(rows, (id) => uuid.get(id), ids, now)
   if (cache) signalCache = {key, expires: now + 30000, data}
   return data
@@ -571,9 +583,11 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     }
   }
   const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality)
-  const neighborRows = db.query<NeighborRow, [number]>(
-    'SELECT observerId,peerId,time,snr FROM neighbors WHERE time>=? AND snr IS NOT NULL ORDER BY time DESC LIMIT 10000',
-  ).all(now - QUALITY_WINDOW_MS)
+  const neighborRows = db
+    .query<NeighborRow, [number]>(
+      'SELECT observerId,peerId,time,snr FROM neighbors WHERE time>=? AND snr IS NOT NULL ORDER BY time DESC LIMIT 10000',
+    )
+    .all(now - QUALITY_WINDOW_MS)
   const presentation = decorateLinks(links, signalData, neighborRows, ids, now)
   const packets = db
     .query<LogicalPacket, [number]>(

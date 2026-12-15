@@ -3,16 +3,28 @@ import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
 
 export type SignalRow = Reception & {hashSize: number; resolvedPath: string | null}
 export type NeighborRow = {observerId: string; peerId: string; time: number; snr: number | null}
-type Aggregate = {from: string; to: string; snrSum: number; samples: number; rssiSum: number; rssiSamples: number; lastSeen: number}
+type Aggregate = {
+  from: string
+  to: string
+  snrSum: number
+  samples: number
+  rssiSum: number
+  rssiSamples: number
+  lastSeen: number
+}
 export const directedKey = (from: string, to: string) => from + '>' + to
-const pairKey = (a: string, b: string) => a < b ? directedKey(a, b) : directedKey(b, a)
+const pairKey = (a: string, b: string) => (a < b ? directedKey(a, b) : directedKey(b, a))
 const fullKey = /^[0-9a-f]{64}$/i
 
 /** An observer measures only its own RF reception, never earlier relay legs.
  * Trace payloads have special path semantics and are excluded here. */
-export function measuredSender(row: SignalRow, resolve: (uuid: string) => string | undefined): string | null {
+export function measuredSender(
+  row: SignalRow,
+  resolve: (uuid: string) => string | undefined,
+): string | null {
   if (row.kind === 9) return null
-  if (row.hops === 0) return row.senderId && fullKey.test(row.senderId) ? row.senderId.toLowerCase() : null
+  if (row.hops === 0)
+    return row.senderId && fullKey.test(row.senderId) ? row.senderId.toLowerCase() : null
   if (![2, 3].includes(row.hashSize) || !row.resolvedPath) return null
   try {
     const path: unknown = JSON.parse(row.resolvedPath)
@@ -45,7 +57,12 @@ function quality(a: Aggregate, direction: LinkQuality['direction']): LinkQuality
   }
 }
 
-export function aggregateSignals(rows: SignalRow[], resolve: (uuid: string) => string | undefined, ids: Set<string>, now: number) {
+export function aggregateSignals(
+  rows: SignalRow[],
+  resolve: (uuid: string) => string | undefined,
+  ids: Set<string>,
+  now: number,
+) {
   const result = new Map<string, Aggregate>()
   for (const row of rows) {
     if (row.time < now - QUALITY_WINDOW_MS || row.time > now) continue
@@ -57,7 +74,15 @@ export function aggregateSignals(rows: SignalRow[], resolve: (uuid: string) => s
     const rssi = row.rssi
     const validRssi = rssi != null && Number.isFinite(rssi)
     const key = directedKey(from, to)
-    const sample = {from, to, snrSum: snr, samples: 1, rssiSum: validRssi ? rssi : 0, rssiSamples: validRssi ? 1 : 0, lastSeen: row.time}
+    const sample = {
+      from,
+      to,
+      snrSum: snr,
+      samples: 1,
+      rssiSum: validRssi ? rssi : 0,
+      rssiSamples: validRssi ? 1 : 0,
+      lastSeen: row.time,
+    }
     const previous = result.get(key)
     if (previous) add(previous, sample)
     else result.set(key, sample)
@@ -77,21 +102,46 @@ export function decorateLinks(
 ): {links: Link[]; qualityLinks: Link[]} {
   const fallback = new Map<string, NeighborRow>()
   for (const n of neighbors) {
-    if (n.observerId === n.peerId || !ids.has(n.observerId) || !ids.has(n.peerId) ||
-      n.time < now - QUALITY_WINDOW_MS || n.time > now || n.snr == null || !Number.isFinite(n.snr)) continue
+    if (
+      n.observerId === n.peerId ||
+      !ids.has(n.observerId) ||
+      !ids.has(n.peerId) ||
+      n.time < now - QUALITY_WINDOW_MS ||
+      n.time > now ||
+      n.snr == null ||
+      !Number.isFinite(n.snr)
+    )
+      continue
     const key = pairKey(n.observerId, n.peerId)
     if ((fallback.get(key)?.time ?? 0) < n.time) fallback.set(key, n)
   }
   const neighborQuality = (n: NeighborRow): LinkQuality => ({
-    snr: n.snr, rssi: null, samples: 0, lastSeen: n.time, source: 'neighbor', direction: 'unknown',
+    snr: n.snr,
+    rssi: null,
+    samples: 0,
+    lastSeen: n.time,
+    source: 'neighbor',
+    direction: 'unknown',
   })
   const unknown = (time: number): LinkQuality => ({
-    snr: null, rssi: null, samples: 0, lastSeen: time, source: 'unknown', direction: 'unknown',
+    snr: null,
+    rssi: null,
+    samples: 0,
+    lastSeen: time,
+    source: 'unknown',
+    direction: 'unknown',
   })
   const links = traffic.map((link) => {
     const measured = signals.get(directedKey(link.from, link.to))
     const neighbor = fallback.get(pairKey(link.from, link.to))
-    return {...link, quality: measured ? quality(measured, 'directed') : neighbor ? neighborQuality(neighbor) : unknown(link.time)}
+    return {
+      ...link,
+      quality: measured
+        ? quality(measured, 'directed')
+        : neighbor
+          ? neighborQuality(neighbor)
+          : unknown(link.time),
+    }
   })
   // Quality mode presents one edge per physical pair. Pool measured samples
   // across both directions (never across unrelated hops), and orient the
@@ -116,17 +166,34 @@ export function decorateLinks(
     const recent = active.get(key)
     const [a, b] = key.split('>')
     const q = sample
-      ? quality(sample, signals.has(directedKey(a, b)) && signals.has(directedKey(b, a)) ? 'combined' : 'directed')
-      : neighbor ? neighborQuality(neighbor) : unknown(recent!.time)
+      ? quality(
+          sample,
+          signals.has(directedKey(a, b)) && signals.has(directedKey(b, a))
+            ? 'combined'
+            : 'directed',
+        )
+      : neighbor
+        ? neighborQuality(neighbor)
+        : unknown(recent!.time)
     // Keep the measured direction when there is no live packet to animate.
     const from = recent?.from ?? sample?.from ?? a
     const to = recent?.to ?? sample?.to ?? b
     qualityLinks.push({
-      id: 'quality:' + key, from, to, time: q.lastSeen,
-      confidence: recent?.confidence ?? 'inferred', quality: q,
-      persistent: true, trafficAt: recent?.time ?? null,
+      id: 'quality:' + key,
+      from,
+      to,
+      time: q.lastSeen,
+      confidence: recent?.confidence ?? 'inferred',
+      quality: q,
+      persistent: true,
+      trafficAt: recent?.time ?? null,
     })
   }
-  qualityLinks.sort((a, b) => Number(b.trafficAt != null) - Number(a.trafficAt != null) || b.time - a.time || a.id.localeCompare(b.id))
+  qualityLinks.sort(
+    (a, b) =>
+      Number(b.trafficAt != null) - Number(a.trafficAt != null) ||
+      b.time - a.time ||
+      a.id.localeCompare(b.id),
+  )
   return {links, qualityLinks: qualityLinks.slice(0, 250)}
 }

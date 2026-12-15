@@ -88,19 +88,36 @@ export function FocusCard({
           </div>
         )}
       </dl>
-      {peers.length > 0 && <section className="link-quality-details" aria-label="Connection quality">
-        <h3>Connection quality</h3>
-        {peers.map((link) => {
-          const peer = nodes.find((n) => n.id === (link.from === node.id ? link.to : link.from))
-          const q = link.quality
-          return <div key={link.id}>
-            <strong style={{color: qualityColor(q?.snr)}}>{peer?.name ?? 'Unknown station'} · {q?.snr == null ? '—' : q.snr.toFixed(1) + ' dB'}</strong>
-            <small>{q?.source === 'receptions' ? q.samples + ' received packets / 24h' + (q.direction === 'combined' ? ' · both directions' : ' · one direction') : q?.source === 'neighbor' ? 'Last reported neighbor SNR · direction not verified' : 'No signal measurement'}</small>
-            {q?.rssi != null && <small>Mean RSSI {q.rssi.toFixed(1)} dBm</small>}
-            {q?.source !== 'unknown' && q && <small>Last evidence {formatRelativeTime(now, q.lastSeen)}</small>}
-          </div>
-        })}
-      </section>}
+      {peers.length > 0 && (
+        <section className="link-quality-details" aria-label="Connection quality">
+          <h3>Connection quality</h3>
+          {peers.map((link) => {
+            const peer = nodes.find((n) => n.id === (link.from === node.id ? link.to : link.from))
+            const q = link.quality
+            return (
+              <div key={link.id}>
+                <strong style={{color: qualityColor(q?.snr)}}>
+                  {peer?.name ?? 'Unknown station'} ·{' '}
+                  {q?.snr == null ? '—' : q.snr.toFixed(1) + ' dB'}
+                </strong>
+                <small>
+                  {q?.source === 'receptions'
+                    ? q.samples +
+                      ' received packets / 24h' +
+                      (q.direction === 'combined' ? ' · both directions' : ' · one direction')
+                    : q?.source === 'neighbor'
+                      ? 'Last reported neighbor SNR · direction not verified'
+                      : 'No signal measurement'}
+                </small>
+                {q?.rssi != null && <small>Mean RSSI {q.rssi.toFixed(1)} dBm</small>}
+                {q?.source !== 'unknown' && q && (
+                  <small>Last evidence {formatRelativeTime(now, q.lastSeen)}</small>
+                )}
+              </div>
+            )
+          })}
+        </section>
+      )}
     </aside>
   )
 }

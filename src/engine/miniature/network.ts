@@ -237,7 +237,8 @@ export class MiniatureNetwork {
       if (keep.size >= RETRO_MAX_LINKS) break
       const a = this.placements.get(link.from)?.tip
       const b = this.placements.get(link.to)?.tip
-      if (!a || !b || a.equals(b) || (!link.persistent && now - link.time >= LINK_WINDOW_MS)) continue
+      if (!a || !b || a.equals(b) || (!link.persistent && now - link.time >= LINK_WINDOW_MS))
+        continue
       const key = link.from + '>' + link.to
       if (keep.has(key)) continue
       keep.add(key)
@@ -255,7 +256,14 @@ export class MiniatureNetwork {
           retroLinkGeometry(curve, maxHalfWidth),
           retroLinkMaterial(this.viewportHeight, maxHalfWidth),
         )
-        visual = {beam, curve, time: link.time, trafficAt: linkTrafficTime(link), persistent: !!link.persistent, opacity: qualityOpacity(link.quality, now)}
+        visual = {
+          beam,
+          curve,
+          time: link.time,
+          trafficAt: linkTrafficTime(link),
+          persistent: !!link.persistent,
+          opacity: qualityOpacity(link.quality, now),
+        }
         this.group.add(beam)
         this.visuals.set(key, visual)
       }
@@ -289,7 +297,9 @@ export class MiniatureNetwork {
         this.removeLink(key, visual)
         continue
       }
-      visual.beam.material.opacity = visual.persistent ? visual.opacity : 0.9 * (1 - age / LINK_WINDOW_MS)
+      visual.beam.material.opacity = visual.persistent
+        ? visual.opacity
+        : 0.9 * (1 - age / LINK_WINDOW_MS)
       fading ||= !visual.persistent
       const pulseAge = visual.trafficAt == null ? Infinity : now - visual.trafficAt
       if (pulseAge >= 0 && pulseAge < 3500 && !reducedMotion) {

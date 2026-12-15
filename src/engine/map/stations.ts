@@ -142,7 +142,17 @@ export function stationLayer(
         const pulse = new THREE.Mesh(pulseGeometry, selectedMaterial)
         pulse.visible = false
         objects.add(mesh, pulse)
-        visual = {mesh, pulse, curve, a: a.clone(), b: b.clone(), time: link.time, trafficAt: linkTrafficTime(link), persistent: !!link.persistent, opacity: qualityOpacity(link.quality, now)}
+        visual = {
+          mesh,
+          pulse,
+          curve,
+          a: a.clone(),
+          b: b.clone(),
+          time: link.time,
+          trafficAt: linkTrafficTime(link),
+          persistent: !!link.persistent,
+          opacity: qualityOpacity(link.quality, now),
+        }
         visuals.set(key, visual)
       }
       visual.time = link.time
@@ -199,17 +209,30 @@ export function stationLayer(
           removed = true
           continue
         }
-        const t = visual.trafficAt === null ? Infinity : (wallTime - visual.trafficAt) / TRAFFIC_PULSE_WINDOW_MS
+        const t =
+          visual.trafficAt === null
+            ? Infinity
+            : (wallTime - visual.trafficAt) / TRAFFIC_PULSE_WINDOW_MS
         visual.pulse.visible = !reducedMotion && t >= 0 && t <= 1
         if (visual.pulse.visible) visual.curve.getPoint(t, visual.pulse.position)
-        visual.mesh.material.opacity = visual.persistent ? visual.opacity : linkBaseOpacity * (1 - age / LINK_WINDOW_MS)
+        visual.mesh.material.opacity = visual.persistent
+          ? visual.opacity
+          : linkBaseOpacity * (1 - age / LINK_WINDOW_MS)
         visual.mesh.visible = visual.mesh.material.opacity > 0.01
       }
       if (removed && map) map.getContainer().dataset.linkCount = String(visuals.size)
     },
     frame() {
       const now = Date.now()
-      const times = [...visuals.values()].flatMap((visual) => !visual.persistent ? [visual.time] : !reducedMotion && visual.trafficAt != null && now - visual.trafficAt < TRAFFIC_PULSE_WINDOW_MS ? [visual.trafficAt] : [])
+      const times = [...visuals.values()].flatMap((visual) =>
+        !visual.persistent
+          ? [visual.time]
+          : !reducedMotion &&
+              visual.trafficAt != null &&
+              now - visual.trafficAt < TRAFFIC_PULSE_WINDOW_MS
+            ? [visual.trafficAt]
+            : [],
+      )
       return trafficFrameDelay(
         times,
         now,

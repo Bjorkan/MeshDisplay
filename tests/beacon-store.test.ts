@@ -378,6 +378,9 @@ test('arches are confirmed jumps: direct or uniquely-resolved path legs', () => 
   expect(links.filter((l) => ['direct-advert', 'inferred'].includes(l.confidence))).toHaveLength(
     links.length,
   )
+  // The actual receiver's signal belongs to the final leg only.
+  expect(links.find((l) => l.from === R2 && l.to === '44'.repeat(32))?.quality?.snr).toBeNull()
+  expect(links.find((l) => l.from === '44'.repeat(32) && l.to === obsA)?.quality?.snr).toBe(3)
   // No sender-based relay arch: the decoy sender draws nothing.
   expect(links.some((l) => l.from === R2 && l.to === obsA)).toBe(false)
   // The mixed packet drew nothing anywhere, despite its clean leg.
@@ -415,15 +418,22 @@ test('REST enrichment preserves one observation and adds attribution', () => {
   expect(recent[0]).toMatchObject({senderId: R1, snr: 8})
 })
 
-test('neighbor pairs never draw links; only recent 2-3 byte packets do', () => {
+test('neighbor pairs never invent live traffic; quality mode can show measured neighbors', () => {
   replaceNeighbors(obsA, [{id: R1, time: Date.now(), snr: 7}])
-  replaceNeighbors(obsB, [{id: 'ff'.repeat(32), time: Date.now(), snr: 5}])
-  const links = snapshot('connected').links
+  replaceNeighbors(obsB, [
+    {id: 'ff'.repeat(32), time: Date.now(), snr: 5},
+    {id: R2, time: Date.now(), snr: 0},
+  ])
+  const {links, qualityLinks} = snapshot('connected')
   expect(links.every((l) => l.confidence === 'direct-advert' || l.confidence === 'inferred')).toBe(
     true,
   )
   // The R1->obsA arch comes from packet observations, grouped to one arch.
   expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
+  const neighbor = qualityLinks?.find((l) => [l.from, l.to].includes(R2) && [l.from, l.to].includes(obsB))
+  expect(neighbor?.quality).toMatchObject({source: 'neighbor', samples: 0, snr: 0})
+  expect(neighbor?.trafficAt).toBeNull()
+  expect(neighbor?.persistent).toBe(true)
 })
 
 test('associated observer radios anchor observers at node positions', () => {

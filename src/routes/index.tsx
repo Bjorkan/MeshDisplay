@@ -129,7 +129,13 @@ function Display() {
     }
   }, [client])
   const data = query.data
-  const mapData = useMemo(() => data && prefs.linkMode === 'quality' ? {...data, links: data.qualityLinks ?? data.links} : data, [data, prefs.linkMode])
+  const mapData = useMemo(
+    () =>
+      data && prefs.linkMode === 'quality'
+        ? {...data, links: data.qualityLinks ?? data.links}
+        : data,
+    [data, prefs.linkMode],
+  )
   const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) =>
@@ -289,7 +295,13 @@ function Display() {
           data.site,
         )
         return focus ? (
-          <FocusCard focus={focus} now={data.generatedAt} onClose={() => select(null)} links={data.qualityLinks ?? data.links} nodes={data.nodes} />
+          <FocusCard
+            focus={focus}
+            now={data.generatedAt}
+            onClose={() => select(null)}
+            links={data.qualityLinks ?? data.links}
+            nodes={data.nodes}
+          />
         ) : null
       })()}
       {!data.nodes.length && (
@@ -302,10 +314,17 @@ function Display() {
       <footer>
         <div className="legend">
           <div className="quality-legend" aria-label="Link SNR quality">
-            {QUALITY_COLORS.map((color, i) => <span key={color} style={{color}}>■ {QUALITY_LABELS[i]}</span>)}
+            {QUALITY_COLORS.map((color, i) => (
+              <span key={color} style={{color}}>
+                ■ {QUALITY_LABELS[i]}
+              </span>
+            ))}
             <span style={{color: '#fff1ca'}}>■ Packet</span>
           </div>
-          <small>{prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h received-packet mean or last reported neighbor SNR · Gray = unknown</small>
+          <small>
+            {prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h
+            received-packet mean or last reported neighbor SNR · Gray = unknown
+          </small>
           <small>
             * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
             observers · Illustrative links
@@ -366,9 +385,19 @@ function Display() {
                 <option value="miniature">Miniature (experimental)</option>
               </select>
               <label>Link display</label>
-              <select aria-label="Link display" value={prefs.linkMode} onChange={(event) =>
-                void navigate({search: (old) => ({...old, linkMode: event.target.value === 'quality' ? 'quality' : 'traffic'}), replace: true})
-              }>
+              <select
+                aria-label="Link display"
+                value={prefs.linkMode}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({
+                      ...old,
+                      linkMode: event.target.value === 'quality' ? 'quality' : 'traffic',
+                    }),
+                    replace: true,
+                  })
+                }
+              >
                 <option value="traffic">Live traffic</option>
                 <option value="quality">Network quality (24h)</option>
               </select>

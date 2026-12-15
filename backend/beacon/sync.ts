@@ -30,7 +30,12 @@ import {
 } from '../diagnostics'
 import {createBeaconClient, BeaconHttpError, type FetchFn} from './client'
 import {startBeaconStream} from './stream'
-import type {BeaconDetailObservation, BeaconNode, BeaconPacketObservation, BeaconPacketSummary} from './types'
+import type {
+  BeaconDetailObservation,
+  BeaconNode,
+  BeaconPacketObservation,
+  BeaconPacketSummary,
+} from './types'
 
 const FULL_KEY = /^[0-9a-f]{64}$/i
 
@@ -76,7 +81,9 @@ function packResolvedPath(
 ): string | null {
   if (!resolvedPath?.length) return null
   return JSON.stringify(
-    resolvedPath.slice(0, 24).map((h) => [h.confidence, h.nodes.length === 1 ? h.nodes[0].id : null]),
+    resolvedPath
+      .slice(0, 24)
+      .map((h) => [h.confidence, h.nodes.length === 1 ? h.nodes[0].id : null]),
   ).slice(0, 4096)
 }
 
@@ -410,12 +417,22 @@ export function startBeaconSync(
   let refreshingNeighbors = false
   let neighborNotBefore = 0
   function updateNeighborInventory(nodes: BeaconNode[]) {
-    neighborNodes = nodes.filter((n) => n.knownNeighborCount > 0 && withinRadius({lat: n.lat ?? null, lon: n.lng ?? null}, site))
+    neighborNodes = nodes
+      .filter(
+        (n) =>
+          n.knownNeighborCount > 0 && withinRadius({lat: n.lat ?? null, lon: n.lng ?? null}, site),
+      )
       .sort((a, b) => a.id.localeCompare(b.id))
     neighborCursor %= Math.max(1, neighborNodes.length)
   }
   async function refreshNeighbors() {
-    if (stopping || refreshingNeighbors || !neighborNodes.length || Date.now() < Math.max(notBefore, neighborNotBefore)) return
+    if (
+      stopping ||
+      refreshingNeighbors ||
+      !neighborNodes.length ||
+      Date.now() < Math.max(notBefore, neighborNotBefore)
+    )
+      return
     refreshingNeighbors = true
     try {
       // Bounded round-robin, not one HTTP call per node on each snapshot.
@@ -423,13 +440,21 @@ export function startBeaconSync(
         const node = neighborNodes[neighborCursor++ % neighborNodes.length]
         const peers = await client.getNodeNeighbors(node.id)
         if (stopping) return
-        replaceNeighbors(node.publicKey.toLowerCase(), peers.filter((p) => FULL_KEY.test(p.publicKey) && p.lastSeen > 0).map((p) => ({
-          id: p.publicKey.toLowerCase(), time: p.lastSeen, snr: p.snr ?? null,
-        })))
+        replaceNeighbors(
+          node.publicKey.toLowerCase(),
+          peers
+            .filter((p) => FULL_KEY.test(p.publicKey) && p.lastSeen > 0)
+            .map((p) => ({
+              id: p.publicKey.toLowerCase(),
+              time: p.lastSeen,
+              snr: p.snr ?? null,
+            })),
+        )
       }
       onChange()
     } catch (e) {
-      if (e instanceof BeaconHttpError && e.status === 429) neighborNotBefore = Date.now() + (e.retryAfterSec ?? 60) * 1000
+      if (e instanceof BeaconHttpError && e.status === 429)
+        neighborNotBefore = Date.now() + (e.retryAfterSec ?? 60) * 1000
       noteRejected(classifyError(e))
     } finally {
       refreshingNeighbors = false
