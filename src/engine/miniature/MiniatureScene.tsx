@@ -494,7 +494,14 @@ export function MiniatureScene(props: Props) {
         }
       }
       if (presentation.active) invalidate()
-      network.prepareFrame(element!.clientHeight, view.data, view.traffic, view, config.quality, view.selectedId ?? director.subject)
+      network.prepareFrame(
+        element!.clientHeight,
+        view.data,
+        view.traffic,
+        view,
+        config.quality,
+        view.selectedId ?? director.subject,
+      )
       renderer.render(scene, camera)
       network.positionLabels(
         element!.clientWidth,

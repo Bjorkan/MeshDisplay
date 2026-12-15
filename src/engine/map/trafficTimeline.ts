@@ -70,7 +70,10 @@ export class TrafficTimeline<T> {
     const metadata = new Map<string, TrafficEvent['metadata']>()
     for (const event of events) {
       if (event.packetRef && event.metadata)
-        metadata.set(event.packetRef, newerPacketMetadata(metadata.get(event.packetRef), event.metadata))
+        metadata.set(
+          event.packetRef,
+          newerPacketMetadata(metadata.get(event.packetRef), event.metadata),
+        )
     }
     for (const entry of this.pending.values()) {
       if (!entry.event.packetRef) continue
@@ -84,7 +87,9 @@ export class TrafficTimeline<T> {
       this.seen.set(event.id, now)
       if (!enabled || this.pending.size >= MAX_TRAFFIC_EVENTS) continue
       this.pending.set(event.id, {
-        event: event.packetRef ? {...event, metadata: newerPacketMetadata(event.metadata, metadata.get(event.packetRef))} : event,
+        event: event.packetRef
+          ? {...event, metadata: newerPacketMetadata(event.metadata, metadata.get(event.packetRef))}
+          : event,
         queuedAt: now,
       })
     }

@@ -142,7 +142,9 @@ function Display() {
     () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
     [data, trafficBatch, prefs.linkMode],
   )
-  const toggle = (name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles' | 'packetNames') =>
+  const toggle = (
+    name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles' | 'packetNames',
+  ) =>
     void navigate({
       search: (old) => ({
         ...old,
@@ -392,7 +394,11 @@ function Display() {
                   <option value="off">Off (keep links)</option>
                 </select>
                 <label>
-                  <input type="checkbox" checked={prefs.packetNames} onChange={() => toggle('packetNames')} />
+                  <input
+                    type="checkbox"
+                    checked={prefs.packetNames}
+                    onChange={() => toggle('packetNames')}
+                  />
                   Packet names and addresses
                 </label>
                 <label>Packet size</label>

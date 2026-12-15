@@ -16,7 +16,9 @@ type Candidate = {
 }
 
 function overlaps(a: ScreenBox, b: ScreenBox) {
-  return a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 4 && a.bottom + 4 > b.top
+  return (
+    a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 4 && a.bottom + 4 > b.top
+  )
 }
 
 /** A small DOM pool driven by the actual packet renderer samples. It never
@@ -57,14 +59,16 @@ export class PacketLabels {
     const p = this.projected.copy(position).project(this.camera)
     if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return
     const text = packetLabel(event, (id) => this.names.get(id))
-    const priority = Number(!!event.metadata?.sender || !!event.metadata?.recipient) * 2 +
+    const priority =
+      Number(!!event.metadata?.sender || !!event.metadata?.recipient) * 2 +
       Number(event.from === this.subject || event.to === this.subject) * 4 +
-      1 - Math.abs(t - 0.5)
+      1 -
+      Math.abs(t - 0.5)
     this.candidates.push({
       ref: event.packetRef ?? event.id,
       text,
-      x: (p.x + 1) * this.width / 2,
-      y: (1 - p.y) * this.height / 2 - extent / 2 - 5,
+      x: ((p.x + 1) * this.width) / 2,
+      y: ((1 - p.y) * this.height) / 2 - extent / 2 - 5,
       opacity: Math.min(1, (t - 0.12) / 0.13, (0.88 - t) / 0.13),
       priority,
       position: position.clone(),
@@ -85,7 +89,8 @@ export class PacketLabels {
         top: candidate.y - 20,
         bottom: candidate.y,
       }
-      if (box.left < 4 || box.right > this.width - 4 || box.top < 4 || box.bottom > this.height - 4) continue
+      if (box.left < 4 || box.right > this.width - 4 || box.top < 4 || box.bottom > this.height - 4)
+        continue
       if (avoid.some((other) => overlaps(box, other))) continue
       let occluded = false
       for (let i = 1; i < 6; i++) {
@@ -107,7 +112,12 @@ export class PacketLabels {
       if (label.textContent !== candidate.text) label.textContent = candidate.text
       label.style.width = width + 'px'
       label.style.opacity = candidate.opacity.toFixed(2)
-      label.style.transform = 'translate(' + Math.round(candidate.x) + 'px,' + Math.round(candidate.y) + 'px) translate(-50%,-100%)'
+      label.style.transform =
+        'translate(' +
+        Math.round(candidate.x) +
+        'px,' +
+        Math.round(candidate.y) +
+        'px) translate(-50%,-100%)'
       label.hidden = false
       used.add(candidate.ref)
       avoid.push(box)

@@ -439,7 +439,10 @@ try {
               heardAt: timestamp - 4500 + i * 100,
               payloadType,
               confidence: link.confidence,
-              metadata: {updatedAt: timestamp, sender: {id: ids[1], name: 'Retro companion', evidence: 'origin'}},
+              metadata: {
+                updatedAt: timestamp,
+                sender: {id: ids[1], name: 'Retro companion', evidence: 'origin'},
+              },
             }))
           }
           return route.fulfill({

@@ -550,12 +550,17 @@ select:focus-visible {
   left: 0;
   pointer-events: none;
   color: #fff8df;
-  font: 600 13px/20px system-ui, sans-serif;
+  font:
+    600 13px/20px system-ui,
+    sans-serif;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: -1px -1px #253b31, 1px 1px #253b31, 0 2px #253b31;
+  text-shadow:
+    -1px -1px #253b31,
+    1px 1px #253b31,
+    0 2px #253b31;
 }
 .packet-label[hidden] {
   display: none;

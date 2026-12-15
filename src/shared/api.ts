@@ -99,7 +99,10 @@ const trafficEventSchema = z.object({
   payloadType: z.number().int().nullable(),
   confidence: z.enum(['inferred', 'direct-advert']),
   previousId: z.string().optional(),
-  packetRef: z.string().regex(/^[0-9a-f]{16}@\d+$/i).optional(),
+  packetRef: z
+    .string()
+    .regex(/^[0-9a-f]{16}@\d+$/i)
+    .optional(),
   metadata: packetMetadataSchema.optional(),
   receivedAt: z.number().optional(),
 })

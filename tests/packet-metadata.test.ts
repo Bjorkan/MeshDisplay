@@ -5,42 +5,88 @@ import {packetReference, packetLabel, combinePacketMetadata} from '../src/shared
 import type {TrafficEvent, Snapshot} from '../src/shared/types'
 import {TrafficTimeline} from '../src/engine/map/trafficTimeline'
 
-const a = 'a'.repeat(64), b = 'b'.repeat(64), c = 'c'.repeat(64)
+const a = 'a'.repeat(64),
+  b = 'b'.repeat(64),
+  c = 'c'.repeat(64)
 const hash = '1234567890abcdef'
 const time = 90000
 const ref = packetReference(hash, time)!
 const source = {confidence: 'high', nodes: [{id: 'uuid', publicKey: a, name: 'Anna'}]}
 const destination = {confidence: 'high', nodes: [{id: 'uuid2', publicKey: b, name: 'Jesper'}]}
-const observation = (resolvedDestination: unknown = destination) => beaconPacketObservationSchema.parse({
-  packetHash: hash,
-  packet: {originPubkey: a, payloadType: 2, routeType: 2},
-  observation: {observerId: 'observer', heardAt: time, resolvedSource: source, resolvedDestination},
-})
-const leg: TrafficEvent = {id: 'hop', packetRef: ref, from: c, to: a, heardAt: time, payloadType: 2, confidence: 'inferred'}
+const observation = (resolvedDestination: unknown = destination) =>
+  beaconPacketObservationSchema.parse({
+    packetHash: hash,
+    packet: {originPubkey: a, payloadType: 2, routeType: 2},
+    observation: {
+      observerId: 'observer',
+      heardAt: time,
+      resolvedSource: source,
+      resolvedDestination,
+    },
+  })
+const leg: TrafficEvent = {
+  id: 'hop',
+  packetRef: ref,
+  from: c,
+  to: a,
+  heardAt: time,
+  payloadType: 2,
+  confidence: 'inferred',
+}
 
 test('identity metadata uses end-to-end evidence, not the radio hop', () => {
   const cache = new PacketMetadataCache()
-  cache.observe(observation(), () => undefined, () => null, time)
-  expect(packetLabel({...leg, metadata: cache.get(ref, time)}, () => undefined)).toBe('Anna → Jesper')
+  cache.observe(
+    observation(),
+    () => undefined,
+    () => null,
+    time,
+  )
+  expect(packetLabel({...leg, metadata: cache.get(ref, time)}, () => undefined)).toBe(
+    'Anna → Jesper',
+  )
   expect(cache.get(packetReference(hash, time + 30000), time)).toBeUndefined()
   expect(cache.get(ref, time + 91000)).toBeUndefined()
 })
 
 test('conflicting or ambiguous recipients are not shown', () => {
   const cache = new PacketMetadataCache()
-  cache.observe(observation(), () => undefined, () => null, time)
-  cache.observe(observation({confidence: 'ambiguous', nodes: destination.nodes}), () => undefined, () => null, time + 1)
-  expect(packetLabel({...leg, metadata: cache.get(ref, time + 1)}, () => undefined)).toBe('From Anna')
-  const merged = combinePacketMetadata({updatedAt: 1, recipient: {id: a, evidence: 'resolved'}}, {updatedAt: 2, recipient: {id: b, evidence: 'resolved'}})
+  cache.observe(
+    observation(),
+    () => undefined,
+    () => null,
+    time,
+  )
+  cache.observe(
+    observation({confidence: 'ambiguous', nodes: destination.nodes}),
+    () => undefined,
+    () => null,
+    time + 1,
+  )
+  expect(packetLabel({...leg, metadata: cache.get(ref, time + 1)}, () => undefined)).toBe(
+    'From Anna',
+  )
+  const merged = combinePacketMetadata(
+    {updatedAt: 1, recipient: {id: a, evidence: 'resolved'}},
+    {updatedAt: 2, recipient: {id: b, evidence: 'resolved'}},
+  )
   expect(merged.recipient).toBeNull()
 })
 
 test('late metadata changes the active label without replay or restarting the hop', () => {
   const timeline = new TrafficTimeline<string>()
-  const batch = (event: TrafficEvent) => ({trafficEvents: [event], generatedAt: time, links: []}) as unknown as Snapshot
+  const batch = (event: TrafficEvent) =>
+    ({trafficEvents: [event], generatedAt: time, links: []}) as unknown as Snapshot
   timeline.ingest(batch(leg), 0, true)
   timeline.sample(0, () => 'path')
-  timeline.ingest(batch({...leg, metadata: {updatedAt: time, recipient: {id: b, name: 'Jesper', evidence: 'resolved'}}}), 1000, true)
+  timeline.ingest(
+    batch({
+      ...leg,
+      metadata: {updatedAt: time, recipient: {id: b, name: 'Jesper', evidence: 'resolved'}},
+    }),
+    1000,
+    true,
+  )
   const active = timeline.sample(1100, () => 'path')
   expect(active).toHaveLength(1)
   expect(active[0].t).toBeCloseTo(0.5)

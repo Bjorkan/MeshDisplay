@@ -13,18 +13,27 @@ export function newerPacketMetadata(
   return next && (!old || next.updatedAt >= old.updatedAt) ? next : old
 }
 
-function mergeIdentity(old: PacketIdentity | null | undefined, next: PacketIdentity | null | undefined) {
+function mergeIdentity(
+  old: PacketIdentity | null | undefined,
+  next: PacketIdentity | null | undefined,
+) {
   if (old === null || next === null) return null
   if (!old || !next) return old ?? next
   if (old.id !== next.id) return null
   return {
     id: old.id,
     name: next.name ?? old.name,
-    evidence: old.evidence === 'origin' || next.evidence === 'origin' ? 'origin' as const : 'resolved' as const,
+    evidence:
+      old.evidence === 'origin' || next.evidence === 'origin'
+        ? ('origin' as const)
+        : ('resolved' as const),
   }
 }
 
-export function combinePacketMetadata(old: PacketMetadata | undefined, next: PacketMetadata): PacketMetadata {
+export function combinePacketMetadata(
+  old: PacketMetadata | undefined,
+  next: PacketMetadata,
+): PacketMetadata {
   return {
     updatedAt: Math.max(old?.updatedAt ?? 0, next.updatedAt),
     sender: mergeIdentity(old?.sender, next.sender),
@@ -32,7 +41,20 @@ export function combinePacketMetadata(old: PacketMetadata | undefined, next: Pac
   }
 }
 
-const names = ['Request', 'Response', 'Direct message', 'ACK', 'Advert', 'Group message', 'Group data', 'Anonymous request', 'Path', 'Trace', 'Multipart', 'Control']
+const names = [
+  'Request',
+  'Response',
+  'Direct message',
+  'ACK',
+  'Advert',
+  'Group message',
+  'Group data',
+  'Anonymous request',
+  'Path',
+  'Trace',
+  'Multipart',
+  'Control',
+]
 
 export function packetLabel(event: TrafficEvent, lookup: (id: string) => string | undefined) {
   const name = (identity: PacketIdentity | null | undefined) =>
@@ -43,5 +65,5 @@ export function packetLabel(event: TrafficEvent, lookup: (id: string) => string 
   if (sender && recipient) return sender + ' → ' + recipient
   if (recipient) return 'To ' + recipient
   if (sender) return 'From ' + sender
-  return event.payloadType === 15 ? 'Custom' : names[event.payloadType ?? -1] ?? 'Packet'
+  return event.payloadType === 15 ? 'Custom' : (names[event.payloadType ?? -1] ?? 'Packet')
 }

@@ -306,7 +306,11 @@ export function startBeaconSync(
           onChange()
         }
       } catch (error) {
-        enrichNotBefore = Date.now() + (error instanceof BeaconHttpError && error.status === 429 ? Math.max(1000, (error.retryAfterSec ?? 5) * 1000) : 5000)
+        enrichNotBefore =
+          Date.now() +
+          (error instanceof BeaconHttpError && error.status === 429
+            ? Math.max(1000, (error.retryAfterSec ?? 5) * 1000)
+            : 5000)
       } finally {
         enriching = false
       }

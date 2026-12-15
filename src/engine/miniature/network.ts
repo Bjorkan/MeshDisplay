@@ -626,7 +626,12 @@ export class MiniatureNetwork {
     this.bubble.hidden = false
     if (this.bubbleWidth / 2 > Math.min(x, width - x)) return hide()
     if (this.bubbleHeight + 10 > y) return hide()
-    this.bubbleBox = {left: x - this.bubbleWidth / 2, right: x + this.bubbleWidth / 2, top: y - 10 - this.bubbleHeight, bottom: y}
+    this.bubbleBox = {
+      left: x - this.bubbleWidth / 2,
+      right: x + this.bubbleWidth / 2,
+      top: y - 10 - this.bubbleHeight,
+      bottom: y,
+    }
     this.bubble.style.transform =
       'translate(' + Math.round(x) + 'px,' + Math.round(y - 10) + 'px) translate(-50%,-100%)'
     return placement.node.id
