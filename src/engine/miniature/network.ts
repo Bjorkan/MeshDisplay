@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type {Node, Snapshot} from '../../shared/types'
 import {stationBubbleContent} from './stationBubble'
+import {PacketLabels, type ScreenBox} from './packetLabels'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {
@@ -88,6 +89,8 @@ export class MiniatureNetwork {
   private readonly visuals = new Map<string, LinkVisual>()
   private readonly growth = new LinkGrowth()
   private readonly labels = new Map<string, HTMLDivElement>()
+  private readonly packetLabels: PacketLabels
+  private bubbleBox: ScreenBox | undefined
   private bubble: HTMLDivElement | undefined
   private bubbleKey = ''
   private bubbleWidth = 0
@@ -111,6 +114,7 @@ export class MiniatureNetwork {
     private readonly invalidate: () => void,
     private readonly assetReady: () => void,
   ) {
+    this.packetLabels = new PacketLabels(host, camera, height)
     this.group.add(this.markers)
     scene.add(this.group)
     this.markers.frustumCulled = false
@@ -479,6 +483,7 @@ export class MiniatureNetwork {
     enabled: boolean,
     settings: PacketPresentation,
     quality: Quality,
+    subject?: string,
   ) {
     this.viewportHeight.value = Math.max(1, height)
     if (
@@ -489,6 +494,7 @@ export class MiniatureNetwork {
     )
       this.updateLinks(data, enabled)
     this.packets.ingest(data, enabled)
+    this.packetLabels.begin(data.nodes, enabled && settings.packetNames !== false, quality, subject)
     const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
     const direction = this.camera.getWorldDirection(new THREE.Vector3())
     const offset = new THREE.Vector3()
@@ -511,6 +517,7 @@ export class MiniatureNetwork {
         return (size * focal) / depth
       },
       this.pathsDirty,
+      (event, position, t, extent) => this.packetLabels.sample(event, position, t, extent),
     )
     this.pathsDirty = false
     const now = performance.now()
@@ -526,6 +533,7 @@ export class MiniatureNetwork {
     const point = new THREE.Vector3()
     const bubbleId = this.positionBubble(width, height, data, subject, point)
     const occupied = new Set<string>()
+    const avoid: ScreenBox[] = this.bubbleBox ? [this.bubbleBox] : []
     for (const [id, label] of this.labels) {
       const placement = this.placements.get(id)
       if (!placement) continue
@@ -545,10 +553,13 @@ export class MiniatureNetwork {
       label.hidden = !visible
       if (visible) {
         occupied.add(cell)
+        const half = Math.min(240, Math.max(20, (label.textContent?.length ?? 0) * 4))
+        avoid.push({left: x - half, right: x + half, top: y - 18, bottom: y})
         label.style.transform =
           'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
       }
     }
+    this.packetLabels.render(avoid)
   }
 
   private positionBubble(
@@ -558,6 +569,7 @@ export class MiniatureNetwork {
     subject: string | undefined,
     point: THREE.Vector3,
   ) {
+    this.bubbleBox = undefined
     const hide = () => {
       if (this.bubble) this.bubble.hidden = true
       return undefined
@@ -614,6 +626,7 @@ export class MiniatureNetwork {
     this.bubble.hidden = false
     if (this.bubbleWidth / 2 > Math.min(x, width - x)) return hide()
     if (this.bubbleHeight + 10 > y) return hide()
+    this.bubbleBox = {left: x - this.bubbleWidth / 2, right: x + this.bubbleWidth / 2, top: y - 10 - this.bubbleHeight, bottom: y}
     this.bubble.style.transform =
       'translate(' + Math.round(x) + 'px,' + Math.round(y - 10) + 'px) translate(-50%,-100%)'
     return placement.node.id
@@ -651,6 +664,7 @@ export class MiniatureNetwork {
       linkGrowing: [...this.visuals.values()].filter((visual) => visual.reveal.value < 1).length,
       linkReveal: Math.min(1, ...[...this.visuals.values()].map((visual) => visual.reveal.value)),
       packetModels: this.packets.count,
+      packetLabels: this.packetLabels.count,
       packetAssetNames: this.packets.activeNames,
       packetPulses: this.packets.pulseCount,
       linkTriangles: this.visuals.size * RETRO_LINK_TRIANGLES,
@@ -670,6 +684,7 @@ export class MiniatureNetwork {
     this.trafficHeights.clear()
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
+    this.packetLabels.dispose()
     this.packets.dispose()
     this.markers.geometry.dispose()
     this.markers.material.dispose()

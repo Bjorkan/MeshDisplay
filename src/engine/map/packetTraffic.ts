@@ -112,6 +112,7 @@ export class PacketTraffic {
     resolve: (event: TrafficEvent) => THREE.QuadraticBezierCurve3 | undefined,
     extentPx: (point: THREE.Vector3, size: number) => number,
     refreshPaths = false,
+    onVisible?: (event: TrafficEvent, point: THREE.Vector3, t: number, extent: number) => void,
   ) {
     if (!this.hasWork && this.pulseCount === 0 && this.models.count === 0) return
     const budget = quality === 'performance' ? 8 : quality === 'balanced' ? 16 : 24
@@ -138,8 +139,11 @@ export class PacketTraffic {
         presentation.useModel &&
         this.models.count < budget &&
         this.models.add(event.payloadType, this.point, t, presentation.sizeM, cameraPosition)
-      )
+      ) {
+        onVisible?.(event, this.point, t, presentation.extentPx)
         continue
+      }
+      onVisible?.(event, this.point, t, packetPeakPx(settings.packetSize) * packetPopScale(t))
       this.positions.setXYZ(pulses, this.point.x, this.point.y, this.point.z)
       this.pulseScales.setX(pulses++, packetPopScale(t))
     }

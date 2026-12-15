@@ -313,6 +313,7 @@ export function MiniatureScene(props: Props) {
       d.linkGrowing = String(n.linkGrowing)
       d.linkReveal = String(n.linkReveal)
       d.packetModels = String(n.packetModels)
+      d.packetLabels = String(n.packetLabels)
       d.packetAssetNames = n.packetAssetNames
       d.packetPulses = String(n.packetPulses)
       d.linkTriangles = String(n.linkTriangles)
@@ -493,7 +494,7 @@ export function MiniatureScene(props: Props) {
         }
       }
       if (presentation.active) invalidate()
-      network.prepareFrame(element!.clientHeight, view.data, view.traffic, view, config.quality)
+      network.prepareFrame(element!.clientHeight, view.data, view.traffic, view, config.quality, view.selectedId ?? director.subject)
       renderer.render(scene, camera)
       network.positionLabels(
         element!.clientWidth,
@@ -794,6 +795,7 @@ export function MiniatureScene(props: Props) {
     props.appearance.theme,
     props.packetDisplay,
     props.packetSize,
+    props.packetNames,
     props.orbit,
     props.tour,
   ])

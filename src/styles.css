@@ -542,3 +542,21 @@ select:focus-visible {
     max-height: 50vh;
   }
 }
+
+/* Text follows the sampled packet model, not a second animated overlay. */
+.packet-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  color: #fff8df;
+  font: 600 13px/20px system-ui, sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: -1px -1px #253b31, 1px 1px #253b31, 0 2px #253b31;
+}
+.packet-label[hidden] {
+  display: none;
+}

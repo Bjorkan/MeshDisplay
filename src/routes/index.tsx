@@ -20,6 +20,7 @@ const search = z.object({
   traffic: z.boolean().catch(true),
   packetDisplay: z.enum(['auto', 'pulse', 'off']).catch('auto'),
   packetSize: z.number().min(3).max(12).catch(6),
+  packetNames: z.boolean().catch(true),
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
@@ -141,7 +142,7 @@ function Display() {
     () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
     [data, trafficBatch, prefs.linkMode],
   )
-  const toggle = (name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles') =>
+  const toggle = (name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles' | 'packetNames') =>
     void navigate({
       search: (old) => ({
         ...old,
@@ -247,6 +248,7 @@ function Display() {
               traffic={prefs.traffic}
               packetDisplay={prefs.packetDisplay}
               packetSize={prefs.packetSize}
+              packetNames={prefs.packetNames}
               orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
               tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
               selectedId={presenting ? undefined : prefs.selected}
@@ -389,6 +391,10 @@ function Display() {
                   <option value="pulse">Outlined pulses only</option>
                   <option value="off">Off (keep links)</option>
                 </select>
+                <label>
+                  <input type="checkbox" checked={prefs.packetNames} onChange={() => toggle('packetNames')} />
+                  Packet names and addresses
+                </label>
                 <label>Packet size</label>
                 <select
                   aria-label="Packet size"

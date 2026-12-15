@@ -439,6 +439,7 @@ try {
               heardAt: timestamp - 4500 + i * 100,
               payloadType,
               confidence: link.confidence,
+              metadata: {updatedAt: timestamp, sender: {id: ids[1], name: 'Retro companion', evidence: 'origin'}},
             }))
           }
           return route.fulfill({
@@ -487,6 +488,7 @@ try {
           {timeout: 35000},
         )
         await page.screenshot({path: resolve(output, 'retro-packets-miniature.png')})
+        assert.ok(Number(await page.locator('.map-host').getAttribute('data-packet-labels')) <= 8)
         const metrics = await page.locator('.map-host').evaluate((host) => ({...host.dataset}))
         await writeFile(
           resolve(output, 'retro-assets-miniature.json'),
