@@ -259,6 +259,64 @@ try {
       await capture('17-native-roofs')
     },
   )
+  await scenario(
+    'native-appearance',
+    {width: 1280, height: 800},
+    fixture,
+    async (page, capture) => {
+      await ready(page, '/?orbit=false#map=17/57.7808/14.1609/-28/52', fixture.site.name)
+      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+      await page.waitForFunction(
+        () => {
+          const h = document.querySelector('.map-host')?.dataset
+          return (
+            Number(h?.powerSupports) >= 2 &&
+            Number(h?.powerSpans) > 0 &&
+            Number(h?.streetLamps) > 0 &&
+            Number(h?.streetObjects) > 0 &&
+            h?.labelOcclusion === 'true'
+          )
+        },
+        undefined,
+        {timeout: 30000},
+      )
+      await capture('19-native-infrastructure')
+      const lighting = page.getByRole('combobox', {name: 'Lighting theme'})
+      const weather = page.getByRole('combobox', {name: 'Illustrative weather'})
+      const season = page.getByRole('combobox', {name: 'Vegetation season'})
+      await lighting.selectOption('dawn')
+      await page.locator('.map-host[data-theme="dawn"]').waitFor()
+      await capture('20-dawn')
+      await lighting.selectOption('dusk')
+      await page.locator('.map-host[data-theme="dusk"]').waitFor()
+      await capture('21-dusk')
+      await lighting.selectOption('night')
+      await page.locator('.map-host[data-theme="night"]').waitFor()
+      await capture('22-night')
+      await lighting.selectOption('day')
+      await season.selectOption('autumn')
+      await page.locator('.map-host[data-theme="day"][data-season="autumn"]').waitFor()
+      for (const preset of ['fog', 'cloudy', 'rain', 'snow']) {
+        if (preset === 'snow') await season.selectOption('winter')
+        await weather.selectOption(preset)
+        await page.waitForFunction(
+          (name) => {
+            const h = document.querySelector('.map-host')?.dataset
+            return (
+              h?.weather === name &&
+              Number(h.weatherLayers) === 1 &&
+              (!['rain', 'snow'].includes(name) || Number(h.weatherParticles) > 0)
+            )
+          },
+          preset,
+          {timeout: 30000},
+        )
+        await capture('23-native-' + preset)
+      }
+      await weather.selectOption('clear')
+      await page.locator('.map-host[data-weather="clear"][data-weather-layers="0"]').waitFor()
+    },
+  )
   await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
     await fetch(fixtureOrigin + '/control?blocked=true', {method: 'POST'})
     try {

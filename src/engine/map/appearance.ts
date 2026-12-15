@@ -71,3 +71,11 @@ export function applyAppearance(
   host.dataset.season = appearance.season
   host.dataset.weather = appearance.weather
 }
+
+export function weatherParticles(layers: ModuleLayer[]) {
+  return layers.reduce((count, layer) => {
+    if (layer instanceof RainLayer) return count + layer.getStats().drops
+    if (layer instanceof SnowLayer) return count + layer.getStats().flakes
+    return count
+  }, 0)
+}

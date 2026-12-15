@@ -35,15 +35,7 @@ const data = (field: number, bytes: number[]) => [
 ]
 const string = (field: number, value: string) => data(field, [...new TextEncoder().encode(value)])
 const zigzag = (n: number) => (n >= 0 ? n * 2 : -n * 2 - 1)
-function layer(
-  name: string,
-  type: number,
-  points: number[][],
-  key: string,
-  value: string | number,
-  additional: Record<string, string | number> = {},
-  featureId = 1,
-) {
+function geometryCommands(type: number, points: number[][]) {
   let x = 0
   let y = 0
   const geometry = [9]
@@ -55,6 +47,19 @@ function layer(
     y = ny!
   }
   if (type === 3) geometry.push(15)
+  return geometry
+}
+
+function layer(
+  name: string,
+  type: number,
+  points: number[][],
+  key: string,
+  value: string | number,
+  additional: Record<string, string | number> = {},
+  featureId = 1,
+) {
+  const geometry = geometryCommands(type, points)
   const properties = Object.entries({[key]: value, ...additional})
   const tags = properties.flatMap((_, i) => [...varint(i), ...varint(i)])
   return data(3, [
@@ -71,6 +76,37 @@ function layer(
     ...integer(15, 2),
   ])
 }
+function infrastructureLayer(tileId: number) {
+  const fixtures = [
+    {kind: 'power_line', type: 2, points: [[1650, 1950], [2050, 1950]], height: 0},
+    {kind: 'power_tower', type: 1, points: [[1650, 1950]], height: 30},
+    {kind: 'power_tower', type: 1, points: [[2050, 1950]], height: 30},
+    {kind: 'street_lamp', type: 1, points: [[1950, 2040]], height: 6},
+    {kind: 'street_cabinet', type: 1, points: [[1950, 2000]], height: 1},
+    {kind: 'communication_tower', type: 1, points: [[2000, 2050]], height: 20},
+  ]
+  const values = fixtures.flatMap((feature, i) => [
+    feature.kind,
+    String(tileId) + ':' + i,
+    JSON.stringify({height: feature.height}),
+  ])
+  return data(3, [
+    ...string(1, 'infrastructure'),
+    ...fixtures.flatMap(({type, points}, i) =>
+      data(2, [
+        ...integer(1, tileId * 8 + i),
+        ...data(2, [0, i * 3, 1, i * 3 + 1, 2, i * 3 + 2].flatMap(varint)),
+        ...integer(3, type),
+        ...data(4, geometryCommands(type, points).flatMap(varint)),
+      ]),
+    ),
+    ...['class', 'id', 'source_tags'].flatMap((key) => string(3, key)),
+    ...values.flatMap((value) => data(4, string(1, value))),
+    ...integer(5, 4096),
+    ...integer(15, 2),
+  ])
+}
+
 function vectorForTile(featureId: number, woodland = false) {
   const encodeLayer = (
     name: string,
@@ -81,6 +117,7 @@ function vectorForTile(featureId: number, woodland = false) {
     additional: Record<string, string | number> = {},
   ) => layer(name, type, points, key, value, additional, featureId)
   return new Uint8Array([
+    ...infrastructureLayer(featureId),
     ...encodeLayer(
       woodland ? 'settlement_fixture' : 'landuse',
       3,
@@ -243,6 +280,7 @@ Bun.serve({
                   'place',
                   'poi',
                   'pois',
+                  'infrastructure',
                 ].map((id) => ({
                   id,
                   fields: {},

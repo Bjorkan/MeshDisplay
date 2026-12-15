@@ -33,7 +33,7 @@ import {woodlandLayer} from './map/vegetation'
 import {infrastructureLayers} from './map/environment'
 import {Protocol} from 'pmtiles'
 import {mountFooterControl} from './map/controls'
-import {applyAppearance, weatherLayers} from './map/appearance'
+import {applyAppearance, weatherLayers, weatherParticles} from './map/appearance'
 import type {Appearance} from '../shared/appearance'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
@@ -236,6 +236,9 @@ export function Scene(props: Props) {
       diagnostics.powerSpans = String(power?.getStats().spans ?? 0)
       diagnostics.streetLamps = String(power?.getStats().lamps ?? 0)
       diagnostics.streetObjects = String(furniture?.getStats().total ?? 0)
+      diagnostics.weatherParticles = String(weatherParticles(weather))
+      diagnostics.weatherLayers = weather.filter((layer) => map.getLayer(layer.id)).length.toString()
+      diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
     })
     map.on('idle', () => {
       updateStatus()
@@ -421,9 +424,10 @@ export function Scene(props: Props) {
     )
   }, [props.fullscreenHost, lat, lon, radiusKm, mapConfig])
 
+  const {theme, weather: weatherPreset, season} = props.appearance
   useEffect(() => {
-    if (loaded) appearanceRef.current?.(props.appearance)
-  }, [loaded, props.appearance])
+    if (loaded) appearanceRef.current?.({theme, weather: weatherPreset, season})
+  }, [loaded, theme, weatherPreset, season])
 
   const selectedNode = data.nodes.find((item) => item.id === selectedId)
   const focusLat = selectedNode?.lat
