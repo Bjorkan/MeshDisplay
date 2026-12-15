@@ -51,7 +51,7 @@ function Display() {
   const [trafficBatch, setTrafficBatch] = useState<TrafficBatch | undefined>(undefined)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
   const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
-  const [awake, setAwake] = useState(false)
+  const [awake, setAwake] = useState(Boolean(prefs.selected))
   const [detailsOpen, setDetailsOpen] = useState(false)
   const presenting = prefs.kiosk && !awake
   const autoTour = prefs.tour ?? (prefs.kiosk && !prefs.orbit)
@@ -249,7 +249,7 @@ function Display() {
               packetSize={prefs.packetSize}
               orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
               tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
-              selectedId={prefs.selected}
+              selectedId={presenting ? undefined : prefs.selected}
               onSelect={select}
               onOrbitInterrupt={interruptOrbit}
             />

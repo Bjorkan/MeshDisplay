@@ -4,7 +4,7 @@ A single-container, self-hosted MeshCore network display for clubs and public sc
 
 ## Development preview
 
-This is a development preview. The Miniature renderer loads real elevation and vector tiles directly in the browser and renders a simplified retro world in Three.js. No simulated nodes or traffic are injected. Select a station for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
+This is a development preview. The Miniature renderer loads real elevation and vector tiles directly in the browser and renders a simplified retro world in Three.js. No simulated nodes or traffic are injected. Select a station for a world-anchored bubble (`?selected=`); open Station details only when needed. Escape closes the current interaction. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
 
 ```sh
 cp .env.example .env
@@ -12,7 +12,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Open http://localhost:3000/?kiosk=true. One container and one named volume. No broker or separate database is deployed. Leave BEACON_URL empty to inspect the empty UI without an upstream. Do not expose this unauthenticated display/API directly to the internet.
+Open http://localhost:3000/?kiosk=true for a presentation without permanent controls or statistics. Autopilot is the default in presentation; add `&tour=false` for a fixed view or `&tour=false&orbit=true` for a rotating view. Pointer, touch or keyboard input reveals Explore and pauses the automatic camera. Resume presentation explicitly, or enable automatic resumption after two minutes without interaction. Escape exits presentation when no other interaction is open. One container and one named volume. No broker or separate database is deployed. Leave BEACON_URL empty to inspect the empty UI without an upstream. Do not expose this unauthenticated display/API directly to the internet.
 
 For development: `bun install`, then `bun run backend` and `bun run dev` in two terminals. Production uses a single Bun process and port.
 
@@ -29,16 +29,14 @@ MeshDisplay ingests from a MeshCore Beacon instance (default `https://beacon.mes
 
 ## Product roadmap
 
-See [the full product vision and implementation roadmap](docs/ROADMAP.md) for milestones, acceptance criteria, visual quality targets and release gates.
+See [the Living Mesh specification](docs/LIVING_MESH_SPEC.md) for the current product and acceptance criteria, [product boundaries](docs/PRODUCT.md), [design rules](docs/DESIGN.md) and [the longer-term roadmap](docs/ROADMAP.md).
 
 ## Next milestones
 
-- OSM vector layers (water, land cover, roads, buildings) with geographic attribution and caching; terrain LOD.
-- TanStack DB live collections and TanStack Pacer for UI updates; typed realtime deltas with sequence/recovery.
-- Path inspector, late resolution of unknown hops, historical replay.
-- TanStack Form-based configuration, Table/Virtual diagnostics.
-- Camera tours and event focus; configurable quality presets.
-- Verified Beacon compatibility and live integration, release images, long-running soak tests.
+- Validate camera flights, node showcases, interaction handoff and presentation during long-running sessions.
+- Enrich real packets with confidently identified endpoints, channel and optional public text.
+- Add bounded world-anchored packet labels and visual station reactions.
+- Automatic local-time lighting and continuous-operation validation.
 
 CI exercises Beacon contract fixtures, build, type check and container startup. A separate required-to-pass live Beacon job runs on pushes to dev/main, pull requests and manual dispatch, independently of the frontend build. It starts the real Bun backend with a fresh SQLite database, connects to Meshat's public Beacon instance (https://beacon.meshat.se, no key needed for public endpoints), subscribes the live WebSocket, waits up to five minutes for a fresh packet observation, verifies its SQLite persistence and API representation, and checks WebSocket notifications. It never publishes anything or logs packet contents, keys or identifying radio details. A Beacon outage or absence of valid live traffic fails this integration job; it does not silently skip. The production Beacon instance remains configurable and is not changed by CI.
 

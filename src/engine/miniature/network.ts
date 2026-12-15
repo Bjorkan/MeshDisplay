@@ -90,6 +90,8 @@ export class MiniatureNetwork {
   private readonly labels = new Map<string, HTMLDivElement>()
   private bubble: HTMLDivElement | undefined
   private bubbleKey = ''
+  private bubbleWidth = 0
+  private bubbleHeight = 0
   private bubbleData: Snapshot | undefined
   private bubbleUpdatedAt = -Infinity
   private bubbleSubject: string | undefined
@@ -601,12 +603,17 @@ export class MiniatureNetwork {
         const activity = document.createElement('span')
         activity.textContent = content.activity
         this.bubble.replaceChildren(title, kind, activity)
+        this.bubble.hidden = false
+        this.bubbleWidth = this.bubble.offsetWidth
+        this.bubbleHeight = this.bubble.offsetHeight
       }
       this.bubbleSubject = subject
       this.bubbleData = data
       this.bubbleUpdatedAt = now
     }
     this.bubble.hidden = false
+    if (this.bubbleWidth / 2 > Math.min(x, width - x)) return hide()
+    if (this.bubbleHeight + 10 > y) return hide()
     this.bubble.style.transform =
       'translate(' + Math.round(x) + 'px,' + Math.round(y - 10) + 'px) translate(-50%,-100%)'
     return placement.node.id

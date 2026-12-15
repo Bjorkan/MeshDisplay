@@ -1,6 +1,7 @@
 # MeshDisplay — Product vision and implementation roadmap
 
-> Status: working development roadmap, not a claim of completed functionality.
+> Status: historical development roadmap, not a claim of completed functionality.
+> For current implementation priorities, product scope and acceptance criteria, [Living Mesh](LIVING_MESH_SPEC.md), [PRODUCT](PRODUCT.md) and [DESIGN](DESIGN.md) take precedence. The older analyser/dashboard and library proposals below are not requirements for this PR.
 > Baseline: dev at d148f65, 2026-12-13.
 > Goal: an RFParty-inspired, geographically accurate, cinematic, self-hosted MeshCore network display that looks finished enough to run unattended on a television in a radio club, association, makerspace or exhibition.
 

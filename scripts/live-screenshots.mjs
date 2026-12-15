@@ -71,7 +71,10 @@ try {
       // Capture ordinary production Miniature with real terrain.
       url.searchParams.set('quality', 'quality')
       // Only ordinary public UI preferences and camera bookmarks; no capture mode.
-      if (name === 'kiosk') url.searchParams.set('kiosk', 'true')
+      if (name === 'kiosk') {
+        url.searchParams.set('kiosk', 'true')
+        url.searchParams.set('tour', 'false')
+      }
       if (hash || expectation === 'focus') url.searchParams.set('orbit', 'false')
       if (hash) url.hash = 'map=' + hash
       for (const [key, value] of Object.entries(appearance || {})) url.searchParams.set(key, value)
@@ -88,9 +91,20 @@ try {
       }
       const response = await page.goto(url.href, {waitUntil: 'domcontentloaded'})
       assert.ok(response?.ok(), 'Document request failed')
-      await page.getByText('CONNECTED', {exact: true}).waitFor({timeout: 90000})
-      if (name === 'kiosk') await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
-      if (expectation === 'focus') await page.locator('.focus-card').waitFor()
+      if (name === 'kiosk') {
+        await page.locator('.display.presenting').waitFor()
+        await page.waitForFunction(
+          async () => {
+            const response = await fetch('/api/snapshot')
+            return response.ok && (await response.json()).source === 'connected'
+          },
+          undefined,
+          {timeout: 90000, polling: 1000},
+        )
+        assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
+      } else {
+        await page.getByText('CONNECTED', {exact: true}).waitFor({timeout: 90000})
+      }
       await page.waitForFunction(
         ({expectation, zoom, appearance}) => {
           const h = document.querySelector('.world[data-terrain="ready"] .map-host')?.dataset
@@ -118,6 +132,8 @@ try {
         {expectation, zoom: Number(hash.split('/')[0]), appearance},
         {timeout: 90000, polling: 250},
       )
+      if (expectation === 'focus')
+        await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
       await page.evaluate(() => document.fonts.ready)
       const screenshot = await page.screenshot({
         path: output + '/' + name + '.png',

@@ -733,7 +733,8 @@ export function MiniatureScene(props: Props) {
         cancelFlight()
         selected = p.selectedId
         needsNetwork = true
-        const node = p.data.nodes.find((n) => n.id === selected)
+        const chosen = p.data.nodes.find((n) => n.id === selected)
+        const node = chosen?.assoc ? p.data.nodes.find((n) => n.id === chosen.assoc) : chosen
         if (node?.lon != null && node.lat != null) {
           const [x, z] = local(frame, node.lon, node.lat)
           wheelGoal = undefined
