@@ -3,6 +3,9 @@ import {
   cover,
   chunkLevel,
   buildingBudget,
+  buildingTerrainRange,
+  cameraClipRange,
+  terrainDrapeSize,
   frameAt,
   geographic,
   GRID,
@@ -118,5 +121,24 @@ test('actual Float32 terrain positions match exactly across adjacent tiles at re
     expect(terrainEdgeMatches(a, c, 'south')).toBe(true)
     b[1] += 4
     expect(terrainEdgeMatches(a, b, 'east')).toBe(false)
+  }
+})
+
+
+test('building base and roof enclose the terrain even with an interior raised vertex', () => {
+  const heights = new Float32Array((GRID+1)**2)
+  heights[16*(GRID+1)+16]=20
+  const b = {u:0.5,v:0.5,width:0.1,depth:0.1,height:9,rotation:0.5,roof:'flat' as const,color:0}
+  expect(buildingTerrainRange(heights,b)).toEqual({base:-0.1,top:29})
+})
+test('city drapes are sharper and camera clipping has bounded depth ratios', () => {
+  expect(terrainDrapeSize(12)).toBe(128)
+  expect(terrainDrapeSize(13)).toBe(256)
+  expect(terrainDrapeSize(14)).toBe(256)
+  for(const range of [8,650,15000,100000]) {
+    const clip=cameraClipRange(range)
+    expect(clip.near).toBeLessThan(range/2)
+    expect(clip.far).toBeGreaterThan(range)
+    expect(clip.far/clip.near).toBeLessThanOrEqual(40000)
   }
 })

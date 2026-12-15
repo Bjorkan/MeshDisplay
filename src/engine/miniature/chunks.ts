@@ -3,7 +3,8 @@ import {buildingGeometry} from './buildingGeometry'
 import {BUILDING_COLORS} from './retro'
 import {fadeProgress, installLodFade, LOD_FADE_MS, type FadeMode} from './lodTransition'
 import {
-  DRAPE,
+  terrainDrapeSize,
+  buildingTerrainRange,
   GRID,
   MAX_CACHE,
   cover,
@@ -160,7 +161,8 @@ export class MiniatureChunks {
     geometry.setIndex(new THREE.BufferAttribute(layout.indices, 1))
     geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
-    const texture = new THREE.DataTexture(data.colors, DRAPE, DRAPE, THREE.RGBAFormat)
+    const drape = terrainDrapeSize(data.tile.z)
+    const texture = new THREE.DataTexture(data.colors, drape, drape, THREE.RGBAFormat)
     texture.colorSpace = THREE.SRGBColorSpace
     texture.magFilter = THREE.NearestFilter
     texture.minFilter = THREE.LinearMipmapLinearFilter
@@ -190,22 +192,11 @@ export class MiniatureChunks {
       const dummy = new THREE.Object3D()
       const color = new THREE.Color()
       for (const [i, b] of items.entries()) {
-        // Use the rendered terrain and extend the base to the lowest corner.
-        const center = surfaceHeight(data.heights, b.u, b.v)
-        let base = center
-        const cos = Math.cos(b.rotation)
-        const sin = Math.sin(b.rotation)
-        for (const dx of [-b.width / 2, b.width / 2]) {
-          for (const dz of [-b.depth / 2, b.depth / 2]) {
-            base = Math.min(
-              base,
-              surfaceHeight(data.heights, b.u + cos * dx + sin * dz, b.v - sin * dx + cos * dz),
-            )
-          }
-        }
+        // Keep the entire roof above its terrain patch, not just its centre.
+        const {base, top} = buildingTerrainRange(data.heights, b)
         dummy.position.set(b.u * size, base, b.v * size)
         dummy.rotation.set(0, b.rotation, 0)
-        dummy.scale.set(b.width * size, b.height + center - base, b.depth * size)
+        dummy.scale.set(b.width * size, top - base, b.depth * size)
         dummy.updateMatrix()
         batch.setMatrixAt(i, dummy.matrix)
         batch.setColorAt(i, color.set(BUILDING_COLORS[b.color]))

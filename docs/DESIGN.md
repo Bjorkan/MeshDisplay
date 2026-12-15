@@ -14,3 +14,5 @@ Explore uses simple matte, angular controls, ordinary legible text, a restrained
 - Review real production screenshots and deterministic browser tests. Do not add special screenshot-only app modes, fake live data or bypass tests.
 
 See [Living Mesh](LIVING_MESH_SPEC.md) for the full design and technical contract.
+
+City rendering must not generate overlapping boxes from irregular footprints or duplicate building parts. Keep conservative footprints and tile boundaries, anchor buildings above the terrain patch, and retain bounded instancing. City terrain uses a 256px categorical drape (128px regionally) for clearer streets and shorelines without smoothing away the voxel style.

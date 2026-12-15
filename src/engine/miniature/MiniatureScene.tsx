@@ -14,7 +14,7 @@ import {neighborhoodRange} from './neighborhood'
 import {replayFrame} from './historicalReplay'
 import {chooseFollow, PacketFollow} from './packetFollow'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
-import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
+import {clamp, frameAt, geographic, local, terrainDrapeSize, cameraClipRange, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
 import {MiniatureNetwork} from './network'
 
@@ -302,7 +302,7 @@ export function MiniatureScene(props: Props) {
         chunks.height(controls.target.x, controls.target.z) ?? 'unavailable',
       )
       d.terrainMeshSize = String(GRID)
-      d.terrainDrapeSize = String(DRAPE)
+      d.terrainDrapeSize = String(terrainDrapeSize(s.level))
       d.pixelRatio = String(renderer.getPixelRatio())
       d.miniatureChunks = String(s.chunks)
       d.miniatureTransitions = String(s.transitions)
@@ -599,8 +599,9 @@ export function MiniatureScene(props: Props) {
       }
       if (chunks.advance(now)) invalidate()
       const range = camera.position.distanceTo(controls.target)
-      camera.near = Math.max(0.5, range / 10000)
-      camera.far = Math.max(20000, range * 15)
+      const clip = cameraClipRange(range)
+      camera.near = clip.near
+      camera.far = clip.far
       if (scene.fog instanceof THREE.Fog) {
         scene.fog.near = Math.max(1500, range * 3)
         scene.fog.far = Math.max(5000, range * 9)
