@@ -8,8 +8,10 @@ import {
 } from './stationModelCatalogue'
 
 const METRES_PER_DEGREE = 40075016.686 / 360
-export const MAX_STATION_DISPLACEMENT_M = 180
-const CELL = 90
+export const MAX_STATION_DISPLACEMENT_M = 360
+// A 3×3 cell search is sufficient only when a cell is at least as wide
+// as the largest sum of two reservation radii.
+const CELL = Math.ceil(2 * (1.06 * stationScale('repeater') + 3))
 type Point = {x: number; z: number; radius: number}
 export type StationLayout = {
   coord: [number, number]

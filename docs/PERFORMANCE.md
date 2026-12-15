@@ -192,8 +192,8 @@ continuous animation. The station card exposes sample counts and source.
 
 The existing station pipeline serves the approved GLBs unchanged from
 `public/models/retro/`. All 27 runtime hashes are checked against the
-imported manifests. Primary sculptures are 75 m high; the optional
-associated Observer terminal is 37.5 m high. Both use a constant scale 37.5
+imported manifests. Primary sculptures are 180 m high; the optional
+associated Observer terminal is 90 m high. Both use a constant scale 90
 and 8/32/64 CSS-pixel representation thresholds with 15% hysteresis.
 Miniature uses its cheap point markers at distance; native uses native
 markers. The supplied cable connects the named ports along the authored
@@ -213,11 +213,11 @@ from a finite cache. No new renderer or external libraries.
 
 ### Monument arrangement
 
-Stations use a fixed 2.5× increase in world dimensions (75 m and 37.5 m).
+Stations use fixed illustrative monument dimensions of 180 m and 90 m (2.4× the previous 75/37.5 m).
 A stable per-ID heading chooses one of eight orientations; the whole paired
 terminal and cable assembly rotates together. A cached, camera-independent
 spatial hash reserves conservative footprint disks, tries the real position
-first and searches nearest 15 m rings up to 180 m only when necessary.
+first and searches nearest 15 m rings up to 360 m only when necessary.
 Extremely crowded sites that cannot fit within the bound fall back to a
 marker. Real geographic coordinates are unchanged in the snapshot and
 station details. Display labels, selection/focus, terrain samples and
@@ -239,3 +239,5 @@ from 2,304 to 2,048 triangles per tile. The same rendered height field
 continues to anchor buildings and stations. Diagnostics check actual
 shared XYZ vertices on cover changes, not on each frame; browser
 regressions require zero mismatched edges and zero missing halo owners.
+
+Explicit station focus uses a proportionally larger camera standoff so the enlarged sculptures and terminal fit in the frame. The camera-independent spatial hash cell size is derived from the largest reservation diameter; no extra per-frame work or zoom-dependent model scaling is introduced.

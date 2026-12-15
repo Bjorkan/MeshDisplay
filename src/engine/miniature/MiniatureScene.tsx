@@ -8,7 +8,7 @@ import type {Snapshot} from '../../shared/types'
 import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
 import {stationLayout} from '../map/stationLayout'
-import {STATION_WORLD_HEIGHT_M} from '../map/stationModelCatalogue'
+import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
 import {MiniatureNetwork} from './network'
@@ -478,7 +478,7 @@ export function MiniatureScene(props: Props) {
           )
           wheelGoal = undefined
           targetHeight = undefined
-          placeCamera(x, z, 17.5, start.bearing, 40, chunks.height(x, z) ?? 0)
+          placeCamera(x, z, 17.5 - Math.log2(STATION_FOCUS_SCALE), start.bearing, 40, chunks.height(x, z) ?? 0)
           changed()
         }
       }

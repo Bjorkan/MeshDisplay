@@ -28,6 +28,7 @@ import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
 import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
 import {stationLayout} from './map/stationLayout'
+import {STATION_FOCUS_SCALE} from './map/stationModelCatalogue'
 import {addStationModels} from './map/stationModels'
 import {cameraRangeAtZoom} from './geo/mapFrame'
 import {addStationLabels, updateStationLabels} from './map/labels'
@@ -618,9 +619,9 @@ export function Scene(props: Props) {
     )
       return
     const destination = new LngLat(focusLon, focusLat)
-    const camera = new LngLat(focusLon, Math.max(-85, focusLat - 0.0016))
+    const camera = new LngLat(focusLon, Math.max(-85, focusLat - 0.0016 * STATION_FOCUS_SCALE))
     const ground = map.queryTerrainElevation(destination) ?? 0
-    const target = map.calculateCameraOptionsFromTo(camera, ground + 137, destination, ground)
+    const target = map.calculateCameraOptionsFromTo(camera, ground + 137 * STATION_FOCUS_SCALE, destination, ground)
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) map.jumpTo(target)
     else map.easeTo({...target, duration: 1800})
   }, [selectedId, focusLat, focusLon, loaded])

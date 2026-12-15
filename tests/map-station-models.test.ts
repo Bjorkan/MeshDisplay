@@ -24,7 +24,7 @@ import {
   stationModelInventory,
 } from '../src/engine/map/stationModels'
 import type {StationModelFamily} from '../src/engine/map/stationModelCatalogue'
-import {validateStationAsset} from '../src/engine/map/stationAssets'
+import {validateStationAsset, writeInstanceTransform} from '../src/engine/map/stationAssets'
 
 test('Only primary roles get sculptures; sensors and unknown stay markers', () => {
   expect(familyForKind('repeater')).toBe('repeater')
@@ -37,20 +37,20 @@ test('Only primary roles get sculptures; sensors and unknown stay markers', () =
 })
 
 test('World height is uniform and zoom-independent', () => {
-  expect(stationScale('repeater')).toBe(37.5)
-  expect(stationScale('room_server')).toBe(37.5)
-  expect(stationScale('companion')).toBe(37.5)
-  expect(stationScale('observer')).toBe(37.5)
+  expect(stationScale('repeater')).toBe(90)
+  expect(stationScale('room_server')).toBe(90)
+  expect(stationScale('companion')).toBe(90)
+  expect(stationScale('observer')).toBe(90)
 })
 
-test('Anchors are fixed world heights: 75 m tip, 89.25 m label lift', () => {
-  expect(tipHeightM('repeater')).toBe(75)
-  expect(tipHeightM('room_server')).toBe(75)
-  expect(tipHeightM('companion')).toBe(75)
-  expect(tipHeightM('observer')).toBe(37.5)
+test('Anchors are fixed world heights: 180 m tip, 210 m label lift', () => {
+  expect(tipHeightM('repeater')).toBe(180)
+  expect(tipHeightM('room_server')).toBe(180)
+  expect(tipHeightM('companion')).toBe(180)
+  expect(tipHeightM('observer')).toBe(90)
   expect(tipHeightM(null)).toBe(30)
-  expect(labelHeightM('repeater')).toBeCloseTo(89.25, 9)
-  expect(labelHeightM('observer')).toBe(48)
+  expect(labelHeightM('repeater')).toBeCloseTo(210, 9)
+  expect(labelHeightM('observer')).toBe(111)
   expect(labelHeightM(null)).toBe(12)
 })
 
@@ -159,7 +159,7 @@ test('Accessory offset clears both plinths plus clearance', () => {
   expect(accessoryOffsetM('room_server')).toBeCloseTo(2.2, 9)
   expect(accessoryOffsetM('companion')).toBeCloseTo(2.1, 9)
   // In world metres the terminal stands well clear of the monument.
-  expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(78.75, 9)
+  expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(189, 9)
 })
 
 test('offsetLngLat moves metres east/north', () => {
@@ -234,4 +234,24 @@ test('Asset validation rejects missing anchors and wrong dimensions', () => {
   expect(() =>
     validateStationAsset('repeater', 0 as LodIndex, syntheticAsset('repeater', 5), 0),
   ).toThrow(/height/)
+})
+
+test('Actual rendered instance matrices retain enlarged fixed dimensions at every heading', () => {
+  for (const family of ['repeater', 'room_server', 'companion', 'observer'] as const) {
+    const reference = family === 'observer' ? 1 : 2
+    const geometry = new THREE.BoxGeometry(1, reference, 1).translate(0, reference / 2, 0)
+    const material = new THREE.MeshBasicMaterial()
+    const mesh = new THREE.InstancedMesh(geometry, material, 1)
+    const ground = new THREE.Vector3(100, 150, 200)
+    for (const yaw of [0, Math.PI / 4, Math.PI]) {
+      writeInstanceTransform(mesh, 0, ground, stationScale(family), new THREE.Matrix4(), yaw)
+      const matrix = new THREE.Matrix4()
+      mesh.getMatrixAt(0, matrix)
+      expect(new THREE.Vector3().applyMatrix4(matrix).distanceTo(ground)).toBeLessThan(0.001)
+      expect(new THREE.Vector3(0, reference, 0).applyMatrix4(matrix).y - ground.y).toBe(family === 'observer' ? 90 : 180)
+    }
+    mesh.dispose()
+    geometry.dispose()
+    material.dispose()
+  }
 })

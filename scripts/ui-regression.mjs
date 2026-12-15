@@ -470,7 +470,7 @@ try {
           page,
           '/?engine=' +
             engine +
-            '&quality=quality&orbit=false&packetSize=12#map=17.5/57.78005/14.16028/-55/40',
+            '&quality=quality&orbit=false&packetSize=12#map=16.3/57.78005/14.16028/-55/40',
           fixture.site.name,
         )
         await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
@@ -479,7 +479,7 @@ try {
             const h = document.querySelector('.map-host')?.dataset
             return (
               h?.stationAssetSet === 'retro-v2' &&
-              h.stationWorldHeight === '75' &&
+              h.stationWorldHeight === '180' &&
               Number(h.stationDisplaced) >= 1 &&
               Number(h.stationCount) >= 3 &&
               Number(h.stationAccessory) >= 1 &&
