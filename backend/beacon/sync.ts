@@ -24,6 +24,7 @@ import {
   noteDroppedDb,
   noteDroppedQueue,
   noteQueued,
+  noteWsPacket,
   noteRejected,
   readDiagnostics,
   type DiagnosticsSnapshot,
@@ -230,7 +231,11 @@ function classifyError(e: unknown): 'http' | 'timeout' | 'too-large' | 'schema' 
  */
 export function startBeaconSync(
   onChange: () => void,
-  overrides?: {fetchFn?: FetchFn; pollIntervalMs?: number},
+  overrides?: {
+    fetchFn?: FetchFn
+    pollIntervalMs?: number
+    onLiveRows?: (rows: ObservationRow[]) => void
+  },
 ) {
   const enabled = config.BEACON_URL !== ''
   let lastPollAt: number | null = null
@@ -289,6 +294,12 @@ export function startBeaconSync(
     consecutiveDbFailures = 0
     noteQueued(queue.length)
     onChange()
+    try {
+      overrides?.onLiveRows?.(items)
+    } catch (error) {
+      // Persisted rows remain available through snapshot recovery.
+      console.error('Live traffic publication failed', error)
+    }
   }
 
   function enqueue(row: ObservationRow) {
@@ -351,6 +362,7 @@ export function startBeaconSync(
     e: Parameters<Parameters<typeof startBeaconStream>[2]['onPacketObservation']>[0],
   ) {
     if (stopping) return
+    noteWsPacket()
     if (
       !isUsableObservation(e.observation.pathLength.hopCount, e.observation.pathLength.hashSize)
     ) {

@@ -3,7 +3,8 @@ import {ClientOnly, createFileRoute} from '@tanstack/react-router'
 import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
-import {applySnapshotDelta, parseSnapshot} from '../shared/api'
+import {applySnapshotDelta, parseSnapshot, trafficMessageSchema} from '../shared/api'
+import {mergeTrafficMessages, trafficView, type TrafficBatch} from '../shared/liveTraffic'
 import {mapConfigSchema} from '../shared/mapConfig'
 import {effectiveTerrain, qualitySchema} from '../shared/quality'
 import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
@@ -48,6 +49,7 @@ function Display() {
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
+  const [trafficBatch, setTrafficBatch] = useState<TrafficBatch | undefined>(undefined)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
   const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
   const [idle, setIdle] = useState(false)
@@ -98,10 +100,13 @@ function Display() {
       socket.onmessage = (event) => {
         if (typeof event.data === 'string' && event.data !== 'changed') {
           try {
-            const next = applySnapshotDelta(
-              client.getQueryData<Snapshot>(key),
-              JSON.parse(event.data),
-            )
+            const payload: unknown = JSON.parse(event.data)
+            const traffic = trafficMessageSchema.safeParse(payload)
+            if (traffic.success) {
+              setTrafficBatch((previous) => mergeTrafficMessages(previous, traffic.data))
+              return
+            }
+            const next = applySnapshotDelta(client.getQueryData<Snapshot>(key), payload)
             if (next) {
               client.setQueryData<Snapshot>(key, next)
               return
@@ -114,7 +119,7 @@ function Display() {
         refresh = setTimeout(() => {
           refresh = undefined
           void client.invalidateQueries({queryKey: key}, {cancelRefetch: false})
-        }, 1000)
+        }, 100)
       }
       socket.onclose = () => {
         setLive(false)
@@ -133,10 +138,8 @@ function Display() {
   const data = query.data
   const mapData = useMemo(
     () =>
-      data && prefs.linkMode === 'quality'
-        ? {...data, links: data.qualityLinks ?? data.links}
-        : data,
-    [data, prefs.linkMode],
+      data ? trafficView(data, trafficBatch, prefs.linkMode) : data,
+    [data, trafficBatch, prefs.linkMode],
   )
   const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})

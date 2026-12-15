@@ -431,6 +431,106 @@ function historicalSignals(
   return data
 }
 
+function parseTrafficPath(raw: string | null): [string, string | null][] {
+  if (!raw) return []
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (!Array.isArray(value)) return []
+    return value
+      .filter(
+        (e): e is [string, string | null] =>
+          Array.isArray(e) &&
+          typeof e[0] === 'string' &&
+          (typeof e[1] === 'string' || e[1] === null),
+      )
+      .slice(0, 24)
+  } catch {
+    return []
+  }
+}
+
+type TrafficObservation = Pick<
+  Reception,
+  'id' | 'observerId' | 'time' | 'kind' | 'hops' | 'senderId' | 'packetHash'
+> & {resolvedPath: string | null}
+
+function observationLegs(
+  row: TrafficObservation,
+  ids: Set<string>,
+  resolve: (uuid: string) => string | null,
+): TrafficEvent[] {
+  const events: TrafficEvent[] = []
+  if (!ids.has(row.observerId)) return events
+  let previousId: string | undefined
+  const push = (from: string, to: string, confidence: Link['confidence']) => {
+    if (!ids.has(from) || !ids.has(to) || from === to) {
+      previousId = undefined
+      return
+    }
+    const pair = from + '>' + to
+    const id = row.packetHash
+      ? row.packetHash + '@' + Math.floor(row.time / 30000) + ':' + pair
+      : 'obs:' + row.id + ':' + pair
+    events.push({
+      id,
+      from,
+      to,
+      heardAt: row.time,
+      payloadType: Number.isInteger(row.kind) ? row.kind : null,
+      confidence,
+      ...(previousId && previousId !== id ? {previousId} : {}),
+    })
+    previousId = id
+  }
+  if (row.hops === 0) {
+    if (row.senderId && /^[0-9a-f]{64}$/i.test(row.senderId))
+      push(row.senderId, row.observerId, row.kind === 4 ? 'direct-advert' : 'inferred')
+    return events
+  }
+  const resolved = parseTrafficPath(row.resolvedPath)
+  if (resolved.length !== row.hops) return events
+  const chain = resolved.map(([confidence, uuid]) =>
+    confidence === 'high' && uuid ? resolve(uuid) : null,
+  )
+  chain.push(row.observerId)
+  for (let i = 1; i < chain.length; i++) {
+    const from = chain[i - 1]
+    const to = chain[i]
+    if (from && to) push(from, to, 'inferred')
+    else previousId = undefined
+  }
+  return events
+}
+
+/** Fast path after committed WebSocket observations: reuse the published
+ * geographic scope, read only affected rows, and apply the same
+ * attribution and conflict checks as the historical snapshot. */
+export function liveTrafficEvents(
+  rows: ObservationRow[],
+  nodes: Node[],
+  now = Date.now(),
+): TrafficEvent[] {
+  const ids = new Set(nodes.map((node) => node.id))
+  const query = db.query<TrafficObservation, [string, string, number, number]>(
+    `SELECT id,observerId,time,kind,hops,senderId,packetHash,resolvedPath FROM observations o
+     WHERE o.packetHash=? AND o.observerId=? AND o.time=? AND o.live=1
+     AND (o.hops=0 OR o.hashSize IN (2,3))
+     AND NOT EXISTS (SELECT 1 FROM observations bad
+       WHERE bad.packetHash=o.packetHash AND bad.time>=? AND bad.time<=o.time
+       AND bad.resolvedConfidence IN ('ambiguous','conflict'))`,
+  )
+  const resolveNode = db.query<{id: string}, [string]>('SELECT id FROM nodes WHERE uuid=?')
+  const events = new Map<string, TrafficEvent>()
+  for (const row of rows) {
+    if (!row.live || row.time < now - TRAFFIC_EVENT_WINDOW_MS || row.time > now) continue
+    const stored = query.get(row.packetHash, row.observerId, row.time, now - LINK_WINDOW_MS)
+    if (!stored) continue
+    for (const event of observationLegs(stored, ids, (uuid) => resolveNode.get(uuid)?.id ?? null))
+      events.set(event.id, event)
+  }
+  return [...events.values()].sort((a, b) => a.heardAt - b.heardAt).slice(-MAX_TRAFFIC_EVENTS)
+}
+
 export function snapshot(source: Snapshot['source'], cacheQuality = false): Snapshot {
   const now = Date.now(),
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
@@ -531,71 +631,9 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
   // nothing, as does anything after it that cannot anchor both ends.
   // 1-byte relayed hashes never reach storage. Every arch fades out over
   // LINK_WINDOW_MS unless a new packet refreshes the pair.
-  const FULL_KEY = /^[0-9a-f]{64}$/i
-  const nodeIdFor = (uuid: string): string | null => nodeByUuid.get(uuid) ?? null
-  const parsePath = (raw: string | null): [string, string | null][] => {
-    if (!raw) return []
-    try {
-      const value: unknown = JSON.parse(raw)
-      if (!Array.isArray(value)) return []
-      return value
-        .filter(
-          (e): e is [string, string | null] =>
-            Array.isArray(e) &&
-            typeof e[0] === 'string' &&
-            (typeof e[1] === 'string' || e[1] === null),
-        )
-        .slice(0, 24)
-    } catch {
-      return []
-    }
-  }
   const seenPairs = new Set<string>()
   const trafficEvents: TrafficEvent[] = []
   const seenEvents = new Set<string>()
-  const pushLeg = (
-    from: string,
-    to: string,
-    time: number,
-    confidence: Link['confidence'],
-    payloadType: number,
-    packetHash: string | null,
-    observationId: number,
-  ) => {
-    if (!ids.has(from) || !ids.has(to) || from === to) return
-    const pair = from + '>' + to
-    // Do not collapse distinct packets just because their endpoints match.
-    // As with logical packets, correlate the same hash across observers in a 30 s bucket.
-    const eventId = packetHash
-      ? packetHash + '@' + Math.floor(time / 30000) + ':' + pair
-      : 'obs:' + observationId + ':' + pair
-    if (
-      time >= now - TRAFFIC_EVENT_WINDOW_MS &&
-      time <= now &&
-      trafficEvents.length < MAX_TRAFFIC_EVENTS &&
-      !seenEvents.has(eventId)
-    ) {
-      seenEvents.add(eventId)
-      trafficEvents.push({
-        id: eventId,
-        from,
-        to,
-        heardAt: time,
-        payloadType: Number.isInteger(payloadType) ? payloadType : null,
-        confidence,
-      })
-    }
-    if (seenPairs.has(pair)) return
-    seenPairs.add(pair)
-    links.push({
-      id: pair + '@' + String(time),
-      from,
-      to,
-      time,
-      confidence,
-      payloadType: Number.isInteger(payloadType) ? payloadType : null,
-    })
-  }
   const linkCandidates = db
     .query<Reception & {resolvedPath: string | null}, [number, number]>(
       `SELECT id,observerId,time,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,packetHash,resolvedPath FROM observations o
@@ -606,32 +644,28 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
        ORDER BY o.time DESC,o.id DESC LIMIT 1000`,
     )
     .all(now - LINK_WINDOW_MS, now - LINK_WINDOW_MS)
-  for (const r of linkCandidates) {
-    if (!ids.has(r.observerId)) continue
-    if (r.hops === 0) {
-      if (!r.senderId || !FULL_KEY.test(r.senderId) || r.senderId === r.observerId) continue
-      pushLeg(
-        r.senderId,
-        r.observerId,
-        r.time,
-        r.kind === 4 ? 'direct-advert' : 'inferred',
-        r.kind,
-        r.packetHash,
-        r.id,
-      )
-      continue
-    }
-    const resolved = parsePath(r.resolvedPath)
-    if (resolved.length !== r.hops) continue
-    const chain: (string | null)[] = resolved.map(([confidence, uuid]) =>
-      confidence === 'high' && uuid ? nodeIdFor(uuid) : null,
-    )
-    chain.push(r.observerId)
-    for (let i = 1; i < chain.length; i++) {
-      const from = chain[i - 1]
-      const to = chain[i]
-      if (!from || !to) continue
-      pushLeg(from, to, r.time, 'inferred', r.kind, r.packetHash, r.id)
+  for (const row of linkCandidates) {
+    for (const event of observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null)) {
+      if (
+        event.heardAt >= now - TRAFFIC_EVENT_WINDOW_MS &&
+        event.heardAt <= now &&
+        trafficEvents.length < MAX_TRAFFIC_EVENTS &&
+        !seenEvents.has(event.id)
+      ) {
+        seenEvents.add(event.id)
+        trafficEvents.push(event)
+      }
+      const pair = event.from + '>' + event.to
+      if (seenPairs.has(pair)) continue
+      seenPairs.add(pair)
+      links.push({
+        id: pair + '@' + event.heardAt,
+        from: event.from,
+        to: event.to,
+        time: event.heardAt,
+        confidence: event.confidence,
+        payloadType: event.payloadType,
+      })
     }
   }
   const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality)
@@ -683,7 +717,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     observers,
     recent,
     links: presentation.links,
-    trafficEvents: trafficEvents.reverse(),
+    trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
     qualityLinks: presentation.qualityLinks,
     packets,
     siteStats: {

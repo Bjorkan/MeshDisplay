@@ -1,8 +1,9 @@
 import {resolve} from 'node:path'
 import {config, mapConfig} from './backend/config'
-import {closeDatabase, prune, snapshot} from './backend/database'
+import {closeDatabase, liveTrafficEvents, prune, snapshot, type ObservationRow} from './backend/database'
 import {createSnapshotCache, snapshotDelta} from './backend/snapshotCache'
 import type {Snapshot} from './src/shared/types'
+import {noteLivePublished} from './backend/diagnostics'
 import {createHttpHandler} from './backend/http'
 import {startBeaconSync} from './backend/beacon/sync'
 
@@ -19,9 +20,12 @@ if (!apiOnly) {
   if (!handler?.fetch) throw new Error('Missing TanStack server build; run bun run build')
 }
 let dirty = true
-const beacon = startBeaconSync(() => {
-  dirty = true
-})
+const beacon = startBeaconSync(
+  () => {
+    dirty = true
+  },
+  {onLiveRows: publishTraffic},
+)
 const snapshots = createSnapshotCache(() => snapshot(beacon.state(), true))
 let published: Snapshot | undefined
 let publishedBody: string | undefined
@@ -61,6 +65,27 @@ const server = Bun.serve({
     closeOnBackpressureLimit: true,
   },
 })
+const sentTraffic = new Map<string, number>()
+function publishTraffic(rows: ObservationRow[]) {
+  if (!connections) return
+  const now = Date.now()
+  const scope = published ?? snapshots.get().snapshot
+  for (const [id, at] of sentTraffic) if (now - at > 60000) sentTraffic.delete(id)
+  const events = liveTrafficEvents(rows, scope.nodes, now).filter((event) => {
+    if (sentTraffic.has(event.id)) return false
+    sentTraffic.set(event.id, now)
+    return true
+  })
+  // Separate low-latency event messages; never advance the snapshot generation.
+  for (let i = 0; i < events.length; i += 32) {
+    const batch = events.slice(i, i + 32)
+    server.publish(
+      'changes',
+      JSON.stringify({type: 'traffic-events', generatedAt: now, events: batch}),
+    )
+    noteLivePublished(batch.length, now)
+  }
+}
 const notify = setInterval(() => {
   if (!connections) return
   const now = Date.now()

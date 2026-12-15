@@ -24,6 +24,8 @@ export function healthResponse(details: DetailsState): Response {
     reconnectAttempt: d.reconnectAttempt,
     uptimeSec: Math.floor(process.uptime()),
     snapshotVersion: SNAPSHOT_VERSION,
+    lastBeaconEventAt: d.lastEventAt,
+    lastPollAt: d.lastPollAt,
     ingestion: d.diagnostics,
   })
 }

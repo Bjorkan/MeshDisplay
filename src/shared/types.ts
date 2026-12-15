@@ -89,6 +89,8 @@ export type TrafficEvent = {
   heardAt: number
   payloadType: number | null
   confidence: Link['confidence']
+  /** Previous consecutive resolved hop of the same packet, if available. */
+  previousId?: string
 }
 export type Snapshot = {
   version: number
@@ -99,6 +101,8 @@ export type Snapshot = {
   recent: Reception[]
   links: Link[]
   trafficEvents?: TrafficEvent[]
+  /** Client-only live delivery clock, separate from snapshot generation. */
+  trafficGeneratedAt?: number
   qualityLinks?: Link[]
   packets: LogicalPacket[]
   siteStats: SiteStats

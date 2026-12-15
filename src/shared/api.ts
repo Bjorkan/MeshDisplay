@@ -88,7 +88,14 @@ const trafficEventSchema = z.object({
   heardAt: z.number(),
   payloadType: z.number().int().nullable(),
   confidence: z.enum(['inferred', 'direct-advert']),
+  previousId: z.string().optional(),
 })
+export const trafficMessageSchema = z.object({
+  type: z.literal('traffic-events'),
+  generatedAt: z.number(),
+  events: z.array(trafficEventSchema).max(MAX_TRAFFIC_EVENTS),
+})
+export type TrafficMessage = z.infer<typeof trafficMessageSchema>
 const logicalPacketSchema = z.object({
   id: z.string(),
   hash: z.string().nullable(),
