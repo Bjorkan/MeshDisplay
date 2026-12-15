@@ -5,7 +5,7 @@ import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {applySnapshotDelta, parseSnapshot} from '../shared/api'
 import {mapConfigSchema} from '../shared/mapConfig'
-import {qualitySchema} from '../shared/quality'
+import {effectiveTerrain, qualitySchema} from '../shared/quality'
 import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
 
@@ -16,6 +16,7 @@ const search = z.object({
   traffic: z.boolean().catch(true),
   orbit: z.boolean().catch(false),
   quality: qualitySchema.optional().catch(undefined),
+  terrain: z.boolean().optional().catch(undefined),
   theme: themeSchema.catch('day'),
   weather: weatherSchema.catch('clear'),
   season: seasonSchema.catch('auto'),
@@ -56,8 +57,13 @@ function Display() {
   })
   const effectiveMapConfig = useMemo(() => {
     if (!mapSettings.data) return undefined
-    return {...mapSettings.data, quality: prefs.quality ?? mapSettings.data.quality}
-  }, [mapSettings.data, prefs.quality])
+    const quality = prefs.quality ?? mapSettings.data.quality
+    return {
+      ...mapSettings.data,
+      quality,
+      terrainEnabled: effectiveTerrain(mapSettings.data.terrainEnabled, quality, prefs.terrain),
+    }
+  }, [mapSettings.data, prefs.quality, prefs.terrain])
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
@@ -345,6 +351,25 @@ function Display() {
                 {qualitySchema.options.map((quality) => (
                   <option key={quality}>{quality}</option>
                 ))}
+              </select>
+              <label>Terrain</label>
+              <select
+                aria-label="Terrain detail"
+                disabled={!mapSettings.data?.terrainEnabled}
+                value={prefs.terrain === undefined ? 'auto' : String(prefs.terrain)}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({
+                      ...old,
+                      terrain: event.target.value === 'auto' ? undefined : event.target.value === 'true',
+                    }),
+                    replace: true,
+                  })
+                }
+              >
+                <option value="auto">Profile default</option>
+                <option value="false">Flat map</option>
+                <option value="true">Real 3D terrain</option>
               </select>
               <label>Lighting</label>
               <select

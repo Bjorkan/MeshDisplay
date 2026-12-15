@@ -87,9 +87,11 @@ export function Scene(props: Props) {
         center: [lon, lat],
         zoom: Math.max(5, Math.min(15, Math.log2(32000 / Math.max(1, radiusKm)))),
         hash: 'map',
-        pitch: 55,
+        pitch: Math.min(55, quality.maxPitch),
         bearing: -25,
-        maxPitch: 75,
+        maxPitch: quality.maxPitch,
+        // Avoid worker-side subdivision at every overzoomed level in the low-end profile.
+        ...(mapConfig.quality === 'performance' ? {zoomLevelsToOverscale: 24} : {}),
         renderWorldCopies: false,
         pixelRatio: Math.min(window.devicePixelRatio || 1, quality.pixelRatio),
         canvasContextAttributes: {antialias: quality.antialias},
@@ -354,6 +356,12 @@ export function Scene(props: Props) {
         return
       rebuildAfterLoss = false
       disposeLayers()
+      if (quality.tileLod) {
+        const [levels, ratio] = quality.tileLod
+        for (const id of [DEM, RELIEF, VECTOR]) {
+          if (map.getSource(id)) map.setSourceTileLodParams(levels, ratio, id)
+        }
+      }
       if (mapConfig.vectorEnabled) {
         if (quality.water > 0) {
           waterLayer = new WaterLayer({
@@ -393,7 +401,11 @@ export function Scene(props: Props) {
         map,
         () => latest.current.data.nodes,
         {lat, lon},
-        {terrainEnabled: mapConfig.terrainEnabled, exaggeration: mapConfig.exaggeration},
+        {
+          terrainEnabled: mapConfig.terrainEnabled,
+          exaggeration: mapConfig.exaggeration,
+          deferMovement: mapConfig.quality !== 'quality',
+        },
         () => {
           if (!disposed) setReprTick((tick) => tick + 1)
         },
@@ -516,14 +528,18 @@ export function Scene(props: Props) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !map.style || !loaded) return
-    updateStationLabels(
+    const update = () => updateStationLabels(
       map,
       latest.current.data.nodes,
       selectedId,
       labels,
       stationModelsRef.current?.getRepresentations(),
     )
-    map.triggerRepaint()
+    if (map.isZooming()) {
+      map.once('moveend', update)
+      return () => { map.off('moveend', update) }
+    }
+    update()
   }, [geometrySignature, labels, selectedId, loaded, reprTick])
 
   useEffect(() => {

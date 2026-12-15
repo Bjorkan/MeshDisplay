@@ -40,7 +40,11 @@ const MAX_STATIONS = 500
 const OFFSCREEN_MARGIN_PX = 100
 
 export type StationSite = {lat: number; lon: number}
-export type StationTerrain = {terrainEnabled: boolean; exaggeration: number}
+export type StationTerrain = {
+  terrainEnabled: boolean
+  exaggeration: number
+  deferMovement?: boolean
+}
 
 /** Beacon nodes with usable map positions, newest reporting roles kept as-is. */
 export function stationModelNodes(nodes: Node[]): Node[] {
@@ -141,6 +145,7 @@ class StationLandmarksModule implements LayerModule {
   private readonly elevationSamples = new Map<string, number | null>()
   private sampledZoom = -1
   private lastSync = -Infinity
+  private settleTimer: ReturnType<typeof setTimeout> | undefined
   private readonly retryAfter = new Map<string, number>()
   private map: LibreMap | undefined
   private attached = false
@@ -174,14 +179,27 @@ class StationLandmarksModule implements LayerModule {
     // and when DEM tiles arrive. Commits are signature-guarded, so idle
     // frames never rewrite instances or the shared placement registry.
     map.on('move', this.invalidate)
-    map.on('moveend', this.invalidate)
+    map.on('moveend', this.onMoveEnd)
     map.on('resize', this.invalidate)
     map.on('sourcedata', this.sourceChanged)
   }
 
   private readonly invalidate = () => {
     this.dirty = true
-    this.map?.triggerRepaint()
+    if (!this.waitingForCamera()) this.map?.triggerRepaint()
+  }
+
+  private waitingForCamera(): boolean {
+    return !!this.map && (this.map.isZooming() || (this.terrain.deferMovement && this.map.isMoving()))
+  }
+
+  private readonly onMoveEnd = () => {
+    clearTimeout(this.settleTimer)
+    this.dirty = true
+    this.settleTimer = setTimeout(() => {
+      this.settleTimer = undefined
+      this.invalidate()
+    }, 120)
   }
 
   private readonly sourceChanged = (event: {sourceId?: string}) => {
@@ -202,7 +220,7 @@ class StationLandmarksModule implements LayerModule {
     this.root.scale.setScalar(this.siteFrame.origin.scale / origin.scale)
     this.root.updateMatrixWorld(true)
     const now = performance.now()
-    if (this.dirty && now - this.lastSync >= 100) {
+    if (this.dirty && !this.waitingForCamera() && !this.settleTimer && now - this.lastSync >= 100) {
       this.lastSync = now
       this.dirty = false
       this.synchronize()
@@ -215,14 +233,15 @@ class StationLandmarksModule implements LayerModule {
   }
 
   frame() {
-    return this.dirty ? 100 : false
+    return this.dirty && !this.waitingForCamera() && !this.settleTimer ? 100 : false
   }
 
   onRemove() {
     this.disposed = true
     this.attached = false
     this.map?.off('move', this.invalidate)
-    this.map?.off('moveend', this.invalidate)
+    this.map?.off('moveend', this.onMoveEnd)
+    clearTimeout(this.settleTimer)
     this.map?.off('resize', this.invalidate)
     this.map?.off('sourcedata', this.sourceChanged)
     this.elevationSamples.clear()

@@ -44,7 +44,7 @@ test('buildings are a single OpenFreeMap wall system', () => {
   expect('detailed-buildings' in (style.sources || {})).toBe(false)
 })
 
-test('performance profile retains terrain and native buildings without heavy source layers', () => {
+test('performance profile supports optional terrain and uses native building footprints', () => {
   const config = mapConfigSchema.parse({
     quality: 'performance',
     terrainEnabled: true,
@@ -62,5 +62,9 @@ test('performance profile retains terrain and native buildings without heavy sou
   expect(style.sources.woodland).toBeUndefined()
   expect(style.sources['environment-infrastructure']).toBeUndefined()
   expect(style.sources['relief-elevation']).toBeUndefined()
-  expect(style.layers.some((layer) => layer.id === 'building-blocks')).toBe(true)
+  expect(style.layers.some((layer) => layer.id === 'building-blocks')).toBe(false)
+  expect(style.layers.some((layer) => layer.id === 'building-footprints')).toBe(true)
+  expect(style.layers.some((layer) => layer.id === 'map-pois')).toBe(false)
+  expect(style.sources.landscape).toMatchObject({maxzoom: 14})
+  expect(style.sources.elevation).toMatchObject({maxzoom: 13})
 })

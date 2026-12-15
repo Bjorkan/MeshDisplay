@@ -156,6 +156,7 @@ export function stationLayer(
       map = instance
       scene.add(root)
       map.on('move', invalidate)
+      map.on('moveend', invalidate)
       map.on('sourcedata', sourceChanged)
     },
     update() {
@@ -178,7 +179,8 @@ export function stationLayer(
         dirty = true
       previous = view
       placementVersion = currentVersion
-      if (dirty && now - lastSample >= 100) {
+      const moving = !!map && (map.isZooming() || (config.quality !== 'quality' && map.isMoving()))
+      if (dirty && !moving && now - lastSample >= 100) {
         lastSample = now
         dirty = false
         synchronize()
@@ -205,7 +207,7 @@ export function stationLayer(
       return trafficFrameDelay(
         Array.from(visuals.values(), (visual) => visual.time),
         Date.now(),
-        dirty,
+        dirty && !map?.isZooming() && !(config.quality !== 'quality' && map?.isMoving()),
         reducedMotion,
         LINK_WINDOW_MS,
         TRAFFIC_PULSE_WINDOW_MS,
@@ -213,6 +215,7 @@ export function stationLayer(
     },
     onRemove() {
       map?.off('move', invalidate)
+      map?.off('moveend', invalidate)
       map?.off('sourcedata', sourceChanged)
       lastGood.clear()
       clearObjects()

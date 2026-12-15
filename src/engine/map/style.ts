@@ -22,6 +22,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         url: config.demUrl,
         encoding: 'terrarium',
         tileSize: 512,
+        ...(quality.demMaxZoom === undefined ? {} : {maxzoom: quality.demMaxZoom}),
         attribution: config.demAttribution,
       },
       [RELIEF]: {
@@ -34,6 +35,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       [VECTOR]: {
         type: 'vector',
         url: config.vectorUrl,
+        ...(quality.vectorMaxZoom === undefined ? {} : {maxzoom: quality.vectorMaxZoom}),
         attribution: config.vectorAttribution,
       },
     },
@@ -168,13 +170,12 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
   }
   if (config.vectorEnabled && config.quality === 'performance') {
     const buildings = style.layers.findIndex((layer) => layer.id === 'building-blocks')
-    style.layers.splice(buildings, 0, {
+    style.layers.splice(buildings, 1, {
       id: 'building-footprints',
       type: 'fill',
       source: VECTOR,
       'source-layer': 'building',
       minzoom: 13,
-      maxzoom: quality.buildingZoom,
       paint: {'fill-color': '#c7bfaa', 'fill-antialias': false},
     })
   }
@@ -183,6 +184,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       ['map-places', 'place', 10],
       ['map-pois', 'poi', 17],
     ] as const) {
+      if (config.quality === 'performance' && id === 'map-pois') continue
       style.layers.push({
         id,
         type: 'symbol',
@@ -213,6 +215,17 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           'text-halo-color-transition': {duration: 500, delay: 0},
         },
       })
+    }
+  }
+  if (config.quality === 'performance') {
+    // Dense minor roads remain visible only in the higher fidelity profiles.
+    const roads = style.layers.find((layer) => layer.id === 'roads')
+    if (roads?.type === 'line') {
+      roads.filter = [
+        'in',
+        ['get', 'class'],
+        ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential']],
+      ]
     }
   }
   if (!quality.hillshade) {

@@ -1,4 +1,5 @@
 import {expect, test} from 'bun:test'
+import {effectiveTerrain} from '../src/shared/quality'
 import {stationGeometrySignature, trafficFrameDelay} from '../src/engine/map/performance'
 
 const delay = (times: number[], now: number, dirty = false, reducedMotion = false) =>
@@ -19,4 +20,12 @@ test('station geometry ignores packet timestamps and order but detects movement'
   const before = stationGeometrySignature([a, b])
   expect(stationGeometrySignature([{...b, lastSeen: 200}, a])).toBe(before)
   expect(stationGeometrySignature([a, {...b, lon: 14.1}])).not.toBe(before)
+})
+
+test('low-end map defaults flat while other profiles preserve DEM and server disable wins', () => {
+  expect(effectiveTerrain(true, 'performance')).toBe(false)
+  expect(effectiveTerrain(true, 'performance', true)).toBe(true)
+  expect(effectiveTerrain(true, 'balanced')).toBe(true)
+  expect(effectiveTerrain(true, 'quality', false)).toBe(false)
+  expect(effectiveTerrain(false, 'quality', true)).toBe(false)
 })

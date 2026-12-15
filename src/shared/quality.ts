@@ -15,7 +15,12 @@ export const qualityProfiles = {
     occlusion: false,
     weather: false,
     hillshade: false,
-    buildingZoom: 17,
+    buildingZoom: 24,
+    terrainByDefault: false,
+    maxPitch: 40,
+    demMaxZoom: 13,
+    vectorMaxZoom: 14,
+    tileLod: [2, 1.5],
     diagnosticsMs: 2000,
   },
   balanced: {
@@ -30,6 +35,11 @@ export const qualityProfiles = {
     weather: true,
     hillshade: true,
     buildingZoom: 14,
+    terrainByDefault: true,
+    maxPitch: 55,
+    demMaxZoom: 15,
+    vectorMaxZoom: undefined,
+    tileLod: [3, 2],
     diagnosticsMs: 1000,
   },
   quality: {
@@ -44,6 +54,20 @@ export const qualityProfiles = {
     weather: true,
     hillshade: true,
     buildingZoom: 13,
+    terrainByDefault: true,
+    maxPitch: 75,
+    demMaxZoom: undefined,
+    vectorMaxZoom: undefined,
+    tileLod: undefined,
     diagnosticsMs: 500,
   },
 } as const
+
+/** A server-disabled DEM is never re-enabled by a browser preference. */
+export function effectiveTerrain(
+  serverEnabled: boolean,
+  quality: Quality,
+  override?: boolean,
+): boolean {
+  return serverEnabled && (override ?? qualityProfiles[quality].terrainByDefault)
+}

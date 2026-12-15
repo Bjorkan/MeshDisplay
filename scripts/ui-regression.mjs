@@ -183,10 +183,10 @@ try {
   await scenario('performance-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
     await ready(
       page,
-      '/?quality=performance&orbit=false#map=17/57.782/14.162/-28/52',
+      '/?quality=performance&orbit=false#map=14/57.782/14.162/-28/40',
       fixture.site.name,
     )
-    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 30000})
     const host = page.locator('.map-host')
     await page.waitForFunction(() => {
       const h = document.querySelector('.map-host')?.dataset
@@ -215,6 +215,13 @@ try {
         return {gaps, tasks}
       }
     })
+    // Exercise real scroll zoom across the building/POI tile thresholds before dragging.
+    await page.mouse.move(640, 400)
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, -180)
+      await page.waitForTimeout(100)
+    }
+    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.cameraZoom) >= 16)
     for (let i = 0; i < 3; i++) {
       await page.mouse.move(640, 400)
       await page.mouse.down()
@@ -240,6 +247,7 @@ try {
       assert.ok(metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS), 'City pan froze')
     }
     assert.equal(await host.getAttribute('data-quality'), 'performance')
+    assert.equal(await page.locator('.world').getAttribute('data-terrain'), 'disabled')
   })
 
   await scenario('landmark', {width: 1280, height: 800}, fixture, async (page) => {
