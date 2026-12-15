@@ -4,7 +4,8 @@ import {lazy, Suspense, useEffect, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {parseSnapshot} from '../shared/api'
-import {useTerrainInfo} from '../engine/terrain/useTerrain'
+import {mapConfigSchema} from '../shared/mapConfig'
+import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
@@ -13,6 +14,9 @@ const search = z.object({
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
   orbit: z.boolean().catch(true),
+  theme: themeSchema.catch('day'),
+  weather: weatherSchema.catch('clear'),
+  season: seasonSchema.catch('auto'),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -33,8 +37,21 @@ function Display() {
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
+  const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
+  const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
   const [idle, setIdle] = useState(false)
-  const terrainInfo = useTerrainInfo()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
+  const mapSettings = useQuery({
+    queryKey: ['map-config'],
+    queryFn: async ({signal}) => {
+      const response = await fetch('/api/map/config', {signal})
+      if (!response.ok) throw new Error('Map configuration unavailable')
+      return mapConfigSchema.parse(await response.json())
+    },
+    staleTime: Infinity,
+    refetchInterval: (query) => (query.state.status === 'error' ? 10000 : false),
+  })
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
@@ -70,7 +87,7 @@ function Display() {
     }
   }, [client])
   const data = query.data
-  const toggle = (name: keyof typeof prefs) =>
+  const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) =>
     void navigate({search: (old) => ({...old, selected: id ?? undefined}), replace: true})
@@ -111,10 +128,6 @@ function Display() {
       window.removeEventListener('keydown', wake)
     }
   }, [prefs.kiosk])
-  const full = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-    else void document.documentElement.requestFullscreen?.().catch(() => {})
-  }
   if (!data)
     return (
       <main className="loading">
@@ -138,37 +151,47 @@ function Display() {
     15: 'Custom',
   }
   return (
-    <main className={'display' + (idle && prefs.kiosk ? ' idle' : '')}>
+    <main
+      className={'display' + (prefs.kiosk ? ' kiosk' : '') + (idle && prefs.kiosk ? ' idle' : '')}
+    >
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
-          <Scene
-            data={data}
-            labels={prefs.labels}
-            traffic={prefs.traffic}
-            orbit={prefs.orbit && !prefs.selected}
-            selectedId={prefs.selected}
-            onSelect={select}
-          />
+          {mapSettings.data ? (
+            <Scene
+              data={data}
+              creditsHost={creditsHost}
+              fullscreenHost={fullscreenHost}
+              mapConfig={mapSettings.data}
+              appearance={{theme: prefs.theme, weather: prefs.weather, season: prefs.season}}
+              labels={prefs.labels}
+              traffic={prefs.traffic}
+              orbit={prefs.orbit && !prefs.selected}
+              selectedId={prefs.selected}
+              onSelect={select}
+            />
+          ) : (
+            <div className="loading">Waiting for map configuration…</div>
+          )}
         </Suspense>
       </div>
       <header className="header">
         <div>
-          <div className="eyebrow">MESHCORE NETWORK / LIVE</div>
+          <div className="eyebrow">MESHCORE / LIVE</div>
           <h1>{data.site.name}</h1>
-          <div className="muted">{data.site.radiusKm} km radius · geographic view</div>
+          <div className="muted">{data.site.radiusKm} km radius</div>
         </div>
         <div className="metrics">
           <div>
             <strong>{data.siteStats.nodes}</strong>
-            <span>Mapped nodes*</span>
+            <span>Nodes*</span>
           </div>
           <div>
             <strong>{active}</strong>
-            <span>Live observers*</span>
+            <span>Observers*</span>
           </div>
           <div>
             <strong>{data.siteStats.receptionsPerMinute}</strong>
-            <span>Receptions/min*</span>
+            <span>Rx/min*</span>
           </div>
         </div>
         <div
@@ -178,25 +201,36 @@ function Display() {
           {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.source.toUpperCase()}
         </div>
       </header>
-      <aside className="activity">
-        <h2>Radio activity</h2>
-        <p className="muted">Upstream feed · all subscribed observers</p>
-        {data.recent.length ? (
-          data.recent.slice(0, 7).map((p) => (
-            <div className="event" key={p.id}>
-              <span>
-                {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
-              </span>
-              <small>
-                {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}
-                {p.rssi === null ? 'RSSI —' : p.rssi + ' dBm'}
-              </small>
-            </div>
-          ))
-        ) : (
-          <p className="muted">Waiting for observer traffic</p>
-        )}
-      </aside>
+      {!prefs.kiosk && activityOpen && (
+        <aside className="activity" aria-label="Radio activity">
+          <div className="panel-heading">
+            <h2>Radio activity</h2>
+            <button
+              type="button"
+              aria-label="Close radio activity"
+              onClick={() => setActivityOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          <p className="muted">Upstream feed · all subscribed observers</p>
+          {data.recent.length ? (
+            data.recent.slice(0, 7).map((p) => (
+              <div className="event" key={p.id}>
+                <span>
+                  {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
+                </span>
+                <small>
+                  {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}
+                  {p.rssi === null ? 'RSSI —' : p.rssi + ' dBm'}
+                </small>
+              </div>
+            ))
+          ) : (
+            <p className="muted">Waiting for observer traffic</p>
+          )}
+        </aside>
+      )}
       {(() => {
         const focus = resolveFocus(
           data.nodes,
@@ -220,17 +254,10 @@ function Display() {
         <div className="legend">
           <span>● Direct advert</span>
           <span>◇ Inferred source relationship</span>
-          <span>— Neighbor report</span>
           <small>
-            * Site-local within {data.site.radiusKm} km. Upstream: {data.receptionsPerMinute}
-            /min across {data.observers.length} observers. Excludes single-byte paths. Animation is
-            illustrative.
+            * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
+            observers · Illustrative links
           </small>
-          {terrainInfo.data?.enabled && (
-            <small title={terrainInfo.data.attribution ?? undefined}>
-              {terrainInfo.data.attribution}
-            </small>
-          )}
         </div>
         <div className="controls">
           {!prefs.kiosk &&
@@ -239,13 +266,105 @@ function Display() {
                 {n}
               </button>
             ))}
+          {!prefs.kiosk && (
+            <>
+              <button
+                type="button"
+                aria-expanded={activityOpen}
+                onClick={() => setActivityOpen((open) => !open)}
+              >
+                Activity
+              </button>
+              <button
+                type="button"
+                aria-expanded={settingsOpen}
+                onClick={() => setSettingsOpen((open) => !open)}
+              >
+                Settings
+              </button>
+            </>
+          )}
+          {!prefs.kiosk && settingsOpen && (
+            <section className="settings-panel" aria-label="Map settings">
+              <div className="panel-heading">
+                <h2>Map settings</h2>
+                <button
+                  type="button"
+                  aria-label="Close map settings"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <label>Lighting</label>
+              <select
+                aria-label="Lighting theme"
+                value={prefs.theme}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, theme: themeSchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {themeSchema.options.map((theme) => (
+                  <option key={theme}>{theme}</option>
+                ))}
+              </select>
+              <label>Illustrative weather</label>
+              <select
+                aria-label="Illustrative weather"
+                value={prefs.weather}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, weather: weatherSchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {weatherSchema.options.map((weather) => (
+                  <option key={weather}>{weather}</option>
+                ))}
+              </select>
+              <label>Season</label>
+              <select
+                aria-label="Vegetation season"
+                value={prefs.season}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, season: seasonSchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {seasonSchema.options.map((season) => (
+                  <option key={season}>{season}</option>
+                ))}
+              </select>
+            </section>
+          )}
+          {!prefs.kiosk && data.nodes.length > 0 && (
+            <select
+              aria-label="Select station"
+              value={prefs.selected ?? ''}
+              onChange={(event) => select(event.target.value || null)}
+            >
+              <option value="">Select station…</option>
+              {data.nodes
+                .filter((node) => node.lat != null && node.lon != null)
+                .map((node) => (
+                  <option key={node.id} value={node.id}>
+                    {node.name}
+                  </option>
+                ))}
+            </select>
+          )}
           <button type="button" onClick={() => toggle('kiosk')}>
             {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
           </button>
-          <button type="button" onClick={full}>
-            Fullscreen
-          </button>
+          <div className="native-fullscreen" ref={setFullscreenHost} />
         </div>
+        <div className="map-meta" ref={setCreditsHost} />
       </footer>
     </main>
   )

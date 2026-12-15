@@ -7,7 +7,6 @@ import {
   nodeRow,
   observerRow,
   packetRow,
-  replaceNeighbors,
   resolveNodeUuid,
   resolveObserverKey,
   setObserverNode,
@@ -56,13 +55,27 @@ export function lastHopFromPath(pathBytes: string, hashSize: number): string | n
 }
 
 /**
- * The 1-byte path-hash rule: observations whose remaining path uses
- * single-byte hop identifiers are dropped entirely. A 2-hex-char prefix
- * matches hundreds of keys and any attribution from it is a guess.
- * Zero-hop receptions carry no path and are unaffected.
+ * What may enter the database. A direct reception (zero hops, no prior jumps)
+ * is certain — the reporting observer heard the sender itself — so it is
+ * always stored, even with a 1-byte path hash. Relayed observations are only
+ * stored with 2- or 3-byte hashes; 1-byte relayed paths are ambiguous by
+ * construction and never logged.
  */
 export function isUsableObservation(hopCount: number, hashSize: number): boolean {
-  return hopCount <= 0 || hashSize > 1
+  return hopCount === 0 || hashSize === 2 || hashSize === 3
+}
+
+/**
+ * Compact per-hop resolution for storage: [[confidence, nodeUuid|null], ...]
+ * in path order. Only "high" with a single node can later confirm a jump.
+ */
+function packResolvedPath(
+  resolvedPath: {confidence: string; nodes: {id: string}[]}[] | null | undefined,
+): string | null {
+  if (!resolvedPath?.length) return null
+  return JSON.stringify(
+    resolvedPath.slice(0, 24).map((h) => [h.confidence, h.nodes[0]?.id ?? null]),
+  ).slice(0, 4096)
 }
 
 export function adaptWsObservation(
@@ -82,12 +95,14 @@ export function adaptWsObservation(
     kind: e.packet.payloadType,
     route: e.packet.routeType === 2 || e.packet.routeType === 3 ? 'D' : 'F',
     hops,
+    hashSize,
     rssi: e.observation.rssi ?? null,
     snr: e.observation.snr ?? null,
     senderId,
     lastHop: lastHopFromPath(e.observation.pathBytes, hashSize),
     resolvedSource: resolved ? JSON.stringify(resolved).slice(0, 2048) : null,
     resolvedConfidence: resolved?.confidence ?? null,
+    resolvedPath: packResolvedPath(e.observation.resolvedPath),
     live: true,
   }
 }
@@ -121,12 +136,14 @@ export function adaptDetailObservation(
     kind,
     route,
     hops,
+    hashSize,
     rssi: o.rssi ?? null,
     snr: o.snr ?? null,
     senderId,
     lastHop: lastHopFromPath(o.pathBytes, hashSize),
     resolvedSource: resolved,
     resolvedConfidence: o.resolvedSource?.confidence ?? null,
+    resolvedPath: packResolvedPath(o.resolvedPath),
   }
 }
 
@@ -237,7 +254,6 @@ export function startBeaconSync(
 
   // UUID (Beacon row id) -> public key, seeded from the database on boot.
   const observerKeys = new Map<string, string>()
-  const nodeKeys = new Map<string, string>()
   const pendingObserverEvents: {uuid: string; resolve: (key: string) => void}[] = []
   const resolving = new Map<string, Promise<string | null>>()
 
@@ -397,7 +413,6 @@ export function startBeaconSync(
       const rows = nodes.map(nodeRow)
       upsertNodes(rows)
       for (const n of nodes) {
-        if (n.id && n.publicKey) nodeKeys.set(n.id, n.publicKey.toLowerCase())
         if (n.observerId) {
           try {
             setObserverNode(n.observerId, n.publicKey.toLowerCase(), n.lastSeen)
@@ -405,20 +420,6 @@ export function startBeaconSync(
             // Association is best-effort positioning help, never fatal.
           }
         }
-      }
-      // Neighbor pairs from the opt-in neighborIds (no N+1 detail fetches).
-      for (const n of nodes) {
-        if (!n.neighborIds) continue
-        const self = n.publicKey.toLowerCase()
-        const peers: {id: string; time: number; snr: number | null}[] = []
-        for (const peerUuid of n.neighborIds) {
-          const peer = nodeKeys.get(peerUuid) ?? resolveNodeUuid(peerUuid)
-          if (peer) {
-            nodeKeys.set(peerUuid, peer)
-            peers.push({id: peer, time: n.lastSeen, snr: null})
-          }
-        }
-        replaceNeighbors(self, peers)
       }
       const observers = await client.collectObserverDirectory({
         iatas: iatas.length ? iatas.join(',') : undefined,
@@ -533,7 +534,6 @@ export function startBeaconSync(
       if (stopping) return
       upsertNodes(nodes.map(nodeRow))
       for (const n of nodes) {
-        if (n.id && n.publicKey) nodeKeys.set(n.id, n.publicKey.toLowerCase())
         if (n.observerId) {
           try {
             setObserverNode(n.observerId, n.publicKey.toLowerCase(), n.lastSeen)
@@ -541,20 +541,6 @@ export function startBeaconSync(
             // Association is best-effort positioning help, never fatal.
           }
         }
-      }
-      // Neighbor pairs from the opt-in neighborIds (no N+1 detail fetches).
-      for (const n of nodes) {
-        if (!n.neighborIds) continue
-        const self = n.publicKey.toLowerCase()
-        const peers: {id: string; time: number; snr: number | null}[] = []
-        for (const peerUuid of n.neighborIds) {
-          const peer = nodeKeys.get(peerUuid) ?? resolveNodeUuid(peerUuid)
-          if (peer) {
-            nodeKeys.set(peerUuid, peer)
-            peers.push({id: peer, time: n.lastSeen, snr: null})
-          }
-        }
-        replaceNeighbors(self, peers)
       }
       onChange()
     } catch (e) {

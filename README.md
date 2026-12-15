@@ -1,10 +1,10 @@
 # MeshDisplay
 
-A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party; powered by a configured Beacon instance. Bun, TypeScript, TanStack Start/Router/Query, React Three Fiber, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
+A single-container, self-hosted MeshCore network display for clubs and public screens. Independent of RF Party; powered by a configured Beacon instance. Bun, TypeScript, TanStack Start/Router/Query, MapLibre GL JS, MapLibre Landmarks, Three.js, SQLite and the public MeshCore Beacon HTTP/WebSocket API.
 
 ## Development preview
 
-This is an initial implementation, not a production release. With `TERRAIN_ENABLED=true` (the default) the scene renders real Terrarium elevation with terrain-anchored stations, falling back to the flat local grid when tiles are unavailable; roads, buildings and vegetation are not yet rendered. No simulated nodes or traffic are injected. Click a station or its label for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for terrain terms and attribution.
+This is a development preview. MapLibre loads real elevation and vector tiles directly in the browser; MapLibre Landmarks renders the 3D environment. No simulated nodes or traffic are injected. Select a station for a focus card (`?selected=`), Escape clears. See `docs/DATA_SOURCES.md` for provider terms and attribution. The legacy `/api/terrain/*` endpoints and server tile cache have been removed; old terrain API requests return HTTP 410.
 
 ```sh
 cp .env.example .env
@@ -42,10 +42,12 @@ See [the full product vision and implementation roadmap](docs/ROADMAP.md) for mi
 
 CI exercises Beacon contract fixtures, build, type check and container startup. A separate required-to-pass live Beacon job runs on pushes to dev/main, pull requests and manual dispatch, independently of the frontend build. It starts the real Bun backend with a fresh SQLite database, connects to Meshat's public Beacon instance (https://beacon.meshat.se, no key needed for public endpoints), subscribes the live WebSocket, waits up to five minutes for a fresh packet observation, verifies its SQLite persistence and API representation, and checks WebSocket notifications. It never publishes anything or logs packet contents, keys or identifying radio details. A Beacon outage or absence of valid live traffic fails this integration job; it does not silently skip. The production Beacon instance remains configurable and is not changed by CI.
 
-## UI screenshots
+## Production UI screenshots
 
-The **UI screenshots** GitHub Actions workflow runs on dev/main pushes, PR updates and manual dispatch. It builds the production app, starts the actual Bun server with an isolated database and uses headless Chromium (Playwright, software WebGL) to capture desktop, kiosk, mobile, header, radio activity, controls, hidden layers, empty and offline states. Screenshots use labelled synthetic API fixtures in the browser, except the empty-state scenario which uses the real local API. The live Beacon CI job is independent and uses real traffic. No Beacon connection is needed for screenshot capture.
+**UI screenshots** (desktop, kiosk, mobile), **Live Beacon screenshots** (geographic detail and station focus) and **Production appearance screenshots** (dawn, dusk, night, fog, cloud, rain and snow) run on PRs and dev/main pushes. They build and launch the actual production Docker image with a fresh database and the public read-only Beacon at `https://beacon.meshat.se`. All geographic sources and visual defaults are the same as production. Playwright opens the normal application, using only existing public navigation preferences for detail views. There is no screenshot-specific application mode, mocked data, synthetic tiles or injected styling. Appearance captures select the same illustrative weather and theme presets offered in the UI.
 
-Download the `meshdisplay-ui` artifact (PNGs, logs and manifest) from the workflow run or follow the link in the PR comment. Artifacts are retained for 14 days. The bot edits a single marked comment per PR, guarding against stale runs. Fork/Dependabot PRs use a separate trusted workflow_run comment job, which only reads GitHub metadata and never checks out PR code or executes artifacts; it becomes active when that workflow is on the default branch. GitHub artifact links require sign-in and are not inline image hosting.
+Download the `meshdisplay-ui` or `meshdisplay-live-ui` artifacts (PNGs, logs and manifest) from the respective workflow runs. The main overview artifact is linked in the PR comment. Artifacts expire after 14 days. A failed view may contain an actual production failure screenshot, marked as failed.
 
-For local screenshots, run `bun install`, `bunx playwright install chromium`, `bun run build`, start the production server with an empty BEACON_URL and temporary DATA_DIR, then run `bun run ui:screenshots`. Output is in `ui-artifacts/`. Requires Node.js for the Playwright tooling; the application itself runs on Bun.
+The separate **UI regression** workflow runs deterministic browser assertions against local fixtures, including terrain recovery, native layers and controls. It uploads logs and diagnostics only, never synthetic PNGs. The landmark pixel assertion uses an in-memory image solely for testing. It does not expose a test mode in the application.
+
+For local screenshots, run the production container normally against Beacon, install browser tooling with `bun install --frozen-lockfile` and `bunx playwright install chromium`, then run `bun run ui:screenshots`. Output defaults to `live-ui-artifacts/`. `UI_BASE_URL` can target another running production deployment. `UI_VIEW_GROUP` selects overview, detail, appearance or all; it is a browser runner setting, not an application setting.

@@ -11,6 +11,13 @@ import {z} from 'zod'
  */
 export const SNAPSHOT_VERSION = 2
 
+/**
+ * Link lifetime in milliseconds. Arches are drawn from packet observations
+ * whose per-hop path hash is 2 or 3 bytes and fade out over this window;
+ * 1-byte hashes are ambiguous by construction and never draw.
+ */
+export const LINK_WINDOW_MS = 5 * 60 * 1000
+
 const siteSchema = z.object({
   name: z.string(),
   lat: z.number(),
@@ -53,7 +60,7 @@ const linkSchema = z.object({
   from: z.string(),
   to: z.string(),
   time: z.number(),
-  confidence: z.enum(['inferred', 'direct-advert', 'neighbor-report']),
+  confidence: z.enum(['inferred', 'direct-advert']),
 })
 const logicalPacketSchema = z.object({
   id: z.string(),
@@ -89,42 +96,4 @@ export type SnapshotWire = z.infer<typeof snapshotSchema>
 /** Validate an unknown HTTP payload as the current snapshot contract. */
 export function parseSnapshot(payload: unknown): SnapshotWire {
   return snapshotSchema.parse(payload)
-}
-
-const terrainInfoSchema = z.object({
-  enabled: z.boolean(),
-  attribution: z.string().nullable(),
-  maxZoom: z.number().int().min(0).max(22),
-  vectorEnabled: z.boolean().optional(),
-})
-const terrainGridSchema = z.object({
-  rows: z.number().int().min(0).max(64),
-  cols: z.number().int().min(0).max(64),
-  heights: z.array(z.number().nullable()),
-  zoom: z.number(),
-  complete: z.boolean(),
-})
-const terrainHeightSchema = z.object({
-  height: z.number().nullable(),
-  zoom: z.number().nullable(),
-})
-
-export type TerrainInfo = z.infer<typeof terrainInfoSchema>
-export type TerrainGrid = z.infer<typeof terrainGridSchema>
-
-export function parseTerrainInfo(payload: unknown): TerrainInfo {
-  return terrainInfoSchema.parse(payload)
-}
-
-export function parseTerrainGrid(payload: unknown): TerrainGrid {
-  const grid = terrainGridSchema.parse(payload)
-  if (grid.rows * grid.cols !== grid.heights.length) throw new Error('Terrain grid shape mismatch')
-  if (grid.complete && (grid.rows < 2 || grid.cols < 2 || grid.heights.includes(null))) {
-    throw new Error('Complete terrain grid has missing samples')
-  }
-  return grid
-}
-
-export function parseTerrainHeight(payload: unknown): {height: number | null; zoom: number | null} {
-  return terrainHeightSchema.parse(payload)
 }

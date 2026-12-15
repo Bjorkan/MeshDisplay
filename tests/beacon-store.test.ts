@@ -155,6 +155,7 @@ test('observations deduplicate exactly, repeats an hour later are distinct', () 
     kind: 4,
     route: 'F',
     hops: 0,
+    hashSize: 2,
     rssi: -90,
     snr: 7.5,
     senderId: R1,
@@ -177,8 +178,11 @@ test('observations deduplicate exactly, repeats an hour later are distinct', () 
   expect(recent).toHaveLength(2)
 })
 
-test('only attributed receptions become links; ambiguity never links', () => {
+test('arches are confirmed jumps: direct or uniquely-resolved path legs', () => {
   const t = Date.now()
+  const U2 = '00000000-0000-4000-8000-222222222222'
+  const U44 = '00000000-0000-4000-8000-444444444444'
+  const path = (hops: [string, string | null][]) => JSON.stringify(hops.map(([c, u]) => [c, u]))
   insertObservations([
     {
       serverId: 2001,
@@ -188,6 +192,7 @@ test('only attributed receptions become links; ambiguity never links', () => {
       kind: 4,
       route: 'F',
       hops: 0,
+      hashSize: 2,
       rssi: -80,
       snr: 8,
       senderId: R1,
@@ -197,18 +202,24 @@ test('only attributed receptions become links; ambiguity never links', () => {
     },
     {
       serverId: 2002,
-      packetHash: 'inferred00000002',
+      packetHash: 'relayedlegs00002',
       time: t,
       observerId: obsA,
       kind: 2,
       route: 'F',
-      hops: 3,
+      hops: 2,
+      hashSize: 3,
       rssi: -95,
       snr: 3,
-      senderId: R2,
-      lastHop: '22',
+      // Decoy sender: relayed arches come only from confirmed path legs.
+      senderId: R1,
+      lastHop: 'aabbcc',
       resolvedSource: '{"confidence":"high"}',
       resolvedConfidence: 'high',
+      resolvedPath: path([
+        ['high', U2],
+        ['high', U44],
+      ]),
     },
     {
       serverId: 2003,
@@ -218,6 +229,7 @@ test('only attributed receptions become links; ambiguity never links', () => {
       kind: 2,
       route: 'F',
       hops: 3,
+      hashSize: 2,
       rssi: -95,
       snr: 3,
       senderId: null,
@@ -225,13 +237,157 @@ test('only attributed receptions become links; ambiguity never links', () => {
       resolvedSource: null,
       resolvedConfidence: null,
     },
+    {
+      serverId: 2004,
+      packetHash: 'onebyte000000004',
+      time: t,
+      observerId: obsA,
+      kind: 2,
+      route: 'F',
+      hops: 3,
+      hashSize: 1,
+      rssi: -95,
+      snr: 3,
+      senderId: R2,
+      lastHop: 'ff',
+      resolvedSource: null,
+      resolvedConfidence: null,
+    },
+    {
+      serverId: 2005,
+      packetHash: 'fourbyte00000005',
+      time: t,
+      observerId: obsA,
+      kind: 2,
+      route: 'F',
+      hops: 3,
+      hashSize: 4,
+      rssi: -95,
+      snr: 3,
+      senderId: R2,
+      lastHop: 'aabbccdd',
+      resolvedSource: null,
+      resolvedConfidence: null,
+    },
+    {
+      serverId: 2006,
+      packetHash: 'agedout0000000006',
+      time: t - 360000,
+      observerId: obsA,
+      kind: 4,
+      route: 'F',
+      hops: 0,
+      hashSize: 2,
+      rssi: -80,
+      snr: 8,
+      senderId: R1,
+      lastHop: null,
+      resolvedSource: null,
+      resolvedConfidence: null,
+    },
+    {
+      serverId: 2007,
+      packetHash: 'mixedconflict0007',
+      time: t,
+      observerId: obsA,
+      kind: 2,
+      route: 'F',
+      hops: 1,
+      hashSize: 3,
+      rssi: -90,
+      snr: 5,
+      senderId: R2,
+      lastHop: 'aabbcc',
+      resolvedSource: '{"confidence":"high"}',
+      resolvedConfidence: 'high',
+      resolvedPath: path([['high', U2]]),
+    },
+    {
+      serverId: 2008,
+      packetHash: 'mixedconflict0007',
+      time: t,
+      observerId: obsB,
+      kind: 2,
+      route: 'F',
+      hops: 1,
+      hashSize: 2,
+      rssi: -91,
+      snr: 4,
+      senderId: null,
+      lastHop: 'aabb',
+      resolvedSource: '{"confidence":"ambiguous"}',
+      resolvedConfidence: 'ambiguous',
+    },
+    {
+      serverId: 2009,
+      packetHash: 'presaved00000009',
+      time: t - 120000,
+      observerId: obsB,
+      kind: 2,
+      route: 'F',
+      hops: 1,
+      hashSize: 3,
+      rssi: -90,
+      snr: 5,
+      senderId: '44'.repeat(32),
+      lastHop: 'aabbcc',
+      resolvedSource: '{"confidence":"high"}',
+      resolvedConfidence: 'high',
+      resolvedPath: path([['high', U44]]),
+    },
+    {
+      serverId: 2010,
+      packetHash: 'presaved00000009',
+      time: t,
+      observerId: obsB,
+      kind: 2,
+      route: 'F',
+      hops: 2,
+      hashSize: 2,
+      rssi: -91,
+      snr: 4,
+      senderId: null,
+      lastHop: 'aabb',
+      resolvedSource: '{"confidence":"ambiguous"}',
+      resolvedConfidence: 'ambiguous',
+    },
+    {
+      serverId: 2011,
+      packetHash: 'directonebyte11',
+      time: t,
+      observerId: obsA,
+      kind: 4,
+      route: 'F',
+      hops: 0,
+      hashSize: 1,
+      rssi: -80,
+      snr: 8,
+      senderId: R1,
+      lastHop: null,
+      resolvedSource: null,
+      resolvedConfidence: null,
+    },
   ])
   const links = snapshot('connected').links
-  const direct = links.find((l) => l.from === R1 && l.to === obsA)
-  expect(direct?.confidence).toBe('direct-advert')
-  const inferred = links.find((l) => l.from === R2 && l.to === obsA)
-  expect(inferred?.confidence).toBe('inferred')
-  expect(links.some((l) => l.id === '2003')).toBe(false)
+  // One arch per pair, latest observation wins. The direct jump and the two
+  // confirmed relay legs draw; the decoy sender draws nothing.
+  expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
+  expect(links.find((l) => l.from === R1 && l.to === obsA)?.confidence).toBe('direct-advert')
+  expect(links.filter((l) => l.from === R2 && l.to === '44'.repeat(32))).toHaveLength(1)
+  expect(links.filter((l) => l.from === '44'.repeat(32) && l.to === obsA)).toHaveLength(1)
+  expect(links.filter((l) => ['direct-advert', 'inferred'].includes(l.confidence))).toHaveLength(
+    links.length,
+  )
+  // No sender-based relay arch: the decoy sender draws nothing.
+  expect(links.some((l) => l.from === R2 && l.to === obsA)).toBe(false)
+  // The mixed packet drew nothing anywhere, despite its clean leg.
+  expect(links.some((l) => l.from === R2 && l.to === obsB)).toBe(false)
+  // Jumps before the ambiguous one are saved; the pre-ambiguity arch stands.
+  const presaved = links.filter((l) => l.from === '44'.repeat(32) && l.to === obsB)
+  expect(presaved).toHaveLength(1)
+  expect(presaved[0]?.time).toBe(t - 120000)
+  // No arch is older than the fade window.
+  expect(links.every((l) => Date.now() - l.time < 300000)).toBe(true)
 })
 
 test('REST enrichment preserves one observation and adds attribution', () => {
@@ -243,6 +399,7 @@ test('REST enrichment preserves one observation and adds attribution', () => {
     kind: 4,
     route: 'F',
     hops: 0,
+    hashSize: 2,
     rssi: -90,
     snr: null,
     senderId: null,
@@ -258,13 +415,15 @@ test('REST enrichment preserves one observation and adds attribution', () => {
   expect(recent[0]).toMatchObject({senderId: R1, snr: 8})
 })
 
-test('neighbor pairs become neighbor-report links only when both ends are site-local', () => {
+test('neighbor pairs never draw links; only recent 2-3 byte packets do', () => {
   replaceNeighbors(obsA, [{id: R1, time: Date.now(), snr: 7}])
   replaceNeighbors(obsB, [{id: 'ff'.repeat(32), time: Date.now(), snr: 5}])
-  const links = snapshot('connected').links.filter((l) => l.confidence === 'neighbor-report')
-  expect(links.some((l) => l.from === R1 && l.to === obsA)).toBe(true)
-  // Unknown far-side peer: no fabricated link.
-  expect(links.some((l) => l.to === obsB)).toBe(false)
+  const links = snapshot('connected').links
+  expect(links.every((l) => l.confidence === 'direct-advert' || l.confidence === 'inferred')).toBe(
+    true,
+  )
+  // The R1->obsA arch comes from packet observations, grouped to one arch.
+  expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
 })
 
 test('associated observer radios anchor observers at node positions', () => {
@@ -297,6 +456,7 @@ test('associated observer radios anchor observers at node positions', () => {
       kind: 4,
       route: 'D',
       hops: 0,
+      hashSize: 2,
       rssi: -70,
       snr: 10,
       senderId: R2,
@@ -329,11 +489,14 @@ test('wire contract is version 2 and rejects version 1', () => {
   expect(() => parseSnapshot({})).toThrow()
 })
 
-test('single-byte path hashes are dropped, zero-hop receptions kept', () => {
-  expect(isUsableObservation(0, 1)).toBe(true)
+test('only direct and 2-3 byte receptions are stored; 1-byte relayed is dropped', () => {
   expect(isUsableObservation(0, 0)).toBe(true)
+  expect(isUsableObservation(0, 1)).toBe(true)
+  expect(isUsableObservation(0, 4)).toBe(true)
   expect(isUsableObservation(3, 1)).toBe(false)
   expect(isUsableObservation(3, 2)).toBe(true)
+  expect(isUsableObservation(2, 3)).toBe(true)
+  expect(isUsableObservation(1, 4)).toBe(false)
   expect(singleHighSource({confidence: 'high', nodes: [{publicKey: R1}]})).toBe(R1)
   expect(singleHighSource({confidence: 'ambiguous', nodes: [{publicKey: R1}]})).toBeNull()
   expect(singleHighSource({confidence: 'high', nodes: []})).toBeNull()

@@ -10,7 +10,7 @@ import type {
   Reception,
   Snapshot,
 } from '../src/shared/types'
-import {SNAPSHOT_VERSION} from '../src/shared/api'
+import {SNAPSHOT_VERSION, LINK_WINDOW_MS} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {config, observerPositions, site} from './config'
 import {noteFlushed} from './diagnostics'
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,uuid TEXT,name TEXT NOT NUL
 CREATE UNIQUE INDEX IF NOT EXISTS nodes_uuid ON nodes(uuid);
 CREATE TABLE IF NOT EXISTS observers(uuid TEXT PRIMARY KEY,publicKey TEXT UNIQUE,name TEXT NOT NULL,region TEXT NOT NULL,lastSeen INTEGER NOT NULL,status TEXT NOT NULL,firmware TEXT);
 CREATE TABLE IF NOT EXISTS packets(hash TEXT PRIMARY KEY,payloadType INTEGER NOT NULL,routeType INTEGER NOT NULL,firstHeard INTEGER NOT NULL,lastHeard INTEGER NOT NULL,obsCount INTEGER NOT NULL,summary TEXT,observers TEXT NOT NULL DEFAULT '[]');
-CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,live INTEGER NOT NULL DEFAULT 0,UNIQUE(packetHash,observerId,time));
+CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,hashSize INTEGER NOT NULL DEFAULT 0,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,resolvedPath TEXT,live INTEGER NOT NULL DEFAULT 0,UNIQUE(packetHash,observerId,time));
 CREATE INDEX IF NOT EXISTS observations_time ON observations(time);
 CREATE INDEX IF NOT EXISTS observations_packet ON observations(packetHash);
 CREATE INDEX IF NOT EXISTS observations_observer ON observations(observerId,time);
@@ -39,6 +39,22 @@ if (
     .some((c) => c.name === 'live')
 ) {
   db.exec('ALTER TABLE observations ADD COLUMN live INTEGER NOT NULL DEFAULT 0')
+}
+if (
+  !db
+    .query<{name: string}, []>('PRAGMA table_info(observations)')
+    .all()
+    .some((c) => c.name === 'hashSize')
+) {
+  db.exec('ALTER TABLE observations ADD COLUMN hashSize INTEGER NOT NULL DEFAULT 0')
+}
+if (
+  !db
+    .query<{name: string}, []>('PRAGMA table_info(observations)')
+    .all()
+    .some((c) => c.name === 'resolvedPath')
+) {
+  db.exec('ALTER TABLE observations ADD COLUMN resolvedPath TEXT')
 }
 
 const upNode = db.query(
@@ -57,7 +73,7 @@ const findObservation = db.query<{id: number}, [string, string, number]>(
   'SELECT id FROM observations WHERE packetHash=? AND observerId=? AND time=?',
 )
 const insertObservation = db.query(
-  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,resolvedPath,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(packetHash,observerId,time) DO UPDATE SET
    serverId=coalesce(observations.serverId,excluded.serverId),
    rssi=coalesce(observations.rssi,excluded.rssi),snr=coalesce(observations.snr,excluded.snr),
@@ -65,6 +81,8 @@ const insertObservation = db.query(
    lastHop=coalesce(observations.lastHop,excluded.lastHop),
    resolvedSource=coalesce(excluded.resolvedSource,observations.resolvedSource),
    resolvedConfidence=CASE WHEN observations.resolvedConfidence='conflict' OR (observations.senderId IS NOT NULL AND excluded.senderId IS NOT NULL AND observations.senderId<>excluded.senderId) THEN 'conflict' ELSE coalesce(excluded.resolvedConfidence,observations.resolvedConfidence) END,
+   hashSize=max(observations.hashSize,excluded.hashSize),
+   resolvedPath=coalesce(excluded.resolvedPath,observations.resolvedPath),
    live=max(observations.live,excluded.live)`,
 )
 const upNeighbor = db.query(
@@ -238,12 +256,16 @@ export type ObservationRow = {
   kind: number
   route: string
   hops: number
+  /** Per-hop path hash size in bytes (1, 2 or 3 per the Beacon API). */
+  hashSize: number
   rssi: number | null
   snr: number | null
   senderId: string | null
   lastHop: string | null
   resolvedSource: string | null
   resolvedConfidence: string | null
+  /** Compact per-hop resolution: JSON array of [confidence, nodeUuid|null]. */
+  resolvedPath?: string | null
   live?: boolean
 }
 
@@ -265,12 +287,14 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
       r.kind,
       r.route,
       r.hops,
+      r.hashSize,
       r.rssi,
       r.snr,
       r.senderId,
       r.lastHop,
       r.resolvedSource,
       r.resolvedConfidence,
+      r.resolvedPath ?? null,
       r.live ? 1 : 0,
     )
     if (!exists) inserted++
@@ -418,34 +442,79 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     )
     .all(now - 60000)
   const links: Link[] = []
-  for (const r of recent) {
-    if (!ids.has(r.observerId) || now - r.time > 15000) continue
-    // Every drawn link has an identified sender. The sender comes from the
-    // packet's origin key or a single high-confidence resolved source; an
-    // ambiguous or missing attribution shows as a node pulse, never a link.
-    if (r.senderId && r.senderId !== r.observerId && ids.has(r.senderId)) {
-      links.push({
-        id: String(r.id),
-        from: r.senderId,
-        to: r.observerId,
-        time: r.time,
-        confidence: r.kind === 4 && r.hops === 0 ? 'direct-advert' : 'inferred',
-      })
+  // Arches are individual radio jumps, each confirmed against the node
+  // database and nowhere else. A zero-hop observation is a direct jump:
+  // the observer heard the sender itself, certain, no prefixes involved.
+  // A relayed observation contributes one arch per path leg whose both ends
+  // resolve to exactly one node each (Beacon confidence "high" with a single
+  // node); a leg touching an ambiguous, unresolvable or missing hop draws
+  // nothing, as does anything after it that cannot anchor both ends.
+  // 1-byte relayed hashes never reach storage. Every arch fades out over
+  // LINK_WINDOW_MS unless a new packet refreshes the pair.
+  const FULL_KEY = /^[0-9a-f]{64}$/i
+  const uuidToId = new Map<string, string | null>()
+  const nodeIdFor = (uuid: string): string | null => {
+    let id = uuidToId.get(uuid)
+    if (id === undefined) {
+      id = resolveNodeUuid(uuid)
+      uuidToId.set(uuid, id)
+    }
+    return id
+  }
+  const parsePath = (raw: string | null): [string, string | null][] => {
+    if (!raw) return []
+    try {
+      const value: unknown = JSON.parse(raw)
+      if (!Array.isArray(value)) return []
+      return value
+        .filter(
+          (e): e is [string, string | null] =>
+            Array.isArray(e) &&
+            typeof e[0] === 'string' &&
+            (typeof e[1] === 'string' || e[1] === null),
+        )
+        .slice(0, 24)
+    } catch {
+      return []
     }
   }
-  for (const n of db
-    .query<{observerId: string; peerId: string; time: number}, [number]>(
-      'SELECT observerId,peerId,time FROM neighbors WHERE time>=? ORDER BY time DESC LIMIT 200',
+  const seenPairs = new Set<string>()
+  const pushLeg = (from: string, to: string, time: number, confidence: Link['confidence']) => {
+    if (!ids.has(from) || !ids.has(to) || from === to) return
+    const pair = from + '>' + to
+    if (seenPairs.has(pair)) return
+    seenPairs.add(pair)
+    links.push({id: pair + '@' + String(time), from, to, time, confidence})
+  }
+  const linkCandidates = db
+    .query<Reception & {resolvedPath: string | null}, [number, number]>(
+      `SELECT id,observerId,time,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,packetHash,resolvedPath FROM observations o
+       WHERE o.time>=? AND (o.hops = 0 OR o.hashSize IN (2,3))
+       AND NOT EXISTS (SELECT 1 FROM observations bad
+         WHERE bad.packetHash = o.packetHash AND bad.time >= ?
+         AND bad.time <= o.time AND bad.resolvedConfidence IN ('ambiguous','conflict'))
+       ORDER BY o.time DESC,o.id DESC LIMIT 1000`,
     )
-    .all(now - 300000)) {
-    if (n.observerId !== n.peerId && ids.has(n.observerId) && ids.has(n.peerId))
-      links.push({
-        id: 'nb:' + n.observerId + ':' + n.peerId,
-        from: n.peerId,
-        to: n.observerId,
-        time: n.time,
-        confidence: 'neighbor-report',
-      })
+    .all(now - LINK_WINDOW_MS, now - LINK_WINDOW_MS)
+  for (const r of linkCandidates) {
+    if (!ids.has(r.observerId)) continue
+    if (r.hops === 0) {
+      if (!r.senderId || !FULL_KEY.test(r.senderId) || r.senderId === r.observerId) continue
+      pushLeg(r.senderId, r.observerId, r.time, r.kind === 4 ? 'direct-advert' : 'inferred')
+      continue
+    }
+    const resolved = parsePath(r.resolvedPath)
+    if (resolved.length !== r.hops) continue
+    const chain: (string | null)[] = resolved.map(([confidence, uuid]) =>
+      confidence === 'high' && uuid ? nodeIdFor(uuid) : null,
+    )
+    chain.push(r.observerId)
+    for (let i = 1; i < chain.length; i++) {
+      const from = chain[i - 1]
+      const to = chain[i]
+      if (!from || !to) continue
+      pushLeg(from, to, r.time, 'inferred')
+    }
   }
   const packets = db
     .query<LogicalPacket, [number]>(
