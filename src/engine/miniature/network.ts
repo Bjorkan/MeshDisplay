@@ -542,7 +542,8 @@ export class MiniatureNetwork {
       this.pathsDirty,
       (event, position, t, extent) => {
         this.packetLabels.sample(event, position, t, extent)
-        if (event.packetRef) this.followSamples.push({event, x: position.x, y: position.y, z: position.z, t})
+        if (event.packetRef)
+          this.followSamples.push({event, x: position.x, y: position.y, z: position.z, t})
       },
       (event, phase, at) => this.reactions.record(event, phase, at),
     )

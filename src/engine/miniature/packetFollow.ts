@@ -50,7 +50,10 @@ export class PacketFollow {
   private vx = 0
   private vz = 0
 
-  constructor(readonly subject: FollowSubject, now: number) {
+  constructor(
+    readonly subject: FollowSubject,
+    now: number,
+  ) {
     this.legId = subject.legId
     this.lastSeen = this.startAt = now
   }
@@ -83,8 +86,8 @@ export class PacketFollow {
     const distance = Math.hypot(dx, dz)
     const speed = Math.min(pose.range * 0.18, Math.max(0, distance - pose.range * 0.06) * 0.8)
     const weight = 1 - Math.exp(-seconds / 0.35)
-    this.vx += ((distance ? dx / distance * speed : 0) - this.vx) * weight
-    this.vz += ((distance ? dz / distance * speed : 0) - this.vz) * weight
+    this.vx += ((distance ? (dx / distance) * speed : 0) - this.vx) * weight
+    this.vz += ((distance ? (dz / distance) * speed : 0) - this.vz) * weight
     return {...pose, x: pose.x + this.vx * seconds, z: pose.z + this.vz * seconds}
   }
 }

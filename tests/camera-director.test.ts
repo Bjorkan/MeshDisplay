@@ -73,7 +73,6 @@ test('empty or invalid networks rest instead of producing fictional destinations
   expect(d.state).toBe('rest')
 })
 
-
 test('a packet shot is opportunistic, bounded to once per tour cycle, and returns to rest', () => {
   const d = new CameraDirector()
   const snapshot = data([node('a', 'repeater')])

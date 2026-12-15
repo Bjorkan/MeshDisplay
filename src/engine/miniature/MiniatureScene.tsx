@@ -381,11 +381,23 @@ export function MiniatureScene(props: Props) {
         !latest.current.selectedId &&
         !motionPreference.matches &&
         !document.hidden
-      if (following && (!touring || !latest.current.packetFollow || !latest.current.traffic || latest.current.packetDisplay === 'off' || moving || gesture)) finishFollow()
+      if (
+        following &&
+        (!touring ||
+          !latest.current.packetFollow ||
+          !latest.current.traffic ||
+          latest.current.packetDisplay === 'off' ||
+          moving ||
+          gesture)
+      )
+        finishFollow()
       if (touring && !flight && !following && !moving && !gesture) {
         const view = latest.current
         const packet =
-          director.canChoosePacket && view.packetFollow && view.traffic && view.packetDisplay !== 'off' &&
+          director.canChoosePacket &&
+          view.packetFollow &&
+          view.traffic &&
+          view.packetDisplay !== 'off' &&
           now - network.followSampledAt <= 250
             ? chooseFollow(network.followSamples, view.data.trafficEvents ?? [], readPose())
             : undefined
@@ -406,7 +418,13 @@ export function MiniatureScene(props: Props) {
       }
       if (following) {
         const previous = readPose()
-        const next = following.advance(now, tourDt, previous, network.followSamples, network.followSampledAt)
+        const next = following.advance(
+          now,
+          tourDt,
+          previous,
+          network.followSamples,
+          network.followSampledAt,
+        )
         // Follow only within the committed terrain cover. Do not request
         // new tiles or descend towards an unverified surface for a short shot.
         if (!next || !chunks.cameraReady(next.x, next.z, zoom(next.range))) finishFollow()
@@ -417,7 +435,10 @@ export function MiniatureScene(props: Props) {
           let safe = ground !== null && next.y >= ground - 10
           for (let i = 1; safe && i <= 4; i++) {
             const t = i / 4
-            const altitude = chunks.cameraHeight(prior.x + (position.x - prior.x) * t, prior.z + (position.z - prior.z) * t)
+            const altitude = chunks.cameraHeight(
+              prior.x + (position.x - prior.x) * t,
+              prior.z + (position.z - prior.z) * t,
+            )
             safe = altitude !== null && prior.y + (position.y - prior.y) * t >= altitude + 220
           }
           if (safe) applyPose(next)

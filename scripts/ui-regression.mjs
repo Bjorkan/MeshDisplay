@@ -734,7 +734,10 @@ try {
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
     await page.getByRole('combobox', {name: 'World text size'}).selectOption('2')
     await page.locator('.map-host[data-text-scale="2"]').waitFor()
-    assert.equal(await page.locator('.station-bubble').evaluate((bubble) => getComputedStyle(bubble).fontSize), '26px')
+    assert.equal(
+      await page.locator('.station-bubble').evaluate((bubble) => getComputedStyle(bubble).fontSize),
+      '26px',
+    )
     await page.getByRole('combobox', {name: 'World text size'}).selectOption('1')
     await page.getByRole('button', {name: 'Close map settings'}).click()
     await page.waitForFunction(

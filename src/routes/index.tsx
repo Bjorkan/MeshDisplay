@@ -27,7 +27,10 @@ const search = z.object({
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
   packetFollow: z.boolean().catch(true),
-  textScale: z.union([z.literal(1), z.literal(1.5), z.literal(2)]).optional().catch(undefined),
+  textScale: z
+    .union([z.literal(1), z.literal(1.5), z.literal(2)])
+    .optional()
+    .catch(undefined),
   autoResume: z.boolean().catch(true),
   bubbles: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
@@ -395,7 +398,8 @@ function Display() {
                     void navigate({
                       search: (old) => ({
                         ...old,
-                        textScale: value === '2' ? 2 : value === '1.5' ? 1.5 : value === '1' ? 1 : undefined,
+                        textScale:
+                          value === '2' ? 2 : value === '1.5' ? 1.5 : value === '1' ? 1 : undefined,
                       }),
                       replace: true,
                     })
