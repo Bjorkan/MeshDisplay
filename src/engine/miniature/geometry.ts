@@ -1,3 +1,5 @@
+import type {RetroBuilding} from './retro'
+
 /**
  * A local Web Mercator frame, in metres at the site latitude. The same
  * projection and piecewise-linear surface are used by chunks and stations.
@@ -12,7 +14,7 @@ export const CIRCUMFERENCE = 40075016.686
 
 export type Tile = {z: number; x: number; y: number}
 export type Frame = {x: number; y: number; metres: number}
-export type Building = {u: number; v: number; width: number; depth: number; height: number}
+export type Building = RetroBuilding
 export type ChunkData = {
   tile: Tile
   positions: Float32Array

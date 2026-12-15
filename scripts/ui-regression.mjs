@@ -285,6 +285,8 @@ try {
           Number(h.centerElevation) > 0 &&
           Number(h.miniatureVectorTiles) === 25 &&
           Number(h.miniatureBuildings) > 0 &&
+          Number(h.miniatureGabledBuildings) > 0 &&
+          h.miniatureStyle === 'retro' &&
           Number(h.stationCount) > 0 &&
           Number(h.linkCount) > 0
         )
@@ -312,12 +314,17 @@ try {
       terrainTriangles: Number(await host.getAttribute('data-miniature-triangles')),
       drawCalls: Number(await host.getAttribute('data-draw-calls')),
       buildingCount: Number(await host.getAttribute('data-miniature-buildings')),
+      gabledBuildings: Number(await host.getAttribute('data-miniature-gabled-buildings')),
+      buildingBatches: Number(await host.getAttribute('data-miniature-building-batches')),
     })
     await writeFile(resolve(output, 'miniature-city-pan.json'), JSON.stringify(metrics, null, 2))
     console.log('Miniature city pan metrics:', metrics)
     assert.equal(await host.getAttribute('data-terrain-drape-size'), '128')
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '32')
     assert.ok(metrics.cachedChunks <= 64)
+    assert.ok(metrics.buildingCount <= 25 * 80)
+    assert.ok(metrics.gabledBuildings > 0)
+    assert.ok(metrics.buildingBatches <= 25 * 2)
     assert.ok(metrics.terrainTriangles <= 25 * (2 * 32 ** 2 + 8 * 32))
     if (process.env.UI_MAX_PAN_GAP_MS) {
       assert.ok(

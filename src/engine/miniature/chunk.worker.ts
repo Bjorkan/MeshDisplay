@@ -1,5 +1,6 @@
 import {VectorTile} from '@mapbox/vector-tile'
 import {PbfReader} from 'pbf'
+import {chooseBuildings, quantizePalette, retroBuilding, retroElevation, RETRO_PALETTE} from './retro'
 import {
   DRAPE,
   GRID,
@@ -120,12 +121,15 @@ async function heightsFor(request: ChunkRequest) {
     const verticalScale = request.metres / (40075016.686 * Math.cos((lat * Math.PI) / 180))
     for (let x = 0; x <= GRID; x++) {
       heights[y * (GRID + 1) + x] =
-        sampleDem(
-          image.data,
-          image.width,
-          image.height,
-          parent.u + (x / GRID) * parent.scale,
-          parent.v + (y / GRID) * parent.scale,
+        retroElevation(
+          sampleDem(
+            image.data,
+            image.width,
+            image.height,
+            parent.u + (x / GRID) * parent.scale,
+            parent.v + (y / GRID) * parent.scale,
+          ),
+          request.tile.z,
         ) *
         request.exaggeration *
         verticalScale
@@ -138,7 +142,7 @@ async function landscape(request: ChunkRequest) {
   const canvas = new OffscreenCanvas(DRAPE, DRAPE)
   const ctx = canvas.getContext('2d', {willReadFrequently: true})
   if (!ctx) throw new Error('Landscape rasterization unavailable')
-  ctx.fillStyle = '#a5be82'
+  ctx.fillStyle = RETRO_PALETTE.ground
   ctx.fillRect(0, 0, DRAPE, DRAPE)
   const buildings: Building[] = []
   let vectorReady = !request.vectorUrl
@@ -159,13 +163,14 @@ async function landscape(request: ChunkRequest) {
         layer: string,
         color: string,
         accept: (p: Record<string, unknown>) => boolean,
-        line = false,
+        lineWidth = 0,
       ) => {
         const source = vt.layers[layer]
         if (!source) return
         ctx.fillStyle = color
         ctx.strokeStyle = color
-        ctx.lineWidth = line ? 1.5 : 1
+        const line = lineWidth > 0
+        ctx.lineWidth = lineWidth || 1
         ctx.lineJoin = 'round'
         ctx.lineCap = 'round'
         // Bound worst-case work on pathological downtown tiles.
@@ -173,7 +178,8 @@ async function landscape(request: ChunkRequest) {
           const f = source.feature(i)
           if (!accept(f.properties) || (line ? f.type !== 2 : f.type !== 3)) continue
           ctx.beginPath()
-          for (const ring of f.loadGeometry()) {
+          const rings = f.loadGeometry()
+          for (const ring of rings) {
             for (const [index, p] of ring.entries()) {
               const q = transform(p, f.extent)
               if (index === 0) ctx.moveTo(q.x, q.y)
@@ -183,59 +189,44 @@ async function landscape(request: ChunkRequest) {
           }
           if (line) ctx.stroke()
           else ctx.fill('evenodd')
-          if (layer === 'building' && request.tile.z >= 13 && buildings.length < MAX_BUILDINGS) {
-            const bbox = f.bbox()
-            const a = transform({x: bbox[0], y: bbox[1]}, f.extent)
-            const b = transform({x: bbox[2], y: bbox[3]}, f.extent)
-            const u = (a.x + b.x) / 2 / DRAPE
-            const v = (a.y + b.y) / 2 / DRAPE
-            // A feature belongs to the chunk containing its centre, not every
-            // clipped fragment. Ignore slivers and absurdly large footprints.
-            const width = (b.x - a.x) / DRAPE
-            const depth = (b.y - a.y) / DRAPE
-            if (
-              u >= 0 &&
-              u < 1 &&
-              v >= 0 &&
-              v < 1 &&
-              width > 0.001 &&
-              depth > 0.001 &&
-              width < 0.15 &&
-              depth < 0.15
-            ) {
-              buildings.push({
-                u,
-                v,
-                width,
-                depth,
-                height: clamp(Number(f.properties.render_height) || 8, 3, 100),
-              })
-            }
+          if (layer === 'building' && request.tile.z >= 13) {
+            const footprint = rings.map((ring) => ring.map((point) => {
+              const p = transform(point, f.extent)
+              return {x: p.x / DRAPE, y: p.y / DRAPE}
+            }))
+            const building = retroBuilding(footprint, request.metres / 2 ** request.tile.z, f.properties)
+            if (building) buildings.push(building)
           }
         }
       }
-      paint('landcover', '#6f8e5c', (p) => p.class === 'wood' || p.class === 'forest')
-      paint('landuse', '#c4b8a0', (p) =>
-        ['residential', 'industrial', 'commercial', 'retail'].includes(String(p.class)),
+      const palette = RETRO_PALETTE
+      paint('landcover', palette.meadow, (p) => ['grass', 'farmland'].includes(String(p.class)))
+      paint('landcover', palette.woodland, (p) => p.class === 'wood' || p.class === 'forest')
+      paint('landuse', palette.settlement, (p) =>
+        ['residential', 'commercial', 'retail'].includes(String(p.class)),
       )
-      paint('water', '#4489a8', () => true)
-      paint(
-        'transportation',
-        '#eee3c5',
-        (p) =>
-          ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential'].includes(
-            String(p.class),
-          ),
-        true,
-      )
-      paint('building', '#b5a58d', () => true)
+      paint('landuse', palette.industry, (p) => p.class === 'industrial')
+      paint('park', palette.park, () => true)
+      // Broad settlement areas stay legible: footprints become 3D houses at
+      // city LOD, so avoid painting thousands of tiny dark marks under them.
+      if (request.tile.z < 13) paint('building', palette.footprint, () => true)
+      else paint('building', palette.settlement, () => true)
+      paint('water', palette.water, () => true)
+      paint('transportation', palette.road, (p) =>
+        ['tertiary', 'residential'].includes(String(p.class)), 1.1)
+      paint('transportation', palette.mainRoad, (p) =>
+        ['motorway', 'trunk', 'primary', 'secondary'].includes(String(p.class)), 1.8)
       vectorReady = true
     } catch {
       // Ground remains available even when the optional vector provider fails.
       vectorReady = false
     }
   }
-  return {colors: new Uint8Array(ctx.getImageData(0, 0, DRAPE, DRAPE).data), buildings, vectorReady}
+  return {
+    colors: quantizePalette(ctx.getImageData(0, 0, DRAPE, DRAPE).data),
+    buildings: chooseBuildings(buildings, MAX_BUILDINGS),
+    vectorReady,
+  }
 }
 
 const scope = self as unknown as {

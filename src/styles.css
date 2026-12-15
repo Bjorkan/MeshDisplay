@@ -381,9 +381,11 @@ select:focus-visible {
   top: 0;
   left: 0;
   pointer-events: none;
-  color: #f0f7e9;
+  color: #f7f4df;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   text-shadow:
     -1px -1px #253b31,
@@ -392,7 +394,10 @@ select:focus-visible {
 }
 .miniature-label[data-selected='true'] {
   color: #fff5a8;
-  font-size: 14px;
+  background: #293a32;
+  border: 1px solid #d5bd79;
+  padding: 2px 4px;
+  font-size: 13px;
 }
 .miniature-credits a {
   color: #d7eee6;

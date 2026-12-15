@@ -115,3 +115,22 @@ building/vegetation module in this mode. This is intentionally a simplified
 miniature, not a fully compatible replacement. Map tiles remain browser-fetched
 with a bounded in-memory cache; server pre-generation / persistent chunk cache
 and adaptive Martini triangulation are future experiments, not implemented.
+
+### Retro visual direction
+
+The Miniature map deliberately uses a ten-colour ground palette, quantized
+after worker rasterization to eliminate blended colour noise. Major roads
+are distinct from local roads; urban areas are broad colour fields. Real
+DEM heights are rounded to 4 m at city LOD (8/16 m farther out) before
+exaggeration and Mercator scaling, with station placement still sampled
+from the actual rendered triangles. This is illustrative terrain, not a
+survey-grade elevation display.
+
+Houses retain their geographic centre and dominant footprint orientation.
+Dimensions snap to 2 m and heights to 3 m. Two shared flat/gabled meshes
+(12/16 triangles), vertex-coloured roofs and a small wall palette replace
+generic axis-aligned boxes. The 80-building cap remains; spatial selection
+keeps multiple neighbourhoods visible instead of taking the first features.
+At most two instanced building batches per chunk, no new textures or
+real-time shadows. Distance haze and compact monospace labels reinforce
+the retro aesthetic. Existing station sculptures remain unchanged.

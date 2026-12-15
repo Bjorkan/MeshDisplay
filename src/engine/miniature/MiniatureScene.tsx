@@ -86,7 +86,8 @@ export function MiniatureScene(props: Props) {
     setStatus('loading')
     const frame = frameAt(lon, lat)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#a5be82')
+    scene.background = new THREE.Color('#9caa91')
+    scene.fog = new THREE.Fog('#9caa91', 1500, 5000)
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'})
@@ -114,8 +115,8 @@ export function MiniatureScene(props: Props) {
     controls.touches.ONE = THREE.TOUCH.PAN
     controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE
     controls.zoomSpeed = 1.5
-    const hemisphere = new THREE.HemisphereLight('#fff8e4', '#65705c', 2)
-    const sun = new THREE.DirectionalLight('#fff3db', 2)
+    const hemisphere = new THREE.HemisphereLight('#fff9ec', '#78856d', 1.4)
+    const sun = new THREE.DirectionalLight('#fff2d8', 1.7)
     sun.position.set(-1, 2, -1)
     scene.add(hemisphere, sun)
     let disposed = false
@@ -236,6 +237,9 @@ export function MiniatureScene(props: Props) {
       d.miniatureLevel = String(s.level)
       d.miniatureTriangles = String(s.triangles)
       d.miniatureBuildings = String(s.buildings)
+      d.miniatureGabledBuildings = String(s.gabledBuildings)
+      d.miniatureBuildingBatches = String(s.buildingBatches)
+      d.miniatureStyle = 'retro'
       d.miniatureVectorTiles = String(s.vectorTiles)
       d.stationCount = String(n.stationCount)
       d.stationMarkers = String(n.stationMarkers)
@@ -248,6 +252,10 @@ export function MiniatureScene(props: Props) {
       const range = camera.position.distanceTo(controls.target)
       camera.near = Math.max(0.5, range / 10000)
       camera.far = Math.max(20000, range * 15)
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.near = Math.max(1500, range * 3)
+        scene.fog.far = Math.max(5000, range * 9)
+      }
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
       renderer.render(scene, camera)
@@ -367,9 +375,11 @@ export function MiniatureScene(props: Props) {
       const p = latest.current
       if (p.appearance.theme !== lastTheme) {
         const night = p.appearance.theme === 'night'
-        hemisphere.intensity = night ? 0.55 : 2
-        sun.intensity = night ? 0.25 : 2
-        scene.background = new THREE.Color(night ? '#233438' : '#a5be82')
+        hemisphere.intensity = night ? 0.55 : 1.4
+        sun.intensity = night ? 0.25 : 1.7
+        const haze = night ? '#233438' : '#9caa91'
+        scene.background = new THREE.Color(haze)
+        if (scene.fog instanceof THREE.Fog) scene.fog.color.set(haze)
         lastTheme = p.appearance.theme
         invalidate()
       }

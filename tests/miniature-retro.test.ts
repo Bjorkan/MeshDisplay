@@ -1,0 +1,58 @@
+import {expect, test} from 'bun:test'
+import {BUILDING_COLORS, chooseBuildings, quantizePalette, RETRO_PALETTE, retroBuilding, retroElevation} from '../src/engine/miniature/retro'
+import {buildingGeometry} from '../src/engine/miniature/buildingGeometry'
+
+test('retro palette is categorical and opaque', () => {
+  const pixels = new Uint8ClampedArray([143, 166, 110, 255, 144, 165, 111, 240, 62, 120, 147, 255])
+  expect([...quantizePalette(pixels)]).toEqual([143, 166, 110, 255, 143, 166, 110, 255, 62, 120, 147, 255])
+  expect(Object.keys(RETRO_PALETTE)).toHaveLength(10)
+})
+
+test('height steps preserve sea level and bound city rounding error', () => {
+  expect(retroElevation(0, 14)).toBe(0)
+  expect(retroElevation(157, 14)).toBe(156)
+  expect(retroElevation(-7, 14)).toBe(-8)
+  expect(retroElevation(157, 9)).toBe(160)
+  for (let height = -100; height < 1000; height += 0.7) {
+    expect(Math.abs(retroElevation(height, 14) - height)).toBeLessThanOrEqual(2)
+  }
+})
+
+test('oriented houses preserve their centre and choose simple roofs', () => {
+  const theta = Math.PI / 4
+  const points = [[-0.01, -0.02], [0.01, -0.02], [0.01, 0.02], [-0.01, 0.02]].map(([x, z]) => ({
+    x: 0.5 + Math.cos(theta) * x + Math.sin(theta) * z,
+    y: 0.5 - Math.sin(theta) * x + Math.cos(theta) * z,
+  }))
+  const b = retroBuilding([points], 1000, {render_height: 10, roof_shape: 'gabled'})!
+  expect(b.u).toBeCloseTo(0.5, 8)
+  expect(b.v).toBeCloseTo(0.5, 8)
+  expect(b.width * 1000).toBeCloseTo(20)
+  expect(b.depth * 1000).toBeCloseTo(40)
+  expect(b.height).toBe(9)
+  expect(b.roof).toBe('gable')
+  expect(b.color).toBeLessThan(BUILDING_COLORS.length)
+  expect(retroBuilding([points], 1000, {roof_shape: 'flat'})?.roof).toBe('flat')
+  expect(retroBuilding([], 1000, {})).toBeNull()
+})
+
+test('building budget samples across the chunk', () => {
+  const building = {width: 0.02, depth: 0.03, height: 9, rotation: 0, roof: 'flat' as const, color: 0}
+  const dense = Array.from({length: 100}, (_, i) => ({...building, u: 0.05 + i / 1000, v: 0.1}))
+  const other = {...building, u: 0.9, v: 0.9}
+  const chosen = chooseBuildings([...dense, other], 4)
+  expect(chosen).toHaveLength(4)
+  expect(chosen).toContain(other)
+})
+
+test('shared building archetypes have a fixed triangle budget and correct height anchors', () => {
+  for (const [roof, triangles] of [['flat', 12], ['gable', 16]] as const) {
+    const geometry = buildingGeometry(roof)
+    geometry.computeBoundingBox()
+    expect(geometry.boundingBox?.min.y).toBe(0)
+    expect(geometry.boundingBox?.max.y).toBe(1)
+    expect((geometry.index?.count ?? geometry.getAttribute('position').count) / 3).toBe(triangles)
+    expect(geometry.getAttribute('color').count).toBe(geometry.getAttribute('position').count)
+    geometry.dispose()
+  }
+})

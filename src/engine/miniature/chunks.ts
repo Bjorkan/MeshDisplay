@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import {buildingGeometry} from './buildingGeometry'
+import {BUILDING_COLORS} from './retro'
 import {
   DRAPE,
   GRID,
@@ -18,7 +20,7 @@ type Chunk = {
   group: THREE.Group
   texture: THREE.DataTexture
   ground: THREE.Mesh
-  buildings?: THREE.InstancedMesh
+  buildings: THREE.InstancedMesh[]
 }
 type Result = {key: string; data?: ChunkData; error?: string}
 
@@ -34,8 +36,8 @@ export class MiniatureChunks {
   private readonly cache = new Map<string, Chunk>()
   private readonly pending = new Set<string>()
   private readonly failed = new Map<string, number>()
-  private readonly box = new THREE.BoxGeometry(1, 1, 1)
-  private readonly walls = new THREE.MeshLambertMaterial({color: '#c3b397', flatShading: true})
+  private readonly archetypes = {flat: buildingGeometry('flat'), gable: buildingGeometry('gable')}
+  private readonly walls = new THREE.MeshLambertMaterial({color: '#ffffff', vertexColors: true, flatShading: true})
   private active = new Set<string>()
   private wanted = new Map<string, ChunkRequest>()
   private moving = false
@@ -142,23 +144,36 @@ export class MiniatureChunks {
       (data.tile.y / 2 ** data.tile.z - this.frame.y) * this.frame.metres,
     )
     group.add(ground)
-    let buildings: THREE.InstancedMesh | undefined
-    if (data.buildings.length) {
-      buildings = new THREE.InstancedMesh(this.box, this.walls, data.buildings.length)
+    const buildings: THREE.InstancedMesh[] = []
+    for (const roof of ['flat', 'gable'] as const) {
+      const items = data.buildings.filter((building) => building.roof === roof)
+      if (!items.length) continue
+      const batch = new THREE.InstancedMesh(this.archetypes[roof], this.walls, items.length)
       const dummy = new THREE.Object3D()
-      for (const [i, b] of data.buildings.entries()) {
-        dummy.position.set(
-          b.u * size,
-          surfaceHeight(data.heights, b.u, b.v) + b.height / 2,
-          b.v * size,
-        )
-        dummy.scale.set(b.width * size, b.height, b.depth * size)
+      const color = new THREE.Color()
+      for (const [i, b] of items.entries()) {
+        // Use the rendered terrain and extend the base to the lowest corner.
+        const center = surfaceHeight(data.heights, b.u, b.v)
+        let base = center
+        const cos = Math.cos(b.rotation)
+        const sin = Math.sin(b.rotation)
+        for (const dx of [-b.width / 2, b.width / 2]) {
+          for (const dz of [-b.depth / 2, b.depth / 2]) {
+            base = Math.min(base, surfaceHeight(data.heights, b.u + cos * dx + sin * dz, b.v - sin * dx + cos * dz))
+          }
+        }
+        dummy.position.set(b.u * size, base, b.v * size)
+        dummy.rotation.set(0, b.rotation, 0)
+        dummy.scale.set(b.width * size, b.height + center - base, b.depth * size)
         dummy.updateMatrix()
-        buildings.setMatrixAt(i, dummy.matrix)
+        batch.setMatrixAt(i, dummy.matrix)
+        batch.setColorAt(i, color.set(BUILDING_COLORS[b.color]))
       }
-      buildings.instanceMatrix.needsUpdate = true
-      buildings.computeBoundingSphere()
-      group.add(buildings)
+      batch.instanceMatrix.needsUpdate = true
+      if (batch.instanceColor) batch.instanceColor.needsUpdate = true
+      batch.computeBoundingSphere()
+      group.add(batch)
+      buildings.push(batch)
     }
     return {data, group, texture, ground, buildings}
   }
@@ -207,6 +222,8 @@ export class MiniatureChunks {
       level: chunks[0]?.data.tile.z ?? 0,
       triangles: (chunks.length * layout.indices.length) / 3,
       buildings: chunks.reduce((n, c) => n + c.data.buildings.length, 0),
+      gabledBuildings: chunks.reduce((n, c) => n + c.data.buildings.filter((b) => b.roof === 'gable').length, 0),
+      buildingBatches: chunks.reduce((n, c) => n + c.buildings.length, 0),
       vectorTiles: chunks.filter((c) => c.data.vectorReady && this.options.vectorUrl).length,
     }
   }
@@ -217,7 +234,7 @@ export class MiniatureChunks {
     const material = chunk.ground.material as THREE.Material
     material.dispose()
     chunk.texture.dispose()
-    chunk.buildings?.dispose()
+    for (const batch of chunk.buildings) batch.dispose()
   }
 
   private evict() {
@@ -240,7 +257,7 @@ export class MiniatureChunks {
     this.cache.clear()
     this.pending.clear()
     this.root.removeFromParent()
-    this.box.dispose()
+    for (const geometry of Object.values(this.archetypes)) geometry.dispose()
     this.walls.dispose()
   }
 }
