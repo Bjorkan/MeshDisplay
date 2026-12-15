@@ -30,7 +30,7 @@ const search = z.object({
   bubbles: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
   terrain: z.boolean().optional().catch(undefined),
-  theme: themeSchema.catch('day'),
+  theme: themeSchema.optional().catch(undefined),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -58,6 +58,7 @@ function Display() {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const presenting = prefs.kiosk && !awake
   const autoTour = prefs.tour ?? (prefs.kiosk && !prefs.orbit)
+  const theme = prefs.theme ?? (prefs.kiosk ? 'auto' : 'day')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const mapSettings = useQuery({
     queryKey: ['map-config'],
@@ -255,7 +256,7 @@ function Display() {
               creditsHost={creditsHost}
               fullscreenHost={fullscreenHost}
               mapConfig={effectiveMapConfig}
-              appearance={{theme: prefs.theme}}
+              appearance={{theme}}
               labels={prefs.labels && !presenting}
               bubbles={prefs.bubbles}
               traffic={prefs.traffic}
@@ -484,7 +485,7 @@ function Display() {
                 <label>Lighting</label>
                 <select
                   aria-label="Lighting theme"
-                  value={prefs.theme}
+                  value={theme}
                   onChange={(event) =>
                     void navigate({
                       search: (old) => ({...old, theme: themeSchema.parse(event.target.value)}),

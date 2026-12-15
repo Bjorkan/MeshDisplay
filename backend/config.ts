@@ -39,6 +39,7 @@ const schema = z.object({
   PORT: num(3000, 1, 65535).pipe(z.number().int()),
   DATA_DIR: z.string().default('./data'),
   SITE_NAME: z.string().default('MeshDisplay'),
+  SITE_TIME_ZONE: z.string().max(80).default(''),
   SITE_LAT: num(57.7826, -85, 85),
   SITE_LON: num(14.1618, -180, 180),
   SITE_RADIUS_KM: num(50, 1, 250),
@@ -49,6 +50,7 @@ export const config = schema.parse(process.env)
 export const mapConfig = mapConfigSchema.parse({
   quality: config.MAP_QUALITY,
   publicChatEnabled: config.PUBLIC_CHAT_CHANNEL_ID > 0,
+  timeZone: config.SITE_TIME_ZONE,
   terrainEnabled: config.TERRAIN_ENABLED,
   vectorEnabled: config.VECTOR_ENABLED,
   demUrl: config.MAP_DEM_URL,

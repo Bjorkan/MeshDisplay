@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import type {MapConfig} from '../../shared/mapConfig'
-import type {Appearance} from '../../shared/appearance'
+import {daylightAt, localHour, type Appearance} from '../../shared/appearance'
 import type {Snapshot} from '../../shared/types'
 import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
@@ -146,6 +146,11 @@ export function MiniatureScene(props: Props) {
     let lastTrafficEnabled: boolean | undefined
     let lastPacketSettings = ''
     let lastTheme: Appearance['theme'] | undefined
+    let daylight = 1
+    let daylightGoal = 1
+    const dayHaze = new THREE.Color('#a0aaa2')
+    const nightHaze = new THREE.Color('#233438')
+    const haze = new THREE.Color()
     let needsNetwork = true
     const presentation = new StationPresentation()
     const cameraController = new CameraController()
@@ -270,6 +275,7 @@ export function MiniatureScene(props: Props) {
       d.engine = 'miniature'
       d.quality = config.quality
       d.theme = latest.current.appearance.theme
+      d.daylight = daylight.toFixed(3)
       d.labelMode = latest.current.labels ? 'names' : 'dots'
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
@@ -329,6 +335,14 @@ export function MiniatureScene(props: Props) {
       const tourDt = elapsed <= 250 ? Math.min(100, Math.max(0, elapsed)) : 0
       lastFrame = now
       const blend = 1 - Math.exp(-dt / 65)
+      if (Math.abs(daylight - daylightGoal) > 0.0001) {
+        daylight += (daylightGoal - daylight) * (1 - Math.exp(-dt / 700))
+        applyLighting()
+        invalidate()
+      } else if (daylight !== daylightGoal) {
+        daylight = daylightGoal
+        applyLighting()
+      }
       if (wheelGoal !== undefined) {
         const offset = camera.position.clone().sub(controls.target)
         const distance = offset.length()
@@ -728,16 +742,7 @@ export function MiniatureScene(props: Props) {
         lastOrbit = p.orbit
         orbitBlocked = false
       }
-      if (p.appearance.theme !== lastTheme) {
-        const night = p.appearance.theme === 'night'
-        hemisphere.intensity = night ? 0.55 : 1.4
-        sun.intensity = night ? 0.25 : 1.7
-        const haze = night ? '#233438' : '#a0aaa2'
-        scene.background = new THREE.Color(haze)
-        if (scene.fog instanceof THREE.Fog) scene.fog.color.set(haze)
-        lastTheme = p.appearance.theme
-        invalidate()
-      }
+      updateLighting()
       if (selected !== p.selectedId) {
         cancelFlight()
         selected = p.selectedId
@@ -767,6 +772,33 @@ export function MiniatureScene(props: Props) {
       reconcile()
       invalidate()
     }
+    function applyLighting() {
+      hemisphere.intensity = 0.55 + 0.85 * daylight
+      sun.intensity = 0.25 + 1.45 * daylight
+      haze.copy(nightHaze).lerp(dayHaze, daylight)
+      if (scene.background instanceof THREE.Color) scene.background.copy(haze)
+      if (scene.fog instanceof THREE.Fog) scene.fog.color.copy(haze)
+    }
+    function updateLighting() {
+      const theme = latest.current.appearance.theme
+      const next = daylightAt(theme, theme === 'auto' ? localHour(Date.now(), config.timeZone) : 0)
+      if (next === daylightGoal && lastTheme === theme) return
+      daylightGoal = next
+      // Initial frame and explicit reduced-motion changes are immediate.
+      if (lastTheme === undefined || motionPreference.matches) {
+        daylight = daylightGoal
+        applyLighting()
+      }
+      lastTheme = theme
+      invalidate()
+    }
+    const lightingTimer = setInterval(() => {
+      if (!document.hidden && latest.current.appearance.theme === 'auto') updateLighting()
+    }, 30000)
+    const lightingVisible = () => {
+      if (!document.hidden) updateLighting()
+    }
+    document.addEventListener('visibilitychange', lightingVisible)
     update.current = sync
     chunks.request(controls.target.x, controls.target.z, zoom())
     sync()
@@ -776,6 +808,8 @@ export function MiniatureScene(props: Props) {
       update.current = null
       cancelAnimationFrame(raf)
       clearTimeout(settle)
+      clearInterval(lightingTimer)
+      document.removeEventListener('visibilitychange', lightingVisible)
       document.removeEventListener('visibilitychange', resetMotionClock)
       motionPreference.removeEventListener('change', resetMotionClock)
       resize.disconnect()
