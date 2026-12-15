@@ -13,13 +13,43 @@ export function replayFrame(highlight: PacketHighlight, nodes: Node[], frame: Fr
   const ids = new Set(highlight.route.flatMap((leg) => [leg.from, leg.to]))
   const observers = new Set(highlight.kind === 'observers' ? highlight.observerIds : [])
   const points = nodes
-    .filter((n) => (ids.has(n.id) || observers.has(n.id)) && n.lat !== null && n.lon !== null)
+    .filter(
+      (n) =>
+        (ids.has(n.id) || observers.has(n.id)) &&
+        n.lat !== null &&
+        n.lon !== null &&
+        Number.isFinite(n.lat) &&
+        Number.isFinite(n.lon) &&
+        Math.abs(n.lat) < 85 &&
+        Math.abs(n.lon) <= 180,
+    )
     .map((node) => ({id: node.id, xy: local(frame, node.lon!, node.lat!)}))
   if (!points.length || [...ids].some((id) => !points.some((p) => p.id === id))) return
-  const x = points.reduce((sum, p) => sum + p.xy[0], 0) / points.length
-  const z = points.reduce((sum, p) => sum + p.xy[1], 0) / points.length
-  const radiusM = Math.max(...points.map((p) => Math.hypot(p.xy[0] - x, p.xy[1] - z)))
-  return {x, z, radiusM}
+  const minX = Math.min(...points.map((p) => p.xy[0]))
+  const maxX = Math.max(...points.map((p) => p.xy[0]))
+  const minZ = Math.min(...points.map((p) => p.xy[1]))
+  const maxZ = Math.max(...points.map((p) => p.xy[1]))
+  return {
+    x: (minX + maxX) / 2,
+    z: (minZ + maxZ) / 2,
+    halfWidthM: (maxX - minX) / 2,
+    halfHeightM: (maxZ - minZ) / 2,
+  }
+}
+
+/** Tight north-up overhead framing: fit the rectangular route to the actual
+ * viewport rather than fitting its enclosing circle to the short edge. */
+export function replayRange(
+  bounds: NonNullable<ReturnType<typeof replayFrame>>,
+  fov: number,
+  aspect: number,
+) {
+  const vertical = Math.max(0.01, Math.tan((fov * Math.PI) / 360))
+  const horizontal = vertical * Math.max(0.01, aspect)
+  return Math.max(
+    600,
+    60 + Math.max((bounds.halfWidthM + 60) / horizontal, (bounds.halfHeightM + 60) / vertical) * 1.16,
+  )
 }
 
 export class ReplayClock {

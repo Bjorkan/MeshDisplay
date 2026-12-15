@@ -7,7 +7,8 @@ export const TOUR_PITCH = {
   station: 72,
   neighborhood: 64,
   overview: 55,
-  replay: 58,
+  replay: 1,
+  flyover: 52,
 } as const
 
 const ORBIT_SPEED = DEG
@@ -117,8 +118,13 @@ export class CameraFlight {
   pose: CameraPose
   outcome: 'arrived' | 'blocked' | undefined
 
-  constructor(from: CameraPose, to: CameraPose, maxRange: number) {
+  constructor(from: CameraPose, to: CameraPose, maxRange: number, glideMs?: number) {
     this.from = this.pose = {...from}
+    // Already at the viewing altitude: glide across the area without a regional lift.
+    if (glideMs !== undefined) {
+      this.legs = [{phase: 'approach', to, duration: Math.max(1000, glideMs)}]
+      return
+    }
     const distance = Math.hypot(to.x - from.x, to.z - from.z)
     const transitRange = Math.min(maxRange, Math.max(from.range, to.range, distance * 1.2, 1200))
     // In our local Mercator frame, bearing zero means north is screen-up.

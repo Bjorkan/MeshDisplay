@@ -160,3 +160,22 @@ test('short local zoom-outs also lift north before moving', () => {
   }
   expect(flight.outcome).toBe('arrived')
 })
+
+test('overhead replay stays north-up; flyover glides without lifting to regional scale', () => {
+  const top = {...start, bearing: 0, pitch: (TOUR_PITCH.replay * Math.PI) / 180, range: 3000}
+  expect(TOUR_PITCH.replay).toBeLessThan(2)
+  const flight = new CameraFlight(start, top, 100000)
+  for (let t = 0; t < 20000 && !flight.outcome; t += 50) flight.advance(t, (pose) => pose)
+  expect(Math.cos(flight.pose.bearing)).toBeCloseTo(1, 8)
+  expect(flight.pose.pitch).toBeCloseTo(top.pitch, 8)
+  const glide = new CameraFlight(top, {...top, z: -1500}, 100000, 9000)
+  for (let t = 0; t < 10000 && !glide.outcome; t += 50) {
+    glide.advance(t, (pose, phase) => {
+      expect(phase).toBe('approach')
+      expect(pose.range).toBeCloseTo(top.range, 6)
+      return pose
+    })
+  }
+  expect(glide.outcome).toBe('arrived')
+  expect(glide.pose.z).toBe(-1500)
+})

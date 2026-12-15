@@ -1,5 +1,7 @@
 import {expect, test} from 'bun:test'
-import {ReplayClock} from '../src/engine/miniature/historicalReplay'
+import {ReplayClock, replayFrame, replayRange} from '../src/engine/miniature/historicalReplay'
+import {frameAt} from '../src/engine/miniature/geometry'
+import type {Node, PacketHighlight} from '../src/shared/types'
 test('historical playback is sequential and does not catch up after stalls', () => {
   const clock = new ReplayClock(2)
   expect(clock.advance(50000)).toMatchObject({index: 0, t: 0, moving: false, done: false})
@@ -9,4 +11,28 @@ test('historical playback is sequential and does not catch up after stalls', () 
   expect(clock.advance(100)).toMatchObject({index: 1, moving: true})
   for (let i = 0; i < 40; i++) clock.advance(100)
   expect(clock.advance(100).done).toBe(true)
+})
+
+test('overhead replay fits wide routes tightly without cropping portrait views', () => {
+  const nodes: Node[] = [
+    {id: 'a', name: 'A', kind: 'repeater', lat: 57.7, lon: 14.1, lastSeen: 0},
+    {id: 'b', name: 'B', kind: 'repeater', lat: 57.7, lon: 14.3, lastSeen: 0},
+  ]
+  const highlight: PacketHighlight = {
+    kind: 'distance',
+    packetRef: 'fixture',
+    heardAt: 0,
+    payloadType: 4,
+    distanceKm: 12,
+    observerCount: 1,
+    observerIds: ['b'],
+    route: [{from: 'a', to: 'b'}],
+    sampled: false,
+  }
+  const bounds = replayFrame(highlight, nodes, frameAt(14.2, 57.7))!
+  const wide = replayRange(bounds, 40, 16 / 9)
+  const tall = replayRange(bounds, 40, 9 / 16)
+  expect(wide).toBeLessThan(tall / 2)
+  expect(wide * Math.tan(Math.PI / 9) * (16 / 9)).toBeGreaterThan(bounds.halfWidthM)
+  expect(replayFrame(highlight, nodes.slice(0, 1), frameAt(14.2, 57.7))).toBeUndefined()
 })

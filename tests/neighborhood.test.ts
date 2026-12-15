@@ -1,6 +1,13 @@
 import {expect, test} from 'bun:test'
-import type {Node} from '../src/shared/types'
-import {chooseNeighborhood, neighborhoodRange} from '../src/engine/miniature/neighborhood'
+import type {Node, Snapshot} from '../src/shared/types'
+import {
+  activeNeighborhoods,
+  chooseNeighborhood,
+  chooseTourNeighborhood,
+  flyoverPlan,
+  neighborhoodActivity,
+  neighborhoodRange,
+} from '../src/engine/miniature/neighborhood'
 
 const node = (id: string, lat: number, lon: number): Node => ({
   id,
@@ -35,4 +42,43 @@ test('neighborhood has a bounded station count and handles the antimeridian', ()
   const cluster = chooseNeighborhood(nodes, '0')!
   expect(cluster.nodeIds).toHaveLength(8)
   expect(Math.abs(cluster.lon)).toBeGreaterThan(179.9)
+})
+
+test('recent connected city beats quiet groups, stale quality and out-of-scope endpoints', () => {
+  const now = 1000000
+  const nodes = [
+    node('a', 57.7, 14.2),
+    node('b', 57.71, 14.22),
+    node('c', 57.72, 14.23),
+    node('d', 58, 15),
+    node('e', 58.001, 15.002),
+    node('f', 58.002, 15.003),
+  ]
+  const link = (from: string, to: string, time: number) => ({
+    id: from + to,
+    from,
+    to,
+    time,
+    confidence: 'inferred' as const,
+  })
+  const data = {
+    nodes,
+    links: [
+      link('a', 'b', now - 1000),
+      link('b', 'c', now - 2000),
+      link('a', 'outside', now),
+      {...link('d', 'e', now), persistent: true},
+      link('e', 'f', now - 301000),
+    ],
+  } as Snapshot
+  const active = activeNeighborhoods(data, now)
+  expect(active).toHaveLength(1)
+  expect([...active[0].nodeIds].sort()).toEqual(['a', 'b', 'c'])
+  expect(active[0].activePairs).toBe(2)
+  expect(chooseTourNeighborhood(data, 'd', [], now)?.activePairs).toBe(2)
+  expect(neighborhoodActivity(data, ['a', 'b', 'c'], now)).toBe(now - 1000)
+  expect(neighborhoodActivity(data, ['d', 'e', 'f'], now)).toBe(-Infinity)
+  const plan = flyoverPlan(active[0].radiusM, 40, 1.7)
+  expect(plan.offsetM).toBeGreaterThan(0)
+  expect(plan.durationMs).toBeGreaterThanOrEqual(8000)
 })

@@ -187,3 +187,42 @@ test('a repeater shows real radio neighbors inside its own visit, without extra 
   expect(next(director, snapshot)).toMatchObject({kind: 'station', nodeId: 'd'})
   expect(director.neighborSubject).toBeUndefined()
 })
+
+test('active city holds while radio traffic continues, leaves after 30 seconds of silence', () => {
+  const now = Date.now()
+  const snapshot = {
+    ...data([
+      node('a', 'repeater'),
+      {...node('b', 'room'), lon: 14.22},
+      {...node('c', 'observer'), lat: 57.72},
+    ]),
+    links: [
+      {id: 'ab', from: 'a', to: 'b', time: now, confidence: 'inferred' as const},
+      {id: 'bc', from: 'b', to: 'c', time: now, confidence: 'inferred' as const},
+    ],
+  }
+  for (const continuing of [false, true]) {
+    const director = new CameraDirector()
+    expect(next(director, snapshot)?.kind).toBe('station')
+    director.complete(true)
+    expect(next(director, snapshot)?.kind).toBe('station')
+    director.complete(true)
+    expect(next(director, snapshot)).toMatchObject({kind: 'neighborhood', activePairs: 2})
+    director.complete(true)
+    let stop: TourStop | undefined
+    const frames = continuing ? 1800 : 300
+    for (let i = 0; i < frames - 1; i++) {
+      const at = now + i * 100
+      const links = continuing && i % 100 === 0
+        ? snapshot.links.map((link) => ({...link, time: at}))
+        : snapshot.links
+      stop = director.advance(100, {...snapshot, links}, undefined, false, at)
+      expect(stop).toBeUndefined()
+      if (continuing && i % 100 === 0) snapshot.links = links
+    }
+    const at = now + frames * 100
+    stop = director.advance(100, snapshot, undefined, false, at)
+    if (!continuing && !stop) stop = director.advance(100, snapshot, undefined, false, at + 100)
+    expect(stop?.kind).toBe('station')
+  }
+})

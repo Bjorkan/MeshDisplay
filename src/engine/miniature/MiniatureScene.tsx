@@ -22,8 +22,8 @@ import {
 } from './cameraController'
 import {CameraDirector} from './cameraDirector'
 import {neighborBearing, REPEATER_FOCUS_RANGE} from './repeaterNeighbors'
-import {neighborhoodRange} from './neighborhood'
-import {replayFrame} from './historicalReplay'
+import {flyoverPlan} from './neighborhood'
+import {replayFrame, replayRange} from './historicalReplay'
 import {chooseFollow, PacketFollow} from './packetFollow'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {
@@ -193,6 +193,8 @@ export function MiniatureScene(props: Props) {
     let replay: PacketHighlight | undefined
     let replayReady = false
     let replayWait = 0
+    let glideActive = false
+    let areaGlide: {x: number; z: number; range: number; durationMs: number} | undefined
     let flightKind: 'manual' | 'tour' = 'manual'
     let lastFlightRequest = -Infinity
     let lastPresentationFrame = -Infinity
@@ -315,6 +317,7 @@ export function MiniatureScene(props: Props) {
       d.horizonChunks = String(s.horizonChunks)
       d.cameraFollowing = String(!!following)
       d.cameraReplay = replayReady ? (replay?.kind ?? 'off') : 'off'
+      d.cameraFlyover = areaGlide ? 'approach' : flight && glideActive ? 'glide' : 'off'
       d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
@@ -454,19 +457,15 @@ export function MiniatureScene(props: Props) {
           }
         } else if (stop?.kind === 'neighborhood') {
           const [x, z] = local(frame, stop.lon, stop.lat)
-          startFlight(
-            x,
-            z,
-            neighborhoodRange(stop.radiusM, camera.fov, camera.aspect),
-            'tour',
-            TOUR_PITCH.neighborhood,
-          )
+          const plan = flyoverPlan(stop.radiusM, camera.fov, camera.aspect)
+          startFlight(x, z + plan.offsetM, plan.range, 'tour', TOUR_PITCH.flyover, 0)
+          areaGlide = {x, z, range: plan.range, durationMs: plan.durationMs}
         } else if (stop?.kind === 'replay') {
           const bounds = replayFrame(stop.highlight, view.data.nodes, frame)
-          const range = bounds && neighborhoodRange(bounds.radiusM, camera.fov, camera.aspect)
+          const range = bounds && replayRange(bounds, camera.fov, camera.aspect)
           if (!bounds || !range || range > controls.maxDistance) director.complete(false)
           else {
-            startFlight(bounds.x, bounds.z, range, 'tour', TOUR_PITCH.replay)
+            startFlight(bounds.x, bounds.z, range, 'tour', TOUR_PITCH.replay, 0)
             replay = stop.highlight
             replayReady = false
             replayWait = 0
@@ -574,7 +573,23 @@ export function MiniatureScene(props: Props) {
           if (flightKind === 'tour') {
             if (replay) {
               if (!arrived) finishReplay()
-            } else director.complete(arrived)
+            } else if (areaGlide && arrived) {
+              const glide = areaGlide
+              areaGlide = undefined
+              startFlight(
+                glide.x,
+                glide.z,
+                glide.range,
+                'tour',
+                TOUR_PITCH.flyover,
+                0,
+                glide.durationMs,
+              )
+            } else {
+              areaGlide = undefined
+              glideActive = false
+              director.complete(arrived)
+            }
           } else if (arrived) saveBookmark()
           if (touring) invalidate()
         } else invalidate()
@@ -611,8 +626,7 @@ export function MiniatureScene(props: Props) {
           now,
           touring
             ? (director.state === 'showcase' && !director.neighborSubject) ||
-                director.state === 'overview' ||
-                director.state === 'neighborhood'
+                director.state === 'overview'
             : latest.current.orbit && !orbitBlocked,
         )
         orbiting = sample.needsFrame
@@ -809,6 +823,8 @@ export function MiniatureScene(props: Props) {
       invalidate()
     }
     function cancelFlight() {
+      areaGlide = undefined
+      glideActive = false
       if (!flight) return
       if (flightKind === 'tour') {
         if (replay) finishReplay()
@@ -826,6 +842,7 @@ export function MiniatureScene(props: Props) {
       kind: 'manual' | 'tour',
       pitchDeg?: number,
       bearing?: number,
+      glideMs?: number,
     ) {
       cancelFlight()
       clearTimeout(settle)
@@ -845,7 +862,8 @@ export function MiniatureScene(props: Props) {
       }
       flightKind = kind
       lastFlightRequest = -Infinity
-      flight = new CameraFlight(from, to, controls.maxDistance)
+      glideActive = glideMs !== undefined
+      flight = new CameraFlight(from, to, controls.maxDistance, glideMs)
       invalidate()
     }
     function interruptOrbit() {

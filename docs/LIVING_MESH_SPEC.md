@@ -431,7 +431,7 @@ Use Beacon's scoped `/stats/top-nodes` and `/stats/top-observers` to nominate st
 
 ### Lower camera angles
 
-Manual tilt and geographic bookmarks allow a polar angle up to 82° (8° above horizontal). The director targets 72° for station showcases, 64° for neighborhoods, 58° for historical replays and 55° for overviews, while transit remains at 30°. Terrain safety may raise the camera angle; automatic approach requires known DEM and retains swept clearance checks, with a 12 m approach margin instead of the 220 m transit margin. Manual views are rechecked when terrain arrives. This is terrain clearance, not full collision detection against individual buildings.
+Manual tilt and geographic bookmarks allow a polar angle up to 82° (8° above horizontal). The director targets 72° for station showcases, 64° for neighborhoods, 1° for north-up historical replays and 55° for overviews, while transit remains at 30°. Terrain safety may raise the camera angle; automatic approach requires known DEM and retains swept clearance checks, with a 12 m approach margin instead of the 220 m transit margin. Manual views are rechecked when terrain arrives. This is terrain clearance, not full collision detection against individual buildings.
 
 ### Fixed presentation defaults (supersedes older preference proposals)
 
@@ -454,3 +454,9 @@ Automatic camera flights rotate along the shortest bearing arc toward north duri
 ### Repeater context, horizon and regional isolation
 
 Repeater visits use a 900 m camera range and reserve part of the existing showcase for up to two evidence-backed radio neighbors. The camera turns toward each neighbor while keeping the repeater as the geographic target; a temporary direction caption identifies the real station by name. No geographical-only guesses, no extra tour visits. Close detail covers retain their existing 25 tiles; a half-resolution clipped outer cover doubles terrain extent within the existing 64-entry cache, with no duplicate distant building geometry rendered. Close far clipping is extended to 40 km. Specific IATA scopes require exact observation IATA for traffic and historical signal aggregation, including cache keys. Unscoped neighbor records and global activity rankings are excluded from specific scopes; associations cannot grant membership to a primary radio. Explore uses centred title and toolbar, clear outline icons, and direct map selection instead of a station dropdown.
+
+### Tight replays and city flyovers
+
+Replay fits the north-up rectangular extent of the route and mapped receivers to the viewport, with modest padding and a 600 m minimum range. The camera remains almost directly overhead throughout playback.
+
+The director searches the selected snapshot for compact groups of real stations. Recent connected radio links (the existing five-minute link window) take priority over quiet geographical clusters. Approach from the south and glide north at the established viewing altitude for 8–16 seconds, then hold the city view without orbiting. An active city holds for up to three minutes; 30 seconds without newly observed traffic between the selected sites ends the hold early. Repeated snapshots, old link measurements, persistent quality links without traffic and unrelated radio activity do not reset the silence timer. Quiet clusters retain the normal 25-second showcase. All motion remains terrain-gated and interruptible.

@@ -1,6 +1,6 @@
 import type {Node, PacketHighlight, Snapshot} from '../../shared/types'
 import type {FollowSubject} from './packetFollow'
-import {chooseNeighborhood, type Neighborhood} from './neighborhood'
+import {chooseTourNeighborhood, neighborhoodActivity, type Neighborhood} from './neighborhood'
 import {repeaterNeighbors} from './repeaterNeighbors'
 
 const KINDS = ['repeater', 'room', 'observer', 'companion'] as const
@@ -8,6 +8,8 @@ const INTRO_MS = 12000
 const OVERVIEW_MS = 35000
 const SHOWCASE_MS = 25000
 const REST_MS = 8000
+export const CITY_HOLD_MS = 180000
+export const CITY_QUIET_MS = 30000
 
 export type TourStop =
   | {kind: 'overview'}
@@ -49,6 +51,8 @@ export class CameraDirector {
   private visits = 0
   private followed = false
   private neighborhoodShown = false
+  private lastNeighborhood: string[] = []
+  private city: {ids: string[]; quietMs: number; latest: number | undefined} | undefined
   private replayShown = false
   private nextHighlight: PacketHighlight['kind'] = 'distance'
   private readonly replayed = new Map<string, number>()
@@ -68,6 +72,8 @@ export class CameraDirector {
     this.visits = 0
     this.followed = false
     this.neighborhoodShown = false
+    this.lastNeighborhood = []
+    this.city = undefined
     this.replayShown = false
     this.lastStation = undefined
     this.kindIndex = 0
@@ -101,8 +107,20 @@ export class CameraDirector {
         if (this.neighborQueue.length) this.remaining = Math.min(this.remaining, 9000)
       }
     }
-    this.remaining -= Math.min(100, Math.max(0, dt))
+    const elapsed = Math.min(100, Math.max(0, dt))
+    this.remaining -= elapsed
+    if (this.city) {
+      const latest = neighborhoodActivity(data, this.city.ids, now)
+      if (this.city.latest === undefined || latest > this.city.latest) {
+        this.city.latest = latest
+        this.city.quietMs = 0
+      } else {
+        this.city.quietMs += elapsed
+      }
+      if (this.city.quietMs >= CITY_QUIET_MS) this.remaining = 0
+    }
     if (this.remaining > 0) return undefined
+    this.city = undefined
     this.neighborSubject = undefined
     const neighbor = this.neighborQueue.shift()
     if (neighbor && data.nodes.some((node) => node.id === neighbor.nodeId) &&
@@ -129,7 +147,7 @@ export class CameraDirector {
       }
       if (!stop && this.visits >= 2 && !this.neighborhoodShown) {
         this.neighborhoodShown = true
-        const cluster = chooseNeighborhood(data.nodes, this.lastStation)
+        const cluster = chooseTourNeighborhood(data, this.lastStation, this.lastNeighborhood, now)
         if (cluster) stop = {kind: 'neighborhood', ...cluster}
       }
       stop ??= this.choose(data)
@@ -170,7 +188,11 @@ export class CameraDirector {
     }
     if (stop.kind === 'neighborhood') {
       this.state = 'neighborhood'
-      this.remaining = SHOWCASE_MS
+      this.lastNeighborhood = stop.nodeIds
+      this.remaining = stop.activePairs ? CITY_HOLD_MS : SHOWCASE_MS
+      this.city = stop.activePairs
+        ? {ids: stop.nodeIds, quietMs: 0, latest: undefined}
+        : undefined
     } else if (stop.kind === 'overview') {
       this.state = 'overview'
       this.remaining = OVERVIEW_MS
