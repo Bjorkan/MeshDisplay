@@ -85,6 +85,7 @@ try {
     const host = page.locator('.map-host')
     try {
       const url = new URL(base)
+      if (!overview) url.searchParams.set('quality', 'quality')
       // Only ordinary public UI preferences and camera bookmarks; no capture mode.
       if (name === 'kiosk') url.searchParams.set('kiosk', 'true')
       if (hash || expectation === 'focus') url.searchParams.set('orbit', 'false')

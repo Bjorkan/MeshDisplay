@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {qualitySchema} from './quality'
 
 export const DEFAULT_LANDMARKS_URL = 'https://open-landmarks.benmaps.fr'
 export const DEFAULT_WOODLAND_URL = 'https://tiles.jasontally.com/basemap.pmtiles'
@@ -28,6 +29,7 @@ export const publicTileJsonUrl = z.string().refine((value) => {
 }, 'Use a browser-accessible HTTP(S) TileJSON URL without credentials or query parameters')
 
 export const mapConfigSchema = z.object({
+  quality: qualitySchema.default('performance'),
   terrainEnabled: z.boolean(),
   vectorEnabled: z.boolean(),
   landmarksUrl: publicTileJsonUrl.nullable().default(DEFAULT_LANDMARKS_URL),

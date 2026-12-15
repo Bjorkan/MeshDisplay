@@ -4,6 +4,7 @@ import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, mapConfigSchema} from '../src/share
 
 test('woodland and infrastructure are direct native vector sources', () => {
   const config = mapConfigSchema.parse({
+    quality: 'quality',
     terrainEnabled: true,
     vectorEnabled: true,
     demUrl: DEFAULT_DEM_URL,
@@ -28,6 +29,7 @@ test('woodland and infrastructure are direct native vector sources', () => {
 
 test('buildings are a single OpenFreeMap wall system', () => {
   const config = mapConfigSchema.parse({
+    quality: 'quality',
     terrainEnabled: true,
     vectorEnabled: true,
     demUrl: DEFAULT_DEM_URL,

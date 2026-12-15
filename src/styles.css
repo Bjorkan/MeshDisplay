@@ -350,3 +350,18 @@ select:focus-visible {
     max-width: 150px;
   }
 }
+
+.performance .header,
+.performance footer,
+.performance .activity,
+.performance .focus-card,
+.performance .settings-panel,
+.balanced .header,
+.balanced footer,
+.balanced .activity,
+.balanced .focus-card,
+.balanced .settings-panel {
+  backdrop-filter: none;
+  background: #142525;
+  box-shadow: none;
+}

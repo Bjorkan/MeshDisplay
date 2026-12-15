@@ -1,10 +1,11 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ClientOnly, createFileRoute} from '@tanstack/react-router'
-import {lazy, Suspense, useEffect, useRef, useState} from 'react'
+import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {parseSnapshot} from '../shared/api'
 import {mapConfigSchema} from '../shared/mapConfig'
+import {qualitySchema} from '../shared/quality'
 import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
 
@@ -13,7 +14,8 @@ const search = z.object({
   kiosk: z.boolean().catch(false),
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
-  orbit: z.boolean().catch(true),
+  orbit: z.boolean().catch(false),
+  quality: qualitySchema.optional().catch(undefined),
   theme: themeSchema.catch('day'),
   weather: weatherSchema.catch('clear'),
   season: seasonSchema.catch('auto'),
@@ -52,6 +54,10 @@ function Display() {
     staleTime: Infinity,
     refetchInterval: (query) => (query.state.status === 'error' ? 10000 : false),
   })
+  const effectiveMapConfig = useMemo(() => {
+    if (!mapSettings.data) return undefined
+    return {...mapSettings.data, quality: prefs.quality ?? mapSettings.data.quality}
+  }, [mapSettings.data, prefs.quality])
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}) => {
@@ -59,20 +65,27 @@ function Display() {
       if (!r.ok) throw new Error('Snapshot unavailable')
       return parseSnapshot(await r.json()) as Snapshot
     },
-    refetchInterval: 5000,
-    staleTime: 500,
+    refetchInterval: live ? 15000 : 5000,
+    staleTime: 1000,
   })
   useEffect(() => {
     let socket: WebSocket | undefined,
       timer: ReturnType<typeof setTimeout> | undefined,
       stopped = false
+    let refresh: ReturnType<typeof setTimeout> | undefined
     const connect = () => {
       if (stopped) return
       socket = new WebSocket(
         (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/live',
       )
       socket.onopen = () => setLive(true)
-      socket.onmessage = () => void client.invalidateQueries({queryKey: key})
+      socket.onmessage = () => {
+        if (refresh !== undefined) return
+        refresh = setTimeout(() => {
+          refresh = undefined
+          void client.invalidateQueries({queryKey: key}, {cancelRefetch: false})
+        }, 1000)
+      }
       socket.onclose = () => {
         setLive(false)
         if (!stopped) timer = setTimeout(connect, 3000)
@@ -83,6 +96,7 @@ function Display() {
     return () => {
       stopped = true
       clearTimeout(timer)
+      clearTimeout(refresh)
       socket?.close()
     }
   }, [client])
@@ -152,16 +166,21 @@ function Display() {
   }
   return (
     <main
-      className={'display' + (prefs.kiosk ? ' kiosk' : '') + (idle && prefs.kiosk ? ' idle' : '')}
+      className={
+        'display ' +
+        (effectiveMapConfig?.quality ?? 'performance') +
+        (prefs.kiosk ? ' kiosk' : '') +
+        (idle && prefs.kiosk ? ' idle' : '')
+      }
     >
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
-          {mapSettings.data ? (
+          {effectiveMapConfig ? (
             <Scene
               data={data}
               creditsHost={creditsHost}
               fullscreenHost={fullscreenHost}
-              mapConfig={mapSettings.data}
+              mapConfig={effectiveMapConfig}
               appearance={{theme: prefs.theme, weather: prefs.weather, season: prefs.season}}
               labels={prefs.labels}
               traffic={prefs.traffic}
@@ -296,6 +315,21 @@ function Display() {
                   ×
                 </button>
               </div>
+              <label>Graphics quality</label>
+              <select
+                aria-label="Graphics quality"
+                value={effectiveMapConfig?.quality ?? 'performance'}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, quality: qualitySchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {qualitySchema.options.map((quality) => (
+                  <option key={quality}>{quality}</option>
+                ))}
+              </select>
               <label>Lighting</label>
               <select
                 aria-label="Lighting theme"

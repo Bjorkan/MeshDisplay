@@ -5,7 +5,7 @@ export const TREE_LAYER = 'woodland-3d'
 export const TREE_BUDGET = 2000
 
 /** Native Protomaps vector polygons, native Landmarks tree models and scattering. */
-export function woodlandLayer() {
+export function woodlandLayer(maxTrees = TREE_BUDGET) {
   return new TreesLayer({
     id: TREE_LAYER,
     source: WOODLAND,
@@ -15,7 +15,7 @@ export function woodlandLayer() {
     density: 0.6,
     thinBeyondM: 600,
     avoidWater: true,
-    maxTrees: TREE_BUDGET,
+    maxTrees,
     minZoom: 14,
     fullDensityZoom: 16,
     lodDistanceM: 300,

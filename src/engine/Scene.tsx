@@ -36,6 +36,7 @@ import {mountFooterControl} from './map/controls'
 import {applyAppearance, weatherLayers, weatherParticles} from './map/appearance'
 import type {Appearance} from '../shared/appearance'
 import {type MapConfig} from '../shared/mapConfig'
+import {qualityProfiles} from '../shared/quality'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
 setWorkerUrl(workerUrl)
@@ -75,6 +76,7 @@ export function Scene(props: Props) {
     setStatus(mapConfig.terrainEnabled ? 'loading' : 'disabled')
     setLoaded(false)
     setFailed(false)
+    const quality = qualityProfiles[mapConfig.quality]
     let map: LibreMap
     try {
       map = new LibreMap({
@@ -87,7 +89,8 @@ export function Scene(props: Props) {
         bearing: -25,
         maxPitch: 75,
         renderWorldCopies: false,
-        canvasContextAttributes: {antialias: true},
+        pixelRatio: Math.min(window.devicePixelRatio || 1, quality.pixelRatio),
+        canvasContextAttributes: {antialias: quality.antialias},
         attributionControl: false,
       })
     } catch {
@@ -96,6 +99,7 @@ export function Scene(props: Props) {
       return
     }
     mapRef.current = map
+    map.getContainer().dataset.quality = mapConfig.quality
     const loggedErrors = new Set<string>()
     const failedMetadata = new Set<string>()
     type FailedTile = {
@@ -135,11 +139,13 @@ export function Scene(props: Props) {
       if (disposed || contextLost) return
       if (weatherName !== appearance.weather) {
         removeWeather()
-        weather = weatherLayers(appearance.weather)
+        weather = quality.weather
+          ? weatherLayers(appearance.weather, mapConfig.quality === 'balanced')
+          : []
         for (const layer of weather) map.addLayer(layer, 'station-labels')
         weatherName = appearance.weather
       }
-      applyAppearance(map, trees, appearance)
+      applyAppearance(map, trees, quality.weather ? appearance : {...appearance, weather: 'clear'})
     }
     const addCustom = (layer: ModuleLayer | LabelOcclusion, before?: string) => {
       map.addLayer(layer, before)
@@ -197,10 +203,14 @@ export function Scene(props: Props) {
       }
       updateStatus()
     }, 8000)
+    let lastStatusUpdate = -Infinity
     map.on('sourcedata', (event) => {
       if (event.sourceDataType === 'metadata') failedMetadata.delete(event.sourceId)
       if (event.tile?.state === 'loaded') failedTiles.get(event.sourceId)?.delete(event.tile)
-      updateStatus()
+      if (event.sourceId === DEM && performance.now() - lastStatusUpdate >= 250) {
+        lastStatusUpdate = performance.now()
+        updateStatus()
+      }
     })
     map.on('error', (event) => {
       if (disposed || contextLost || !map.style) return
@@ -237,7 +247,8 @@ export function Scene(props: Props) {
       )
     }
     map.on('moveend', updateCamera)
-    map.on('render', () => {
+    let lastDiagnosticUpdate = -Infinity
+    const updateDiagnostics = () => {
       if (disposed || contextLost) return
       const diagnostics = map.getContainer().dataset
       const treeStats = trees?.getStats()
@@ -254,28 +265,29 @@ export function Scene(props: Props) {
         .filter((layer) => map.getLayer(layer.id))
         .length.toString()
       diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
+    }
+    map.on('render', () => {
+      const now = performance.now()
+      if (now - lastDiagnosticUpdate < quality.diagnosticsMs) return
+      lastDiagnosticUpdate = now
+      updateDiagnostics()
     })
     // Single building system: the ordinary OpenFreeMap walls are the only
     // extruded buildings.
     const updateBuildings = () => {
       if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
+      if (mapConfig.quality === 'performance') return
       const host = map.getContainer()
       host.dataset.nearbyBuildings = String(
         map.queryRenderedFeatures({layers: ['building-blocks']}).length,
       )
     }
-    let lastBuildingUpdate = -Infinity
-    map.on('render', () => {
-      const now = performance.now()
-      if (now - lastBuildingUpdate < 250) return
-      lastBuildingUpdate = now
-      updateBuildings()
-    })
     map.on('moveend', updateBuildings)
     map.on('idle', () => {
       if (contextLost || !map.style || !map.getLayer('ground')) return
       updateStatus()
       updateCamera()
+      updateDiagnostics()
       updateBuildings()
     })
     const addLayers = () => {
@@ -289,29 +301,33 @@ export function Scene(props: Props) {
       rebuildAfterLoss = false
       disposeLayers()
       if (mapConfig.vectorEnabled) {
-        waterLayer = new WaterLayer({
+        if (quality.water > 0) {
+          waterLayer = new WaterLayer({
           id: 'water-3d',
           source: VECTOR,
           sourceLayer: 'water',
           minZoom: 10,
-          maxTriangles: 50000,
-          waves: 0.15,
-        })
-        addCustom(waterLayer, 'roads')
-        roofsLayer = new RoofsLayer({
+            maxTriangles: quality.water,
+            waves: mapConfig.quality === 'quality' ? 0.15 : 0,
+          })
+          addCustom(waterLayer, 'roads')
+        }
+        if (quality.roofs > 0) {
+          roofsLayer = new RoofsLayer({
           id: 'building-roofs',
           source: VECTOR,
           extrusionLayer: 'building-blocks',
           fields: {height: 'render_height', min_height: 'render_min_height'},
           minZoom: 15,
-          maxBuildings: 500,
-        })
-        addCustom(roofsLayer)
-        if (mapConfig.woodlandUrl) {
-          trees = woodlandLayer()
+            maxBuildings: quality.roofs,
+          })
+          addCustom(roofsLayer)
+        }
+        if (quality.trees > 0 && mapConfig.woodlandUrl) {
+          trees = woodlandLayer(quality.trees)
           addCustom(trees)
         }
-        if (mapConfig.infrastructureUrl) {
+        if (quality.infrastructure && mapConfig.infrastructureUrl) {
           const infrastructure = infrastructureLayers()
           power = infrastructure.power
           furniture = infrastructure.furniture
@@ -335,7 +351,7 @@ export function Scene(props: Props) {
           mapConfig,
         ),
       )
-      if (mapConfig.vectorEnabled && mapConfig.landmarksUrl) {
+      if (mapConfig.vectorEnabled && quality.landmarks && mapConfig.landmarksUrl) {
         // Landmarks owns its attribution source; discard any stale copy restored with the style.
         if (map.getLayer('open-landmarks-attribution'))
           map.removeLayer('open-landmarks-attribution')
@@ -367,7 +383,7 @@ export function Scene(props: Props) {
       disposeLabels = addStationLabels(map, (id) => {
         latest.current.onSelect(latest.current.selectedId === id ? null : id)
       })
-      if (mapConfig.vectorEnabled) {
+      if (mapConfig.vectorEnabled && quality.occlusion) {
         addCustom(new LabelOcclusion({labelLayers: ['map-places', 'map-pois'], maxLabels: 128}))
       }
       appearanceRef.current = updateAppearance
@@ -381,6 +397,7 @@ export function Scene(props: Props) {
       )
       setLoaded(true)
       updateStatus()
+      updateDiagnostics()
       updateBuildings()
     }
     map.on('style.load', addLayers)
@@ -451,9 +468,16 @@ export function Scene(props: Props) {
       labels,
       stationModelsRef.current?.getRepresentations(),
     )
-    stationModelsRef.current?.update()
     map.triggerRepaint()
-  }, [data, labels, selectedId, loaded, traffic, reprTick])
+  }, [data.nodes, labels, selectedId, loaded, reprTick])
+
+  useEffect(() => {
+    if (loaded) stationModelsRef.current?.update()
+  }, [data.nodes, loaded])
+
+  useEffect(() => {
+    if (loaded) mapRef.current?.triggerRepaint()
+  }, [data.links, traffic, loaded])
 
   useEffect(() => {
     const map = mapRef.current

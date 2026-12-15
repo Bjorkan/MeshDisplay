@@ -1,5 +1,6 @@
 import type {StyleSpecification} from 'maplibre-gl'
 import type {MapConfig} from '../../shared/mapConfig'
+import {qualityProfiles} from '../../shared/quality'
 import {WOODLAND} from './vegetation'
 import {INFRASTRUCTURE} from './environment'
 
@@ -11,6 +12,7 @@ export const archiveSource = (url: string) => (url.endsWith('.pmtiles') ? 'pmtil
 
 /** Original miniature-map palette; no satellite imagery or external glyph assets. */
 export function landscapeStyle(config: MapConfig): StyleSpecification {
+  const quality = qualityProfiles[config.quality]
   const style: StyleSpecification = {
     version: 8,
     light: {anchor: 'map', position: [1.35, 285, 42], color: '#fff3da', intensity: 0.48},
@@ -142,7 +144,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         type: 'fill-extrusion',
         source: VECTOR,
         'source-layer': 'building',
-        minzoom: 13,
+        minzoom: quality.buildingZoom,
         paint: {
           'fill-extrusion-color': [
             'interpolate',
@@ -201,6 +203,10 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       })
     }
   }
+  if (!quality.hillshade) {
+    delete style.sources[RELIEF]
+    style.layers = style.layers.filter((layer) => !('source' in layer) || layer.source !== RELIEF)
+  }
   if (!config.terrainEnabled) {
     delete style.terrain
     delete style.sources[DEM]
@@ -211,7 +217,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
     delete style.sources[VECTOR]
     style.layers = style.layers.filter((layer) => !('source' in layer) || layer.source !== VECTOR)
   }
-  if (config.vectorEnabled && config.woodlandUrl) {
+  if (config.vectorEnabled && quality.trees > 0 && config.woodlandUrl) {
     style.sources[WOODLAND] = {
       type: 'vector',
       url: archiveSource(config.woodlandUrl),
@@ -226,7 +232,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       paint: {'fill-opacity': 0},
     })
   }
-  if (config.vectorEnabled && config.infrastructureUrl) {
+  if (config.vectorEnabled && quality.infrastructure && config.infrastructureUrl) {
     style.sources[INFRASTRUCTURE] = {
       type: 'vector',
       url: archiveSource(config.infrastructureUrl),

@@ -11,7 +11,7 @@ import type {Map as LibreMap} from 'maplibre-gl'
 import type {Appearance} from '../../shared/appearance'
 
 /** These are visual presets, not measured or forecast weather. */
-export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
+export function weatherLayers(weather: Appearance['weather'], balanced = false): ModuleLayer[] {
   switch (weather) {
     case 'fog':
       return [
@@ -20,7 +20,7 @@ export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
           density: 0.55,
           coverage: 0.85,
           height: 120,
-          slices: 12,
+          slices: balanced ? 6 : 12,
           wind: {speed: 0},
         }),
       ]
@@ -29,7 +29,7 @@ export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
         new CloudsLayer({
           id: 'environment-clouds',
           coverage: 0.45,
-          steps: 4,
+          steps: balanced ? 2 : 4,
           radius: 18000,
           flyThrough: false,
           shadows: 0.12,
@@ -41,7 +41,7 @@ export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
         new RainLayer({
           id: 'environment-rain',
           intensity: 0.65,
-          maxDrops: 3000,
+          maxDrops: balanced ? 800 : 3000,
           lightning: false,
         }),
       ]
@@ -50,7 +50,7 @@ export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
         new SnowLayer({
           id: 'environment-snow',
           intensity: 0.45,
-          maxFlakes: 1800,
+          maxFlakes: balanced ? 400 : 1800,
           settle: 0,
         }),
       ]

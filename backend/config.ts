@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {qualitySchema} from '../src/shared/quality'
 import {
   DEFAULT_LANDMARKS_URL,
   DEFAULT_WOODLAND_URL,
@@ -22,6 +23,7 @@ const schema = z.object({
   BEACON_API_KEY: z.string().default(''),
   BEACON_TIMEOUT_MS: num(15000, 1000, 60000).pipe(z.number().int()),
   BEACON_POLL_INTERVAL_MS: num(60000, 15000, 600000).pipe(z.number().int()),
+  MAP_QUALITY: qualitySchema.default('performance'),
   VECTOR_ENABLED: z
     .string()
     .default('true')
@@ -52,6 +54,7 @@ const schema = z.object({
 })
 export const config = schema.parse(process.env)
 export const mapConfig = mapConfigSchema.parse({
+  quality: config.MAP_QUALITY,
   terrainEnabled: config.TERRAIN_ENABLED,
   vectorEnabled: config.VECTOR_ENABLED,
   landmarksUrl: config.MAP_LANDMARKS_URL || null,

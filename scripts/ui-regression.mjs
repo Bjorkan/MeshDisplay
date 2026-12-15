@@ -131,7 +131,9 @@ async function scenario(name, viewport, snapshot, run) {
   }
 }
 async function ready(page, path, title) {
-  const response = await page.goto(base + path, {waitUntil: 'domcontentloaded', timeout: 30000})
+  const url = new URL(path, base)
+  if (!url.searchParams.has('quality')) url.searchParams.set('quality', 'quality')
+  const response = await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000})
   assert(response?.ok(), 'Document HTTP response failed')
   await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
   const canvas = page.locator('.scene canvas')
