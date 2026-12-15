@@ -41,8 +41,8 @@ let reconnects = 0
 let errors = 0
 let samples = 0
 let lastFrame = -1
-let frameAt = Date.now()
-let lastReconnect = Date.now()
+let frameAt
+let lastReconnect
 let reconnectExpected = 0
 let maxHeap = 0
 let maxCache = 0
