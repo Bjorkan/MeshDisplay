@@ -5,6 +5,7 @@ import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {parseSnapshot} from '../shared/api'
 import {mapConfigSchema} from '../shared/mapConfig'
+import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
@@ -13,6 +14,9 @@ const search = z.object({
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
   orbit: z.boolean().catch(true),
+  theme: themeSchema.catch('day'),
+  weather: weatherSchema.catch('clear'),
+  season: seasonSchema.catch('auto'),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -81,7 +85,7 @@ function Display() {
     }
   }, [client])
   const data = query.data
-  const toggle = (name: keyof typeof prefs) =>
+  const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) =>
     void navigate({search: (old) => ({...old, selected: id ?? undefined}), replace: true})
@@ -154,6 +158,7 @@ function Display() {
               creditsHost={creditsHost}
               fullscreenHost={fullscreenHost}
               mapConfig={mapSettings.data}
+              appearance={{theme: prefs.theme, weather: prefs.weather, season: prefs.season}}
               labels={prefs.labels}
               traffic={prefs.traffic}
               orbit={prefs.orbit && !prefs.selected}
@@ -248,6 +253,52 @@ function Display() {
                 {n}
               </button>
             ))}
+          {!prefs.kiosk && (
+            <>
+              <select
+                aria-label="Lighting theme"
+                value={prefs.theme}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, theme: themeSchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {themeSchema.options.map((theme) => (
+                  <option key={theme}>{theme}</option>
+                ))}
+              </select>
+              <select
+                aria-label="Illustrative weather"
+                value={prefs.weather}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, weather: weatherSchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {weatherSchema.options.map((weather) => (
+                  <option key={weather}>{weather}</option>
+                ))}
+              </select>
+              <select
+                aria-label="Vegetation season"
+                value={prefs.season}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, season: seasonSchema.parse(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
+                {seasonSchema.options.map((season) => (
+                  <option key={season}>{season}</option>
+                ))}
+              </select>
+            </>
+          )}
           {!prefs.kiosk && data.nodes.length > 0 && (
             <select
               aria-label="Select station"

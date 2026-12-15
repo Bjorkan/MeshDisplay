@@ -129,6 +129,9 @@ function vectorForTile(featureId: number, woodland = false) {
       'class',
       'lake',
     ),
+    ...encodeLayer('place', 1, [[1800, 1700]], 'name', 'Fixture town'),
+    ...encodeLayer('poi', 1, [[1950, 1950]], 'name', 'Fixture POI'),
+    ...encodeLayer('pois', 1, [[1000, 1000]], 'kind', 'tree'),
     ...encodeLayer(
       'transportation',
       2,
@@ -224,7 +227,7 @@ Bun.serve({
           ...(dem
             ? {}
             : {
-                vector_layers: ['landuse', 'landcover', 'water', 'transportation', 'building'].map(
+                vector_layers: ['landuse', 'landcover', 'water', 'transportation', 'building', 'place', 'poi', 'pois'].map(
                   (id) => ({
                     id,
                     fields: {},

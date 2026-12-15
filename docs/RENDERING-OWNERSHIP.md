@@ -35,3 +35,7 @@ Native `StreetFurnitureLayer` owns the communication tower meshes, instancing, p
 Run the exact-head CI and screenshot workflows without weakening gates. Check the synthetic forest, water and tagged roof, native label identity and selection, valid zero elevation, complete/partial DEM outage, WebGL recovery, geographic alignment and real Swedish views. Inspect actual PNGs, not just counters. Human visual approval and independent review remain required before merging PR #15.
 
 The remaining adapters are data, reliability and presentation policies, not independent renderers. Additional cloud, fog, precipitation or power-line effects are optional product decisions, not unfinished engine migration.
+
+## Environment presets
+
+Landmarks FogLayer, CloudsLayer, RainLayer and SnowLayer implement selectable visual weather. Native theme and season controls provide daylight, dawn, dusk, night and seasonal vegetation. LabelOcclusion manages ordinary place/POI labels, not elevated MeshCore station labels. Weather is illustrative, not live weather. Lightning disabled; capped particle counts. The default weather is clear.

@@ -1,6 +1,6 @@
 import {
   LandmarksLayer,
-  setTheme,
+  LabelOcclusion,
   WaterLayer,
   RoofsLayer,
   type ModuleLayer,
@@ -32,6 +32,8 @@ import {woodlandLayer} from './map/vegetation'
 import {infrastructureLayers} from './map/environment'
 import {Protocol} from 'pmtiles'
 import {mountFooterControl} from './map/controls'
+import {applyAppearance, weatherLayers} from './map/appearance'
+import type {Appearance} from '../shared/appearance'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
@@ -42,6 +44,7 @@ type Props = StationView & {
   creditsHost: HTMLDivElement | null
   fullscreenHost: HTMLDivElement | null
   mapConfig: MapConfig
+  appearance: Appearance
   labels: boolean
   orbit: boolean
   onSelect: (id: string | null) => void
@@ -55,6 +58,7 @@ export function Scene(props: Props) {
   const host = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | null>(null)
   const stationModelsRef = useRef<ReturnType<typeof addStationModels> | null>(null)
+  const appearanceRef = useRef<((appearance: Appearance) => void) | null>(null)
   const latest = useRef(props)
   latest.current = props
   const [status, setStatus] = useState<TerrainStatus>(
@@ -108,12 +112,33 @@ export function Scene(props: Props) {
     let disposeLabels: (() => void) | undefined
     let disposed = false
     let contextLost = false
-    const customLayers: ModuleLayer[] = []
-    const addCustom = (layer: ModuleLayer, before?: string) => {
+    const customLayers: (ModuleLayer | LabelOcclusion)[] = []
+    let weather: ModuleLayer[] = []
+    let weatherName: Appearance['weather'] | undefined
+    const removeWeather = () => {
+      for (const layer of weather.splice(0).reverse()) {
+        if (map.getLayer(layer.id)) map.removeLayer(layer.id)
+        else layer.onRemove(map)
+      }
+      weatherName = undefined
+    }
+    const updateAppearance = (appearance: Appearance) => {
+      if (disposed || contextLost) return
+      if (weatherName !== appearance.weather) {
+        removeWeather()
+        weather = weatherLayers(appearance.weather)
+        for (const layer of weather) map.addLayer(layer, 'station-labels')
+        weatherName = appearance.weather
+      }
+      applyAppearance(map, trees, appearance)
+    }
+    const addCustom = (layer: ModuleLayer | LabelOcclusion, before?: string) => {
       map.addLayer(layer, before)
       customLayers.push(layer)
     }
     const disposeLayers = () => {
+      appearanceRef.current = null
+      removeWeather()
       disposeLabels?.()
       disposeLabels = undefined
       stationModelsRef.current?.dispose()
@@ -305,7 +330,11 @@ export function Scene(props: Props) {
       disposeLabels = addStationLabels(map, lat, (id) => {
         latest.current.onSelect(latest.current.selectedId === id ? null : id)
       })
-      setTheme(map, 'day', {sky: true})
+      if (mapConfig.vectorEnabled) {
+        addCustom(new LabelOcclusion({labelLayers: ['map-places', 'map-pois'], maxLabels: 128}))
+      }
+      appearanceRef.current = updateAppearance
+      updateAppearance(latest.current.appearance)
       updateStationLabels(
         map,
         latest.current.data.nodes,
@@ -390,6 +419,10 @@ export function Scene(props: Props) {
       props.fullscreenHost,
     )
   }, [props.fullscreenHost, lat, lon, radiusKm, mapConfig])
+
+  useEffect(() => {
+    if (loaded) appearanceRef.current?.(props.appearance)
+  }, [loaded, props.appearance])
 
   const selectedNode = data.nodes.find((item) => item.id === selectedId)
   const focusLat = selectedNode?.lat

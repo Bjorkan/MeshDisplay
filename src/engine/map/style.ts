@@ -141,6 +141,34 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       },
     ],
   }
+  if (config.vectorEnabled) {
+    for (const [id, sourceLayer, minzoom] of [
+      ['map-places', 'place', 7],
+      ['map-pois', 'poi', 15],
+    ] as const) {
+      style.layers.push({
+        id,
+        type: 'symbol',
+        source: VECTOR,
+        'source-layer': sourceLayer,
+        minzoom,
+        filter: ['has', 'name'],
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Arial', 'sans-serif'],
+          'text-size': 12,
+          'text-padding': 4,
+          'symbol-placement': 'point',
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+        },
+        paint: {
+          'text-color': '#ecf1e5',
+          'text-halo-color': '#34483e',
+          'text-halo-width': 1.5,
+        },
+      })
+    }
+  }
   if (!config.terrainEnabled) {
     delete style.terrain
     delete style.sources[DEM]
