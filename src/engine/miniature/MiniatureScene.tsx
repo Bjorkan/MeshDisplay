@@ -215,6 +215,8 @@ export function MiniatureScene(props: Props) {
     const network = new MiniatureNetwork(
       frame,
       (x, z) => chunks.height(x, z),
+      (x, z) => chunks.trafficHeight(x, z),
+      () => chunks.height(controls.target.x, controls.target.z),
       camera,
       element,
       scene,

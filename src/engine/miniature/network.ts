@@ -22,6 +22,13 @@ import {
   type StationAsset,
 } from '../map/stationAssets'
 import {local, type Frame} from './geometry'
+import {validMapCoordinate} from '../geo/mapElevation'
+import {
+  curveMayBeVisible,
+  trafficAnchorHeight,
+  trafficFrustum,
+  visibleTrafficCandidates,
+} from '../map/trafficVisibility'
 import {cableTransform, RetroCableBatch} from '../map/retroAttachments'
 import {stationLayout} from '../map/stationLayout'
 import type {PresentedStation} from './stationPresentation'
@@ -68,6 +75,11 @@ export class MiniatureNetwork {
   private displaced = 0
   private lodSummary = ''
   private readonly placements = new Map<string, Placement>()
+  private trafficTops = new Map<string, THREE.Vector3>()
+  private readonly trafficHeights = new Map<string, {coordinate: string; height: number}>()
+  private readonly trafficCamera = new THREE.Matrix4()
+  private readonly trafficProjection = new THREE.Matrix4()
+  private lastTrafficViewAt = -Infinity
   private presented: Map<string, PresentedStation> | undefined
   private transitioning = false
   private pathsDirty = false
@@ -83,6 +95,8 @@ export class MiniatureNetwork {
   constructor(
     private readonly frame: Frame,
     private readonly height: (x: number, z: number) => number | null,
+    private readonly trafficHeight: (x: number, z: number) => number | null,
+    private readonly referenceHeight: () => number | null,
     private readonly camera: THREE.PerspectiveCamera,
     private readonly host: HTMLDivElement,
     scene: THREE.Scene,
@@ -315,18 +329,66 @@ export class MiniatureNetwork {
     this.updateLinks(data, traffic)
   }
 
+  private updateTrafficAnchors(data: Snapshot) {
+    const needed = new Set<string>()
+    for (const edge of [...data.links, ...(data.trafficEvents ?? [])]) {
+      needed.add(edge.from)
+      needed.add(edge.to)
+    }
+    const next = new Map<string, THREE.Vector3>()
+    const layout = this.presented ?? stationLayout(data.nodes)
+    const reference = this.referenceHeight() ?? this.placements.values().next().value?.ground.y ?? null
+    for (const node of data.nodes) {
+      if (!needed.has(node.id) || node.lon == null || node.lat == null) continue
+      if (!validMapCoordinate(node.lon, node.lat)) continue
+      const coord = layout.get(node.id)?.coord ?? [node.lon, node.lat]
+      const coordinate = coord.join(',')
+      const [x, z] = local(this.frame, ...coord)
+      const placement = this.placements.get(node.id)
+      const matches = placement && placement.ground.x === x && placement.ground.z === z
+      const sampled = matches ? placement.ground.y : this.trafficHeight(x, z)
+      if (sampled !== null && Number.isFinite(sampled))
+        this.trafficHeights.set(node.id, {coordinate, height: sampled})
+      const cached = this.trafficHeights.get(node.id)
+      const altitude = trafficAnchorHeight(
+        sampled,
+        cached?.coordinate === coordinate ? cached.height : undefined,
+        reference,
+      )
+      if (altitude === undefined) continue
+      const family = familyForKind(node.kind)
+      const factor = this.presented?.get(node.id)?.factor ?? 1
+      next.set(node.id, new THREE.Vector3(x, altitude + tipHeightM(family) * (family ? factor : 1), z))
+    }
+    for (const id of this.trafficHeights.keys()) if (!needed.has(id)) this.trafficHeights.delete(id)
+    this.pathsDirty ||=
+      next.size !== this.trafficTops.size ||
+      [...next].some(([id, point]) => !point.equals(this.trafficTops.get(id) ?? new THREE.Vector3(NaN)))
+    this.trafficTops = next
+  }
+
   updateLinks(data: Snapshot, enabled: boolean) {
     const keep = new Set<string>()
     const now = Date.now()
     this.growth.prune(now)
-    for (const link of enabled ? data.links : []) {
-      if (keep.size >= RETRO_MAX_LINKS) break
-      const a = this.placements.get(link.from)?.tip
-      const b = this.placements.get(link.to)?.tip
-      if (!a || !b || a.equals(b) || (!link.persistent && now - link.time >= LINK_WINDOW_MS))
-        continue
-      const key = link.from + '>' + link.to
-      if (keep.has(key)) continue
+    this.trafficCamera.copy(this.camera.matrixWorld)
+    this.trafficProjection.copy(this.camera.projectionMatrix)
+    this.lastTrafficViewAt = performance.now()
+    if (enabled) this.updateTrafficAnchors(data)
+    else this.trafficTops.clear()
+    const frustum = trafficFrustum(this.camera)
+    const candidates = enabled
+      ? visibleTrafficCandidates(
+          data,
+          now,
+          (id) => this.trafficTops.get(id),
+          (curve) => curveMayBeVisible(curve, frustum),
+          RETRO_MAX_LINKS,
+        )
+      : []
+    for (const {key, link, curve} of candidates) {
+      const a = curve.v0
+      const b = curve.v2
       keep.add(key)
       const state = this.growth.track(
         link,
@@ -343,9 +405,6 @@ export class MiniatureNetwork {
         visual = undefined
       }
       if (!visual) {
-        const mid = a.clone().lerp(b, 0.5)
-        mid.y += Math.max(60, a.distanceTo(b) * 0.2)
-        const curve = new THREE.QuadraticBezierCurve3(a.clone(), mid, b.clone())
         const maxHalfWidth = linkHalfWidthLimit(a.distanceTo(b))
         const beam = new THREE.Mesh(
           retroLinkGeometry(curve, maxHalfWidth),
@@ -408,6 +467,13 @@ export class MiniatureNetwork {
     quality: Quality,
   ) {
     this.viewportHeight.value = Math.max(1, height)
+    if (
+      enabled &&
+      performance.now() - this.lastTrafficViewAt >= 100 &&
+      (!this.trafficCamera.equals(this.camera.matrixWorld) ||
+        !this.trafficProjection.equals(this.camera.projectionMatrix))
+    )
+      this.updateLinks(data, enabled)
     this.packets.ingest(data, enabled)
     const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
     const direction = this.camera.getWorldDirection(new THREE.Vector3())
@@ -418,7 +484,7 @@ export class MiniatureNetwork {
       quality,
       this.camera.position,
       (event) =>
-        packetCurve(this.placements.get(event.from)?.tip, this.placements.get(event.to)?.tip),
+        packetCurve(this.trafficTops.get(event.from), this.trafficTops.get(event.to)),
       (point, size) => {
         const depth = offset.copy(point).sub(this.camera.position).dot(direction)
         projected.copy(point).project(this.camera)
@@ -514,6 +580,8 @@ export class MiniatureNetwork {
     for (const [key, visual] of this.visuals) this.removeLink(key, visual)
     for (const label of this.labels.values()) label.remove()
     this.labels.clear()
+    this.trafficTops.clear()
+    this.trafficHeights.clear()
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
     this.packets.dispose()

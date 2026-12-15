@@ -1,7 +1,7 @@
 import {localPosition, ModuleLayer, type LayerModule} from 'maplibre-landmarks'
 import type {Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
-import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
+import {renderedElevation, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
@@ -12,6 +12,12 @@ import {familyForKind, tipHeightM} from './stationModelCatalogue'
 import {stationLayout} from './stationLayout'
 import {pinholeCamera, projectedExtentPx} from './stationModels'
 import {packetCurve, PacketTraffic} from './packetTraffic'
+import {
+  curveMayBeVisible,
+  trafficAnchorHeight,
+  trafficFrustum,
+  visibleTrafficCandidates,
+} from './trafficVisibility'
 import {advanceGrowth, installLinkGrowth, LinkGrowth, type GrowthState} from './linkGrowth'
 import type {PacketPresentation} from '../../shared/packetModels'
 import type {MapConfig} from '../../shared/mapConfig'
@@ -25,8 +31,6 @@ export type StationView = {
 /** Traffic presentation sizes in world metres. Independent of landmark
  * dimensions: arcs stay readable without tracking any node height. */
 const TRAFFIC_TUBE_RADIUS_M = 4
-const TRAFFIC_MIN_LIFT_M = 60
-const TRAFFIC_LIFT_FACTOR = 0.2
 
 /**
  * MapLibre owns the canvas, camera, depth buffer and tile lifecycle.
@@ -50,6 +54,7 @@ export function stationLayer(
   const growth = new LinkGrowth()
   let lastSample = -Infinity
   let dirty = true
+  let pathsDirty = false
   let previous: StationView | undefined
   let placementVersion = -1
   const lastGood = new Map<string, {coordinate: string; height: number}>()
@@ -82,6 +87,23 @@ export function stationLayer(
     for (const [key, visual] of visuals) removeVisual(key, visual)
   }
 
+  function cameraState() {
+    if (!map) return undefined
+    const center = map.getCenter()
+    const altitude = config.terrainEnabled
+      ? (renderedElevation(map, [center.lng, center.lat]) ?? 0)
+      : 0
+    return pinholeCamera(
+      frame.point(center.lng, center.lat, altitude),
+      center.lat,
+      map.getZoom(),
+      map.getPitch(),
+      map.getBearing(),
+      map.getVerticalFieldOfView(),
+      Math.max(1, map.getCanvas().clientHeight),
+    )
+  }
+
   function synchronize() {
     if (!map) return
     const {data, traffic} = read()
@@ -95,10 +117,13 @@ export function stationLayer(
     const now = Date.now()
     growth.prune(now)
     const bounds = map.getBounds()
+    const coordinates = new Map<string, [number, number]>()
+    const center = map.getCenter()
+    const reference = config.terrainEnabled ? renderedElevation(map, [center.lng, center.lat]) : 0
     const limit = config.quality === 'performance' ? 20 : config.quality === 'balanced' ? 40 : 60
-    const links = data.links.filter((link) => link.persistent || now - link.time < LINK_WINDOW_MS)
-    const needed = new Set(links.flatMap((link) => [link.from, link.to]))
+    const needed = new Set(data.links.flatMap((link) => [link.from, link.to]))
     tops.clear()
+    pathsDirty = true
     for (const event of data.trafficEvents ?? []) {
       needed.add(event.from)
       needed.add(event.to)
@@ -108,7 +133,7 @@ export function stationLayer(
       if (!needed.has(node.id) || node.lon == null || node.lat == null) continue
       if (!validMapCoordinate(node.lon, node.lat)) continue
       const coord: [number, number] = layout.get(node.id)?.coord ?? [node.lon, node.lat]
-      if (!bounds.contains(coord)) continue
+      coordinates.set(node.id, coord)
       const placement = getStationPlacement(node.id)
       if (placement) {
         tops.set(node.id, placement.tip)
@@ -118,22 +143,54 @@ export function stationLayer(
       const height = config.terrainEnabled ? renderedElevation(map, coord) : 0
       if (height !== null) lastGood.set(node.id, {coordinate, height})
       const cached = lastGood.get(node.id)
-      const anchor = terrainAnchor(
-        !config.terrainEnabled ? 0 : cached?.coordinate === coordinate ? cached.height : null,
-        config.exaggeration,
-        tipHeightM(familyForKind(node.kind)),
+      const altitude = trafficAnchorHeight(
+        height,
+        cached?.coordinate === coordinate ? cached.height : undefined,
+        reference,
       )
-      if (anchor) tops.set(node.id, frame.point(...coord, anchor.modelBaseMeters))
+      if (altitude !== undefined)
+        tops.set(node.id, frame.point(...coord, altitude + tipHeightM(familyForKind(node.kind))))
     }
     for (const id of lastGood.keys()) if (!needed.has(id)) lastGood.delete(id)
     const keep = new Set<string>()
-    for (const link of links) {
-      if (keep.size >= limit) break
-      const a = tops.get(link.from)
-      const b = tops.get(link.to)
-      if (!a || !b || a.equals(b)) continue
-      const key = link.from + '>' + link.to
-      if (keep.has(key)) continue
+    const camera = cameraState()
+    let frustum: THREE.Frustum | undefined
+    if (camera) {
+      const canvas = map.getCanvas()
+      const projected = new THREE.PerspectiveCamera(
+        map.getVerticalFieldOfView(),
+        Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
+        0.1,
+        10000000,
+      )
+      projected.position.copy(camera.position)
+      const bearing = (map.getBearing() * Math.PI) / 180
+      projected.up
+        .set(Math.cos(bearing), 0, Math.sin(bearing))
+        .cross(camera.direction)
+        .normalize()
+      projected.lookAt(camera.position.clone().add(camera.direction))
+      projected.updateMatrixWorld(true)
+      frustum = trafficFrustum(projected)
+    }
+    const candidates = visibleTrafficCandidates(
+      data,
+      now,
+      (id) => tops.get(id),
+      (curve, link) => {
+        const a = coordinates.get(link.from)
+        const b = coordinates.get(link.to)
+        return !!(
+          (a && bounds.contains(a)) ||
+          (b && bounds.contains(b)) ||
+          (frustum && curveMayBeVisible(curve, frustum))
+        )
+      },
+      limit,
+    )
+    for (const {link, key, curve} of candidates) {
+      const a = curve.v0
+      const b = curve.v2
       keep.add(key)
       const state = growth.track(
         link,
@@ -147,9 +204,6 @@ export function stationLayer(
         visual = undefined
       }
       if (!visual) {
-        const midpoint = a.clone().lerp(b, 0.5)
-        midpoint.y += Math.max(TRAFFIC_MIN_LIFT_M, a.distanceTo(b) * TRAFFIC_LIFT_FACTOR)
-        const curve = new THREE.QuadraticBezierCurve3(a.clone(), midpoint, b.clone())
         const geometry = new THREE.TubeGeometry(
           curve,
           config.quality === 'performance' ? 16 : 32,
@@ -214,7 +268,7 @@ export function stationLayer(
       previous = view
       placementVersion = currentVersion
       const moving = !!map && (map.isZooming() || (config.quality !== 'quality' && map.isMoving()))
-      if (dirty && (!moving || liveChanged) && now - lastSample >= 100) {
+      if (dirty && (!moving || liveChanged || view.traffic) && now - lastSample >= 100) {
         lastSample = now
         dirty = false
         synchronize()
@@ -223,21 +277,14 @@ export function stationLayer(
       const wallTime = Date.now()
       let removed = false
       packets.ingest(view.data, view.traffic)
-      let packetCamera: ReturnType<typeof pinholeCamera> | undefined
-      if (packets.hasWork && map) {
-        const center = map.getCenter()
-        const altitude = config.terrainEnabled
-          ? (renderedElevation(map, [center.lng, center.lat]) ?? 0)
-          : 0
-        packetCamera = pinholeCamera(
-          frame.point(center.lng, center.lat, altitude),
-          center.lat,
-          map.getZoom(),
-          map.getPitch(),
-          map.getBearing(),
-          map.getVerticalFieldOfView(),
-          Math.max(1, map.getCanvas().clientHeight),
-        )
+      const packetCamera = packets.hasWork ? cameraState() : undefined
+      const packetRight = new THREE.Vector3()
+      const packetUp = new THREE.Vector3()
+      const packetOffset = new THREE.Vector3()
+      if (packetCamera && map) {
+        const bearing = (map.getBearing() * Math.PI) / 180
+        packetRight.set(Math.cos(bearing), 0, Math.sin(bearing))
+        packetUp.crossVectors(packetRight, packetCamera.direction)
       }
       for (const [key, visual] of visuals) {
         const age = Math.max(0, wallTime - visual.time)
@@ -255,13 +302,24 @@ export function stationLayer(
         view,
         config.quality,
         packetCamera?.position,
-        (event) =>
-          packetCurve(
-            getStationPlacement(event.from)?.tip ?? tops.get(event.from),
-            getStationPlacement(event.to)?.tip ?? tops.get(event.to),
-          ),
-        (point, size) => (packetCamera ? projectedExtentPx(size, point, packetCamera) : 0),
+        (event) => packetCurve(tops.get(event.from), tops.get(event.to)),
+        (point, size) => {
+          if (!packetCamera || !map) return 0
+          packetOffset.copy(point).sub(packetCamera.position)
+          const depth = packetOffset.dot(packetCamera.direction)
+          if (depth <= 1) return 0
+          const canvas = map.getCanvas()
+          const scale = packetCamera.pxPerUnitAtOne / depth
+          if (
+            Math.abs(packetOffset.dot(packetRight) * scale) > canvas.clientWidth * 0.65 ||
+            Math.abs(packetOffset.dot(packetUp) * scale) > canvas.clientHeight * 0.65
+          )
+            return 0
+          return projectedExtentPx(size, point, packetCamera)
+        },
+        pathsDirty,
       )
+      pathsDirty = false
       let growing = 0
       let minReveal = 1
       for (const [key, visual] of visuals) {

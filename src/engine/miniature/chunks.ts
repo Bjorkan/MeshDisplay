@@ -334,6 +334,24 @@ export class MiniatureChunks {
     )
   }
 
+  /** Traffic can use a retained coarser tile after zooming in. No requests
+   * are made and no additional terrain meshes are allocated. */
+  trafficHeight(x: number, z: number): number | null {
+    const active = this.height(x, z)
+    if (active !== null) return active
+    const wx = this.frame.x + x / this.frame.metres
+    const wy = this.frame.y + z / this.frame.metres
+    if (wx < 0 || wx >= 1 || wy < 0 || wy >= 1) return null
+    // Prefer the most detailed available real DEM sample.
+    for (let level = 14; level >= 3; level--) {
+      const tile = tileAt(wx, wy, level)
+      const data = this.cache.get(tileKey(tile))?.data
+      if (!data?.elevationReady) continue
+      return surfaceHeight(data.heights, wx * 2 ** level - tile.x, wy * 2 ** level - tile.y)
+    }
+    return null
+  }
+
   stats() {
     const chunks = [...this.active].map((key) => this.cache.get(key)!)
     return {
