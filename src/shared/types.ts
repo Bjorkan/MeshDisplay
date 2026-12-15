@@ -81,6 +81,15 @@ export type SiteStats = {
   liveObservers: number
   receptionsPerMinute: number
 }
+/** One identifiable, geographically attributable packet leg; not a link refresh. */
+export type TrafficEvent = {
+  id: string
+  from: string
+  to: string
+  heardAt: number
+  payloadType: number | null
+  confidence: Link['confidence']
+}
 export type Snapshot = {
   version: number
   site: Site
@@ -89,6 +98,7 @@ export type Snapshot = {
   observers: Observer[]
   recent: Reception[]
   links: Link[]
+  trafficEvents?: TrafficEvent[]
   qualityLinks?: Link[]
   packets: LogicalPacket[]
   siteStats: SiteStats

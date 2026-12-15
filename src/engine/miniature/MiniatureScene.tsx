@@ -313,7 +313,8 @@ export function MiniatureScene(props: Props) {
       }
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
-      network.prepareFrame(element!.clientHeight)
+      const view = latest.current
+      network.prepareFrame(element!.clientHeight, view.data, view.traffic, view, config.quality)
       renderer.render(scene, camera)
       network.positionLabels(element!.clientWidth, element!.clientHeight)
       diagnostics()
@@ -337,8 +338,6 @@ export function MiniatureScene(props: Props) {
           p.selectedId,
           p.labels,
           p.traffic,
-          p,
-          config.quality,
           needsNetwork ||
             next !== signature ||
             p.selectedId !== selected ||

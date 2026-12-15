@@ -17,6 +17,8 @@ export const SNAPSHOT_VERSION = 2
  * 1-byte hashes are ambiguous by construction and never draw.
  */
 export const LINK_WINDOW_MS = 5 * 60 * 1000
+export const TRAFFIC_EVENT_WINDOW_MS = 15000
+export const MAX_TRAFFIC_EVENTS = 128
 
 const siteSchema = z.object({
   name: z.string(),
@@ -79,6 +81,14 @@ const linkSchema = z.object({
   trafficAt: z.number().nullable().optional(),
   payloadType: z.number().int().nullable().optional(),
 })
+const trafficEventSchema = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  heardAt: z.number(),
+  payloadType: z.number().int().nullable(),
+  confidence: z.enum(['inferred', 'direct-advert']),
+})
 const logicalPacketSchema = z.object({
   id: z.string(),
   hash: z.string().nullable(),
@@ -101,6 +111,7 @@ export const snapshotSchema = z.object({
   observers: z.array(observerSchema),
   recent: z.array(receptionSchema),
   links: z.array(linkSchema),
+  trafficEvents: z.array(trafficEventSchema).max(MAX_TRAFFIC_EVENTS).optional(),
   qualityLinks: z.array(linkSchema).optional(),
   packets: z.array(logicalPacketSchema),
   siteStats: siteStatsSchema,

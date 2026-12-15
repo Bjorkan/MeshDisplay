@@ -4,15 +4,15 @@ import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
-import {linkTrafficTime, qualityColor, qualityOpacity} from '../../shared/linkQuality'
+import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {localFrame} from '../geo/mapFrame'
 import {getStationPlacement, stationPlacementVersion} from './stationPlacement'
 import {trafficFrameDelay} from './performance'
 import {familyForKind, tipHeightM} from './stationModelCatalogue'
 import {stationLayout} from './stationLayout'
 import {pinholeCamera, projectedExtentPx} from './stationModels'
-import {PacketInstances} from './packetInstances'
-import {packetSizeM, type PacketPresentation} from '../../shared/packetModels'
+import {packetCurve, PacketTraffic} from './packetTraffic'
+import type {PacketPresentation} from '../../shared/packetModels'
 import type {MapConfig} from '../../shared/mapConfig'
 
 export type StationView = {
@@ -24,10 +24,8 @@ export type StationView = {
 /** Traffic presentation sizes in world metres. Independent of landmark
  * dimensions: arcs stay readable without tracking any node height. */
 const TRAFFIC_TUBE_RADIUS_M = 4
-const TRAFFIC_PULSE_RADIUS_M = 8
 const TRAFFIC_MIN_LIFT_M = 60
 const TRAFFIC_LIFT_FACTOR = 0.2
-const TRAFFIC_PULSE_WINDOW_MS = 3500
 
 /**
  * MapLibre owns the canvas, camera, depth buffer and tile lifecycle.
@@ -44,11 +42,10 @@ export function stationLayer(
   const root = new THREE.Group()
   const objects = new THREE.Group()
   root.add(objects)
-  const pulseGeometry = new THREE.SphereGeometry(TRAFFIC_PULSE_RADIUS_M, 8, 6)
-  const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
   const linkBaseOpacity = 0.9
   let map: LibreMap | undefined
-  const packets = new PacketInstances(objects, () => map?.triggerRepaint())
+  const packets = new PacketTraffic(objects, () => map?.triggerRepaint())
+  const tops = new Map<string, THREE.Vector3>()
   let lastSample = -Infinity
   let dirty = true
   let previous: StationView | undefined
@@ -62,21 +59,17 @@ export function stationLayer(
   }
   type Visual = {
     mesh: THREE.Mesh<THREE.TubeGeometry, THREE.MeshBasicMaterial>
-    pulse: THREE.Mesh
     curve: THREE.QuadraticBezierCurve3
     a: THREE.Vector3
     b: THREE.Vector3
     time: number
-    trafficAt: number | null
-    payloadType: number | null | undefined
     persistent: boolean
     opacity: number
   }
   const visuals = new Map<string, Visual>()
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   function removeVisual(key: string, visual: Visual) {
-    objects.remove(visual.mesh, visual.pulse)
+    objects.remove(visual.mesh)
     visual.mesh.geometry.dispose()
     visual.mesh.material.dispose()
     visuals.delete(key)
@@ -91,6 +84,7 @@ export function stationLayer(
     if (!traffic) {
       clearObjects()
       lastGood.clear()
+      tops.clear()
       map.getContainer().dataset.linkCount = '0'
       return
     }
@@ -99,7 +93,11 @@ export function stationLayer(
     const limit = config.quality === 'performance' ? 20 : config.quality === 'balanced' ? 40 : 60
     const links = data.links.filter((link) => link.persistent || now - link.time < LINK_WINDOW_MS)
     const needed = new Set(links.flatMap((link) => [link.from, link.to]))
-    const tops = new Map<string, THREE.Vector3>()
+    tops.clear()
+    for (const event of data.trafficEvents ?? []) {
+      needed.add(event.from)
+      needed.add(event.to)
+    }
     const layout = stationLayout(data.nodes)
     for (const node of data.nodes) {
       if (!needed.has(node.id) || node.lon == null || node.lat == null) continue
@@ -150,26 +148,19 @@ export function stationLayer(
         )
         const material = new THREE.MeshBasicMaterial({transparent: true})
         const mesh = new THREE.Mesh(geometry, material)
-        const pulse = new THREE.Mesh(pulseGeometry, selectedMaterial)
-        pulse.visible = false
-        objects.add(mesh, pulse)
+        objects.add(mesh)
         visual = {
           mesh,
-          pulse,
           curve,
           a: a.clone(),
           b: b.clone(),
           time: link.time,
-          trafficAt: linkTrafficTime(link),
-          payloadType: link.payloadType,
           persistent: !!link.persistent,
           opacity: qualityOpacity(link.quality, now),
         }
         visuals.set(key, visual)
       }
       visual.time = link.time
-      visual.trafficAt = linkTrafficTime(link)
-      visual.payloadType = link.payloadType
       visual.persistent = !!link.persistent
       visual.opacity = qualityOpacity(link.quality, now)
       visual.mesh.material.color.set(qualityColor(link.quality?.snr))
@@ -200,6 +191,7 @@ export function stationLayer(
       const currentVersion = stationPlacementVersion()
       if (
         previous?.data.links !== view.data.links ||
+        previous?.data.trafficEvents !== view.data.trafficEvents ||
         previous?.traffic !== view.traffic ||
         placementVersion !== currentVersion
       )
@@ -215,23 +207,9 @@ export function stationLayer(
       root.updateMatrixWorld(true)
       const wallTime = Date.now()
       let removed = false
-      packets.begin()
-      const showPackets = view.packetDisplay !== 'off'
-      const sizeM = packetSizeM(view.packetSize)
-      const modelMode =
-        showPackets && view.packetDisplay !== 'pulse' && config.quality === 'quality'
+      packets.ingest(view.data, view.traffic, view)
       let packetCamera: ReturnType<typeof pinholeCamera> | undefined
-      if (
-        modelMode &&
-        !reducedMotion &&
-        map &&
-        [...visuals.values()].some(
-          (visual) =>
-            visual.trafficAt != null &&
-            wallTime - visual.trafficAt >= 0 &&
-            wallTime - visual.trafficAt < TRAFFIC_PULSE_WINDOW_MS,
-        )
-      ) {
+      if (packets.hasWork && view.packetDisplay !== 'pulse' && map) {
         const center = map.getCenter()
         const altitude = config.terrainEnabled
           ? (renderedElevation(map, [center.lng, center.lat]) ?? 0)
@@ -253,60 +231,41 @@ export function stationLayer(
           removed = true
           continue
         }
-        const t =
-          visual.trafficAt === null
-            ? Infinity
-            : (wallTime - visual.trafficAt) / TRAFFIC_PULSE_WINDOW_MS
-        visual.pulse.visible = showPackets && !reducedMotion && t >= 0 && t <= 1
-        if (visual.pulse.visible) {
-          visual.curve.getPoint(t, visual.pulse.position)
-          visual.pulse.scale.setScalar(sizeM / 6)
-          if (
-            packetCamera &&
-            packets.add(
-              visual.payloadType,
-              visual.pulse.position,
-              t,
-              sizeM,
-              projectedExtentPx(sizeM, visual.pulse.position, packetCamera),
-            )
-          )
-            visual.pulse.visible = false
-        }
         visual.mesh.material.opacity = visual.persistent
           ? visual.opacity
           : linkBaseOpacity * (1 - age / LINK_WINDOW_MS)
         visual.mesh.visible = visual.mesh.material.opacity > 0.01
       }
-      packets.end()
+      packets.render(
+        view,
+        config.quality,
+        (event) =>
+          packetCurve(
+            getStationPlacement(event.from)?.tip ?? tops.get(event.from),
+            getStationPlacement(event.to)?.tip ?? tops.get(event.to),
+          ),
+        (point, size) => (packetCamera ? projectedExtentPx(size, point, packetCamera) : 0),
+      )
       if (map) {
         map.getContainer().dataset.packetModels = String(packets.count)
         map.getContainer().dataset.packetAssetNames = packets.activeNames
-        map.getContainer().dataset.packetPulses = String(
-          [...visuals.values()].filter((visual) => visual.pulse.visible).length,
-        )
+        map.getContainer().dataset.packetPulses = String(packets.pulseCount)
         if (removed) map.getContainer().dataset.linkCount = String(visuals.size)
       }
     },
     frame() {
       const now = Date.now()
-      const times = [...visuals.values()].flatMap((visual) =>
-        !visual.persistent
-          ? [visual.time]
-          : !reducedMotion &&
-              previous?.packetDisplay !== 'off' &&
-              visual.trafficAt != null &&
-              now - visual.trafficAt < TRAFFIC_PULSE_WINDOW_MS
-            ? [visual.trafficAt]
-            : [],
-      )
+      if (packets.hasWork) return 16
+      const times = [...visuals.values()]
+        .filter((visual) => !visual.persistent)
+        .map((visual) => visual.time)
       return trafficFrameDelay(
         times,
         now,
         dirty && !map?.isZooming() && !(config.quality !== 'quality' && map?.isMoving()),
-        reducedMotion || previous?.packetDisplay === 'off',
+        true,
         LINK_WINDOW_MS,
-        TRAFFIC_PULSE_WINDOW_MS,
+        0,
       )
     },
     onRemove() {
@@ -316,7 +275,6 @@ export function stationLayer(
       lastGood.clear()
       clearObjects()
       packets.dispose()
-      for (const resource of [pulseGeometry, selectedMaterial]) resource.dispose()
       root.removeFromParent()
       map = undefined
     },

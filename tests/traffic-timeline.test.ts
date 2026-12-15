@@ -1,0 +1,56 @@
+import {expect, test} from 'bun:test'
+import type {Snapshot, TrafficEvent} from '../src/shared/types'
+import {PACKET_DURATION_MS, TrafficTimeline} from '../src/engine/map/trafficTimeline'
+
+function event(id: string, heardAt = 10000): TrafficEvent {
+  return {id, from: 'a', to: 'b', heardAt, payloadType: 4, confidence: 'inferred'}
+}
+
+function batch(events: TrafficEvent[], generatedAt = 14000): Snapshot {
+  return {trafficEvents: events, generatedAt, links: []} as unknown as Snapshot
+}
+
+test('delayed packets start at zero and multiple packets share a path independently', () => {
+  const timeline = new TrafficTimeline<string>()
+  timeline.ingest(batch([event('a'), event('b')]), 100, true)
+  expect(timeline.sample(100, () => 'path').map((p) => p.t)).toEqual([0, 0])
+  expect(timeline.sample(1850, () => 'path').map((p) => p.t)).toEqual([0.5, 0.5])
+  timeline.ingest(batch([event('a'), event('b'), event('c')]), 2000, true)
+  expect(timeline.sample(2000, () => 'path').map((p) => p.event.id)).toEqual(['a', 'b', 'c'])
+  expect(timeline.sample(100 + PACKET_DURATION_MS, () => 'path').map((p) => p.event.id)).toEqual([
+    'c',
+  ])
+})
+
+test('overlapping batches never replay completed packets', () => {
+  const timeline = new TrafficTimeline<string>()
+  timeline.ingest(batch([event('a')]), 0, true)
+  timeline.sample(0, () => 'path')
+  expect(timeline.sample(4000, () => 'path')).toEqual([])
+  timeline.ingest(batch([event('a')], 15000), 4100, true)
+  expect(timeline.sample(4100, () => 'path')).toEqual([])
+})
+
+test('a packet waits for missing terrain anchors and begins when they exist', () => {
+  const timeline = new TrafficTimeline<string>()
+  timeline.ingest(batch([event('a')]), 100, true)
+  expect(timeline.sample(3000, () => undefined)).toEqual([])
+  expect(timeline.sample(4000, () => 'path')[0].t).toBe(0)
+})
+
+test('off mode discards traffic without replaying it on re-enable', () => {
+  const timeline = new TrafficTimeline<string>()
+  const snapshot = batch([event('a')])
+  timeline.ingest(snapshot, 0, false)
+  timeline.ingest(snapshot, 100, true)
+  expect(timeline.sample(100, () => 'path')).toEqual([])
+  timeline.ingest(batch([event('a'), event('b')]), 200, true)
+  expect(timeline.sample(200, () => 'path').map((p) => p.event.id)).toEqual(['b'])
+})
+
+test('old events and unresolved anchors expire', () => {
+  const timeline = new TrafficTimeline<string>()
+  timeline.ingest(batch([event('old', 0), event('fresh', 19000)], 20000), 0, true)
+  expect(timeline.sample(6000, () => undefined)).toEqual([])
+  expect(timeline.hasWork).toBe(false)
+})

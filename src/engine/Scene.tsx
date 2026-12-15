@@ -579,7 +579,7 @@ export function Scene(props: Props) {
 
   useEffect(() => {
     if (loaded) mapRef.current?.triggerRepaint()
-  }, [data.links, traffic, loaded, props.packetDisplay, props.packetSize])
+  }, [data.links, data.trafficEvents, traffic, loaded, props.packetDisplay, props.packetSize])
 
   useEffect(() => {
     const map = mapRef.current

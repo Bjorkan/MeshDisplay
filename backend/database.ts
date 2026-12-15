@@ -9,8 +9,14 @@ import type {
   Presence,
   Reception,
   Snapshot,
+  TrafficEvent,
 } from '../src/shared/types'
-import {SNAPSHOT_VERSION, LINK_WINDOW_MS} from '../src/shared/api'
+import {
+  SNAPSHOT_VERSION,
+  LINK_WINDOW_MS,
+  TRAFFIC_EVENT_WINDOW_MS,
+  MAX_TRAFFIC_EVENTS,
+} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
 import {aggregateSignals, decorateLinks, type SignalRow, type NeighborRow} from './linkQuality'
@@ -545,15 +551,40 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     }
   }
   const seenPairs = new Set<string>()
+  const trafficEvents: TrafficEvent[] = []
+  const seenEvents = new Set<string>()
   const pushLeg = (
     from: string,
     to: string,
     time: number,
     confidence: Link['confidence'],
     payloadType: number,
+    packetHash: string | null,
+    observationId: number,
   ) => {
     if (!ids.has(from) || !ids.has(to) || from === to) return
     const pair = from + '>' + to
+    // Do not collapse distinct packets just because their endpoints match.
+    // As with logical packets, correlate the same hash across observers in a 30 s bucket.
+    const eventId = packetHash
+      ? packetHash + '@' + Math.floor(time / 30000) + ':' + pair
+      : 'obs:' + observationId + ':' + pair
+    if (
+      time >= now - TRAFFIC_EVENT_WINDOW_MS &&
+      time <= now &&
+      trafficEvents.length < MAX_TRAFFIC_EVENTS &&
+      !seenEvents.has(eventId)
+    ) {
+      seenEvents.add(eventId)
+      trafficEvents.push({
+        id: eventId,
+        from,
+        to,
+        heardAt: time,
+        payloadType: Number.isInteger(payloadType) ? payloadType : null,
+        confidence,
+      })
+    }
     if (seenPairs.has(pair)) return
     seenPairs.add(pair)
     links.push({
@@ -579,7 +610,15 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     if (!ids.has(r.observerId)) continue
     if (r.hops === 0) {
       if (!r.senderId || !FULL_KEY.test(r.senderId) || r.senderId === r.observerId) continue
-      pushLeg(r.senderId, r.observerId, r.time, r.kind === 4 ? 'direct-advert' : 'inferred', r.kind)
+      pushLeg(
+        r.senderId,
+        r.observerId,
+        r.time,
+        r.kind === 4 ? 'direct-advert' : 'inferred',
+        r.kind,
+        r.packetHash,
+        r.id,
+      )
       continue
     }
     const resolved = parsePath(r.resolvedPath)
@@ -592,7 +631,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
       const from = chain[i - 1]
       const to = chain[i]
       if (!from || !to) continue
-      pushLeg(from, to, r.time, 'inferred', r.kind)
+      pushLeg(from, to, r.time, 'inferred', r.kind, r.packetHash, r.id)
     }
   }
   const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality)
@@ -644,6 +683,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     observers,
     recent,
     links: presentation.links,
+    trafficEvents: trafficEvents.reverse(),
     qualityLinks: presentation.qualityLinks,
     packets,
     siteStats: {

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type {Node, Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
-import {linkTrafficTime, qualityColor, qualityOpacity} from '../../shared/linkQuality'
+import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {
   familyForKind,
   labelHeightM,
@@ -24,8 +24,8 @@ import {
 import {local, type Frame} from './geometry'
 import {cableTransform, RetroCableBatch} from '../map/retroAttachments'
 import {stationLayout} from '../map/stationLayout'
-import {PacketInstances} from '../map/packetInstances'
-import {packetSizeM, type PacketPresentation} from '../../shared/packetModels'
+import {packetCurve, PacketTraffic} from '../map/packetTraffic'
+import type {PacketPresentation} from '../../shared/packetModels'
 import type {Quality} from '../../shared/quality'
 import {
   linkHalfWidthLimit,
@@ -40,8 +40,6 @@ type LinkVisual = {
   beam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   curve: THREE.QuadraticBezierCurve3
   time: number
-  trafficAt: number | null
-  payloadType: number | null | undefined
   persistent: boolean
   opacity: number
 }
@@ -55,24 +53,8 @@ export class MiniatureNetwork {
     new THREE.BufferGeometry(),
     new THREE.PointsMaterial({size: 8, sizeAttenuation: false, vertexColors: true}),
   )
-  private readonly pulsePositions = new THREE.Float32BufferAttribute(
-    new Float32Array(RETRO_MAX_LINKS * 3),
-    3,
-  ).setUsage(THREE.DynamicDrawUsage)
-  private readonly pulse = new THREE.Points(
-    new THREE.BufferGeometry(),
-    new THREE.PointsMaterial({
-      size: 9,
-      sizeAttenuation: false,
-      color: '#fff5cb',
-      depthWrite: false,
-    }),
-  )
   private readonly viewportHeight = {value: 1}
-  private readonly pulsePoint = new THREE.Vector3()
-  private readonly packets = new PacketInstances(this.group, () => this.animate())
-  private packetPresentation: PacketPresentation = {}
-  private quality: Quality = 'performance'
+  private readonly packets = new PacketTraffic(this.group, () => this.invalidate())
   private readonly assets = new Map<string, StationAsset>()
   private readonly requested = new Set<string>()
   private readonly batches = new Map<string, THREE.InstancedMesh[]>()
@@ -81,7 +63,6 @@ export class MiniatureNetwork {
   private accessoryCount = 0
   private displaced = 0
   private lodSummary = ''
-  private pulseCount = 0
   private readonly placements = new Map<string, Placement>()
   private readonly visuals = new Map<string, LinkVisual>()
   private readonly labels = new Map<string, HTMLDivElement>()
@@ -99,12 +80,9 @@ export class MiniatureNetwork {
     private readonly invalidate: () => void,
     private readonly assetReady: () => void,
   ) {
-    this.group.add(this.markers, this.pulse)
+    this.group.add(this.markers)
     scene.add(this.group)
     this.markers.frustumCulled = false
-    this.pulse.frustumCulled = false
-    this.pulse.geometry.setAttribute('position', this.pulsePositions)
-    this.pulse.geometry.setDrawRange(0, 0)
   }
 
   private asset(family: StationModelFamily, lod: LodIndex) {
@@ -132,14 +110,10 @@ export class MiniatureNetwork {
     selectedId: string | undefined,
     names: boolean,
     traffic: boolean,
-    presentation: PacketPresentation = {},
-    quality: Quality = 'performance',
     geometryChanged = true,
   ) {
     if (this.disposed) return
     this.selectedId = selectedId
-    this.packetPresentation = presentation
-    this.quality = quality
     if (!geometryChanged) {
       this.updateLinks(data, traffic)
       return
@@ -327,8 +301,6 @@ export class MiniatureNetwork {
           beam,
           curve,
           time: link.time,
-          trafficAt: linkTrafficTime(link),
-          payloadType: link.payloadType,
           persistent: !!link.persistent,
           opacity: qualityOpacity(link.quality, now),
         }
@@ -336,8 +308,6 @@ export class MiniatureNetwork {
         this.visuals.set(key, visual)
       }
       visual.time = link.time
-      visual.trafficAt = linkTrafficTime(link)
-      visual.payloadType = link.payloadType
       visual.persistent = !!link.persistent
       visual.opacity = qualityOpacity(link.quality, now)
       visual.beam.material.color.set(qualityColor(link.quality?.snr))
@@ -357,18 +327,7 @@ export class MiniatureNetwork {
     clearTimeout(this.timer)
     if (this.disposed) return
     const now = Date.now()
-    let pulses = 0
     let fading = false
-    let animating = false
-    this.packets.begin()
-    const sizeM = packetSizeM(this.packetPresentation.packetSize)
-    this.pulse.material.size = (9 * sizeM) / 6
-    const show = this.packetPresentation.packetDisplay !== 'off'
-    const models =
-      show && this.packetPresentation.packetDisplay !== 'pulse' && this.quality === 'quality'
-    const focal = this.host.clientHeight / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
-    const direction = models ? this.camera.getWorldDirection(new THREE.Vector3()) : null
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     for (const [key, visual] of this.visuals) {
       const age = Math.max(0, now - visual.time)
       if (!visual.persistent && age >= LINK_WINDOW_MS) {
@@ -379,38 +338,34 @@ export class MiniatureNetwork {
         ? visual.opacity
         : 0.9 * (1 - age / LINK_WINDOW_MS)
       fading ||= !visual.persistent
-      const pulseAge = visual.trafficAt == null ? Infinity : now - visual.trafficAt
-      if (show && pulseAge >= 0 && pulseAge < 3500 && !reducedMotion) {
-        animating = true
-        // Step along the faceted arc, like a moving pixel in a retro game.
-        const t = Math.floor((pulseAge / 3500) * 48) / 48
-        visual.curve.getPoint(t, this.pulsePoint)
-        const depth = direction
-          ? this.pulsePoint.clone().sub(this.camera.position).dot(direction)
-          : -1
-        if (
-          depth > 1 &&
-          this.packets.add(visual.payloadType, this.pulsePoint, t, sizeM, (sizeM * focal) / depth)
-        )
-          continue
-        this.pulsePositions.setXYZ(
-          pulses++,
-          this.pulsePoint.x,
-          this.pulsePoint.y,
-          this.pulsePoint.z,
-        )
-      }
     }
-    this.packets.end()
-    this.pulsePositions.needsUpdate = true
-    this.pulse.geometry.setDrawRange(0, pulses)
-    this.pulseCount = pulses
-    if (animating || fading) this.timer = setTimeout(this.animate, animating ? 33 : 250)
+    if (fading) this.timer = setTimeout(this.animate, 250)
     this.invalidate()
   }
 
-  prepareFrame(height: number) {
+  prepareFrame(
+    height: number,
+    data: Snapshot,
+    enabled: boolean,
+    settings: PacketPresentation,
+    quality: Quality,
+  ) {
     this.viewportHeight.value = Math.max(1, height)
+    this.packets.ingest(data, enabled, settings)
+    const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
+    const direction = this.camera.getWorldDirection(new THREE.Vector3())
+    const offset = new THREE.Vector3()
+    this.packets.render(
+      settings,
+      quality,
+      (event) =>
+        packetCurve(this.placements.get(event.from)?.tip, this.placements.get(event.to)?.tip),
+      (point, size) => {
+        const depth = offset.copy(point).sub(this.camera.position).dot(direction)
+        return depth > 1 ? (size * focal) / depth : 0
+      },
+    )
+    if (this.packets.hasWork) this.invalidate()
   }
 
   positionLabels(width: number, height: number) {
@@ -470,7 +425,7 @@ export class MiniatureNetwork {
       linkCount: this.visuals.size,
       packetModels: this.packets.count,
       packetAssetNames: this.packets.activeNames,
-      packetPulses: this.pulseCount,
+      packetPulses: this.packets.pulseCount,
       linkTriangles: this.visuals.size * RETRO_LINK_TRIANGLES,
     }
   }
@@ -486,8 +441,6 @@ export class MiniatureNetwork {
     this.packets.dispose()
     this.markers.geometry.dispose()
     this.markers.material.dispose()
-    this.pulse.geometry.dispose()
-    this.pulse.material.dispose()
     this.group.removeFromParent()
   }
 }
