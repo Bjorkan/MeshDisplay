@@ -87,19 +87,18 @@ export function applyAppearance(
   paint('relief', 'hillshade-highlight-color', relief)
   // Native extrusion lighting follows the theme; also tone the wall palette so
   // night cannot retain the original bright daytime building colors.
-  const wallColors = {
+  const wallColors = ({
     day: ['#e5d9bd', '#d7ad8d', '#c7c3bb'],
     dawn: ['#e5c4a4', '#d3a18a', '#b6b0ad'],
     dusk: ['#a08d8a', '#947b79', '#888a9b'],
     night: ['#475565', '#394958', '#536273'],
-  }[appearance.theme]!
-  for (const id of ['building-blocks', 'detailed-walls', 'detailed-parts']) {
-    if (!map.getLayer(id)) continue
-    const height = id === 'building-blocks' ? 'render_height' : 'height'
-    map.setPaintProperty(id, 'fill-extrusion-color', [
+  } as const)[appearance.theme]
+  // Detailed walls are owned by RoofsLayer (including tagged facade colors).
+  if (map.getLayer('building-blocks')) {
+    map.setPaintProperty('building-blocks', 'fill-extrusion-color', [
       'interpolate',
       ['linear'],
-      ['coalesce', ['get', height], 6],
+      ['coalesce', ['get', 'render_height'], 6],
       4,
       wallColors[0],
       12,

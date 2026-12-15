@@ -13,6 +13,7 @@ const regional = {width: 1920, height: 1080}
 const detail = {width: 1280, height: 800}
 const results = []
 let dayLuminance
+
 function mapLuminance(buffer) {
   const {width, height, data} = PNG.sync.read(buffer)
   let sum = 0
@@ -26,6 +27,7 @@ function mapLuminance(buffer) {
   }
   return sum / count
 }
+
 const group = process.env.UI_VIEW_GROUP || 'all'
 assert.ok(['all', 'overview', 'detail', 'appearance'].includes(group), 'Invalid capture view group')
 let failed = false
