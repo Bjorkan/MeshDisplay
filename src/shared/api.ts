@@ -81,6 +81,16 @@ const linkSchema = z.object({
   trafficAt: z.number().nullable().optional(),
   payloadType: z.number().int().nullable().optional(),
 })
+const packetIdentitySchema = z.object({
+  id: z.string().regex(/^[0-9a-f]{64}$/i),
+  name: z.string().max(80).optional(),
+  evidence: z.enum(['origin', 'resolved']),
+})
+const packetMetadataSchema = z.object({
+  updatedAt: z.number(),
+  sender: packetIdentitySchema.nullable().optional(),
+  recipient: packetIdentitySchema.nullable().optional(),
+})
 const trafficEventSchema = z.object({
   id: z.string(),
   from: z.string(),
@@ -89,6 +99,8 @@ const trafficEventSchema = z.object({
   payloadType: z.number().int().nullable(),
   confidence: z.enum(['inferred', 'direct-advert']),
   previousId: z.string().optional(),
+  packetRef: z.string().regex(/^[0-9a-f]{16}@\d+$/i).optional(),
+  metadata: packetMetadataSchema.optional(),
   receivedAt: z.number().optional(),
 })
 export const trafficMessageSchema = z.object({

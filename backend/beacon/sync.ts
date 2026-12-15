@@ -31,6 +31,8 @@ import {
 } from '../diagnostics'
 import {createBeaconClient, BeaconHttpError, type FetchFn} from './client'
 import {startBeaconStream} from './stream'
+import {packetMetadata} from './packetMetadata'
+import {packetReference} from '../../src/shared/packetMetadata'
 import type {
   BeaconDetailObservation,
   BeaconNode,
@@ -273,6 +275,44 @@ export function startBeaconSync(
 
   const queue: ObservationRow[] = []
   let consecutiveDbFailures = 0
+  const lookupName = (id: string) => knownNode(id)?.name
+  const detailQueue = new Map<string, {hash: string; queuedAt: number}>()
+  const detailSeen = new Map<string, number>()
+  let enriching = false
+  let enrichNotBefore = 0
+
+  // One bounded, coalesced metadata lookup per recent packet occurrence.
+  // Share the existing HTTP client's rate limit and in-flight requests.
+  function queueMetadata(row: ObservationRow) {
+    const ref = packetReference(row.packetHash, row.time)
+    const now = Date.now()
+    if (!ref || Math.abs(now - row.time) > 30000 || detailSeen.has(ref)) return
+    if (detailQueue.size >= 64) return
+    detailSeen.set(ref, now)
+    detailQueue.set(ref, {hash: row.packetHash, queuedAt: now})
+  }
+  async function enrichMetadata() {
+    if (stopping || enriching || polling || Date.now() < enrichNotBefore) return
+    const now = Date.now()
+    for (const [ref, at] of detailSeen) if (now - at > 90000) detailSeen.delete(ref)
+    for (const [ref, item] of detailQueue) {
+      detailQueue.delete(ref)
+      if (now - item.queuedAt > 15000) continue
+      enriching = true
+      try {
+        const detail = await client.getPacketDetail(item.hash)
+        if (!stopping && detail.packetHash.toLowerCase() === item.hash.toLowerCase()) {
+          packetMetadata.detail(detail, lookupName, resolveNodeUuid)
+          onChange()
+        }
+      } catch (error) {
+        enrichNotBefore = Date.now() + (error instanceof BeaconHttpError && error.status === 429 ? Math.max(1000, (error.retryAfterSec ?? 5) * 1000) : 5000)
+      } finally {
+        enriching = false
+      }
+      break
+    }
+  }
 
   function flush() {
     if (!queue.length) return
@@ -296,6 +336,7 @@ export function startBeaconSync(
     onChange()
     try {
       overrides?.onLiveRows?.(items)
+      for (const row of items) queueMetadata(row)
     } catch (error) {
       // Persisted rows remain available through snapshot recovery.
       console.error('Live traffic publication failed', error)
@@ -376,6 +417,7 @@ export function startBeaconSync(
         ? e.observation.observerPublicKey.toLowerCase()
         : (observerKeys.get(uuid) ?? resolveObserverKey(uuid))
     const row = key ? adaptWsObservation(e, key) : null
+    packetMetadata.observe(e, lookupName, resolveNodeUuid, receivedAt)
     if (row) {
       row.receivedAt = receivedAt
       const existing = resolveObserverKey(uuid)
@@ -522,6 +564,8 @@ export function startBeaconSync(
       if (stopping) return
       const detail = await client.getPacketDetail(s.packetHash)
       if (stopping) return
+      if (detail.packetHash.toLowerCase() === s.packetHash.toLowerCase())
+        packetMetadata.detail(detail, lookupName, resolveNodeUuid)
       const route = s.routeType === 2 || s.routeType === 3 ? 'D' : 'F'
       const rows: ObservationRow[] = []
       for (const o of detail.observations) {
@@ -699,6 +743,7 @@ export function startBeaconSync(
   })
 
   const flushTimer = setInterval(flush, FLUSH_INTERVAL_MS)
+  const metadataTimer = setInterval(() => void enrichMetadata(), 1000)
   const pollTimer = setInterval(
     () => void poll(),
     overrides?.pollIntervalMs ?? config.BEACON_POLL_INTERVAL_MS,
@@ -715,6 +760,9 @@ export function startBeaconSync(
   async function stop() {
     stopping = true
     clearInterval(flushTimer)
+    clearInterval(metadataTimer)
+    detailQueue.clear()
+    detailSeen.clear()
     clearInterval(pollTimer)
     clearInterval(nodeTimer)
     clearInterval(observerTimer)

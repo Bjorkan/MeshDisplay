@@ -1,5 +1,6 @@
 import {LINK_WINDOW_MS, MAX_TRAFFIC_EVENTS, TRAFFIC_EVENT_WINDOW_MS} from './api'
 import type {Link, Snapshot, TrafficEvent} from './types'
+import {newerPacketMetadata} from './packetMetadata'
 
 export type TrafficBatch = {generatedAt: number; events: TrafficEvent[]}
 
@@ -17,6 +18,8 @@ export function mergeTrafficMessages(
     events.set(event.id, {
       ...event,
       previousId: old?.previousId ?? event.previousId,
+      packetRef: event.packetRef ?? old?.packetRef,
+      metadata: newerPacketMetadata(old?.metadata, event.metadata),
       receivedAt,
     })
   }

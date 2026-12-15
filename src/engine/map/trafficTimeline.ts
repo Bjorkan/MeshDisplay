@@ -1,5 +1,6 @@
 import type {Snapshot, TrafficEvent} from '../../shared/types'
 import {linkTrafficTime} from '../../shared/linkQuality'
+import {newerPacketMetadata} from '../../shared/packetMetadata'
 import {MAX_TRAFFIC_EVENTS, TRAFFIC_EVENT_WINDOW_MS} from '../../shared/api'
 
 export const PACKET_DURATION_MS = 2200
@@ -64,13 +65,28 @@ export class TrafficTimeline<T> {
               },
             ]
       })
+    // Metadata can arrive after a hop starts. Update the existing entries,
+    // including queued successors, without touching their animation clocks.
+    const metadata = new Map<string, TrafficEvent['metadata']>()
+    for (const event of events) {
+      if (event.packetRef && event.metadata)
+        metadata.set(event.packetRef, newerPacketMetadata(metadata.get(event.packetRef), event.metadata))
+    }
+    for (const entry of this.pending.values()) {
+      if (!entry.event.packetRef) continue
+      const next = newerPacketMetadata(entry.event.metadata, metadata.get(entry.event.packetRef))
+      if (next !== entry.event.metadata) entry.event = {...entry.event, metadata: next}
+    }
     for (const event of events) {
       const age =
         (data.trafficGeneratedAt ?? data.generatedAt) - (event.receivedAt ?? event.heardAt)
       if (age < 0 || age > TRAFFIC_EVENT_WINDOW_MS || this.seen.has(event.id)) continue
       this.seen.set(event.id, now)
       if (!enabled || this.pending.size >= MAX_TRAFFIC_EVENTS) continue
-      this.pending.set(event.id, {event, queuedAt: now})
+      this.pending.set(event.id, {
+        event: event.packetRef ? {...event, metadata: newerPacketMetadata(event.metadata, metadata.get(event.packetRef))} : event,
+        queuedAt: now,
+      })
     }
   }
 

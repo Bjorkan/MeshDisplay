@@ -18,6 +18,8 @@ import {
   MAX_TRAFFIC_EVENTS,
 } from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
+import {packetReference} from '../src/shared/packetMetadata'
+import {packetMetadata} from './beacon/packetMetadata'
 import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
 import {aggregateSignals, decorateLinks, type SignalRow, type NeighborRow} from './linkQuality'
 import {config, observerPositions, site} from './config'
@@ -470,6 +472,7 @@ function observationLegs(
       return
     }
     const pair = from + '>' + to
+    const packetRef = packetReference(row.packetHash, row.time)
     const id = row.packetHash
       ? row.packetHash + '@' + Math.floor(row.time / 30000) + ':' + pair
       : 'obs:' + row.id + ':' + pair
@@ -480,6 +483,7 @@ function observationLegs(
       heardAt: row.time,
       payloadType: Number.isInteger(row.kind) ? row.kind : null,
       confidence,
+      ...(packetRef ? {packetRef, metadata: packetMetadata.get(packetRef)} : {}),
       ...(previousId && previousId !== id ? {previousId} : {}),
     })
     previousId = id

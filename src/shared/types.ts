@@ -81,6 +81,15 @@ export type SiteStats = {
   liveObservers: number
   receptionsPerMinute: number
 }
+/** End-to-end identity evidence, independent of the displayed radio leg.
+ * null means conflicting attribution; undefined means no usable evidence. */
+export type PacketIdentity = {id: string; name?: string; evidence: 'origin' | 'resolved'}
+export type PacketMetadata = {
+  updatedAt: number
+  sender?: PacketIdentity | null
+  recipient?: PacketIdentity | null
+}
+
 /** One identifiable, geographically attributable packet leg; not a link refresh. */
 export type TrafficEvent = {
   id: string
@@ -91,6 +100,8 @@ export type TrafficEvent = {
   confidence: Link['confidence']
   /** Previous consecutive resolved hop of the same packet, if available. */
   previousId?: string
+  packetRef?: string
+  metadata?: PacketMetadata
   /** MeshDisplay receipt time for a genuine live WebSocket observation. */
   receivedAt?: number
 }

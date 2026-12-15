@@ -128,6 +128,7 @@ const wsObservationSchema = z.object({
   pathLength: pathLengthSchema.default({raw: '', hashSize: 1, hopCount: 0}),
   propagationTimeMs: z.number().default(0),
   resolvedSource: resolvedHopSchema.nullable().optional(),
+  resolvedDestination: resolvedHopSchema.nullable().optional().catch(undefined),
   resolvedPath: z.array(resolvedHopSchema).nullable().optional(),
 })
 
