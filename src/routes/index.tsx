@@ -21,6 +21,7 @@ const search = z.object({
   packetDisplay: z.enum(['auto', 'pulse', 'off']).catch('auto'),
   packetSize: z.number().min(3).max(12).catch(6),
   packetNames: z.boolean().catch(true),
+  publicChat: z.boolean().catch(false),
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
@@ -143,7 +144,7 @@ function Display() {
     [data, trafficBatch, prefs.linkMode],
   )
   const toggle = (
-    name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles' | 'packetNames',
+    name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles' | 'packetNames' | 'publicChat',
   ) =>
     void navigate({
       search: (old) => ({
@@ -251,6 +252,7 @@ function Display() {
               packetDisplay={prefs.packetDisplay}
               packetSize={prefs.packetSize}
               packetNames={prefs.packetNames}
+              publicChat={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
               orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
               tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
               selectedId={presenting ? undefined : prefs.selected}
@@ -400,6 +402,10 @@ function Display() {
                     onChange={() => toggle('packetNames')}
                   />
                   Packet names and addresses
+                </label>
+                <label>
+                  <input type="checkbox" checked={prefs.publicChat && mapSettings.data?.publicChatEnabled === true} disabled={!mapSettings.data?.publicChatEnabled} onChange={() => toggle('publicChat')} />
+                  Public channel text (reported sender)
                 </label>
                 <label>Packet size</label>
                 <select

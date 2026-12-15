@@ -1,6 +1,8 @@
 import {z} from 'zod'
 import {
   beaconInfoSchema,
+  beaconChannelSchema,
+  beaconChannelMessagesSchema,
   beaconNodeSchema,
   beaconObserverSchema,
   beaconPacketDetailSchema,
@@ -302,6 +304,10 @@ export function createBeaconClient(config: BeaconClientConfig) {
       }
       return out
     },
+
+    getChannel: (id: number) => get('/channels/' + id, {}, beaconChannelSchema),
+    listChannelMessages: (id: number, iatas?: string) =>
+      get('/channels/' + id + '/messages', {iatas, limit: 50}, beaconChannelMessagesSchema),
 
     getPacketDetail: (hash: string): Promise<BeaconPacketDetail> =>
       get(`/packets/${encodeURIComponent(hash)}`, {}, beaconPacketDetailSchema),

@@ -90,6 +90,7 @@ const packetMetadataSchema = z.object({
   updatedAt: z.number(),
   sender: packetIdentitySchema.nullable().optional(),
   recipient: packetIdentitySchema.nullable().optional(),
+  publicMessage: z.object({channel: z.literal('Public'), sender: z.string().max(80).optional(), preview: z.string().max(120)}).nullable().optional(),
 })
 const trafficEventSchema = z.object({
   id: z.string(),

@@ -803,6 +803,7 @@ export function MiniatureScene(props: Props) {
     props.packetDisplay,
     props.packetSize,
     props.packetNames,
+    props.publicChat,
     props.orbit,
     props.tour,
   ])

@@ -88,6 +88,7 @@ export type PacketMetadata = {
   updatedAt: number
   sender?: PacketIdentity | null
   recipient?: PacketIdentity | null
+  publicMessage?: {channel: 'Public'; sender?: string; preview: string} | null
 }
 
 /** One identifiable, geographically attributable packet leg; not a link refresh. */

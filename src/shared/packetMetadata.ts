@@ -38,7 +38,14 @@ export function combinePacketMetadata(
     updatedAt: Math.max(old?.updatedAt ?? 0, next.updatedAt),
     sender: mergeIdentity(old?.sender, next.sender),
     recipient: mergeIdentity(old?.recipient, next.recipient),
+    publicMessage: mergePublicMessage(old?.publicMessage, next.publicMessage),
   }
+}
+
+function mergePublicMessage(old: PacketMetadata['publicMessage'], next: PacketMetadata['publicMessage']) {
+  if (old === null || next === null) return null
+  if (!old || !next) return old ?? next
+  return old.preview === next.preview && old.sender === next.sender ? old : null
 }
 
 const names = [
@@ -61,6 +68,10 @@ export function packetLabel(event: TrafficEvent, lookup: (id: string) => string 
     identity ? (identity.name ?? lookup(identity.id)) : undefined
   const sender = name(event.metadata?.sender)
   const recipient = name(event.metadata?.recipient)
+  if (event.payloadType === 5 && event.metadata?.publicMessage) {
+    const claimed = event.metadata.publicMessage.sender
+    return claimed ? '#Public · ' + claimed : '#Public'
+  }
   if (event.payloadType === 4 && sender) return sender
   if (sender && recipient) return sender + ' → ' + recipient
   if (recipient) return 'To ' + recipient

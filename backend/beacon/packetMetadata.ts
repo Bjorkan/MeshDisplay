@@ -1,6 +1,6 @@
 import type {PacketIdentity, PacketMetadata} from '../../src/shared/types'
 import {combinePacketMetadata, packetReference} from '../../src/shared/packetMetadata'
-import type {BeaconPacketDetail, BeaconPacketObservation} from './types'
+import type {BeaconChannel, BeaconChannelMessage, BeaconPacketDetail, BeaconPacketObservation} from './types'
 
 const FULL_KEY = /^[0-9a-f]{64}$/i
 const TTL = 90000
@@ -12,7 +12,7 @@ type Resolve = (uuid: string) => string | null
 function cleanName(value: string | null | undefined) {
   return (
     value
-      ?.replace(/[\x00-\x1f\x7f]/g, ' ')
+      ?.replace(/[\p{Cc}\p{Cf}]/gu, ' ')
       .trim()
       .slice(0, 80) || undefined
   )
@@ -61,15 +61,22 @@ function evidence(
   )
 }
 
-/** Only short-lived identity metadata; never persist message bodies or keys. */
+/** The explicitly configured canonical Public channel, not a short hash lookup. */
+export function approvedPublicChannel(channel: BeaconChannel, configuredId: number) {
+  return configuredId > 0 && channel.id === configuredId && channel.name === 'Public' && channel.keyKnown && !channel.isHashtag && channel.channelHash.toLowerCase() === '11'
+}
+
+/** Short-lived metadata only; never persist message bodies or keys. */
 export class PacketMetadataCache {
   private entries = new Map<string, PacketMetadata>()
+  private groups = new Map<string, {hash: string; heardAt: number}>()
 
   get(ref: string | undefined, now = Date.now()) {
     if (!ref) return undefined
     const entry = this.entries.get(ref)
     if (entry && now - entry.updatedAt <= TTL) return entry
     this.entries.delete(ref)
+    this.groups.delete(ref)
     return undefined
   }
 
@@ -78,14 +85,22 @@ export class PacketMetadataCache {
     const merged = combinePacketMetadata(this.get(ref, metadata.updatedAt), metadata)
     this.entries.delete(ref)
     this.entries.set(ref, merged)
-    for (const [key, entry] of this.entries)
-      if (metadata.updatedAt - entry.updatedAt > TTL) this.entries.delete(key)
-    while (this.entries.size > MAX_ENTRIES) this.entries.delete(this.entries.keys().next().value!)
+    for (const [key, entry] of this.entries) {
+      if (metadata.updatedAt - entry.updatedAt <= TTL) continue
+      this.entries.delete(key)
+      this.groups.delete(key)
+    }
+    while (this.entries.size > MAX_ENTRIES) {
+      const key = this.entries.keys().next().value!
+      this.entries.delete(key)
+      this.groups.delete(key)
+    }
   }
 
   observe(event: BeaconPacketObservation, lookup: Lookup, resolve: Resolve, now = Date.now()) {
+    const ref = packetReference(event.packetHash, event.observation.heardAt)
     this.put(
-      packetReference(event.packetHash, event.observation.heardAt),
+      ref,
       evidence(
         event.packet.originPubkey,
         event.observation.resolvedSource,
@@ -95,6 +110,34 @@ export class PacketMetadataCache {
         now,
       ),
     )
+    if (ref && event.packet.payloadType === 5 && Math.abs(now - event.observation.heardAt) <= 15000)
+      this.groups.set(ref, {hash: event.packetHash.toLowerCase(), heardAt: event.observation.heardAt})
+  }
+
+  hasRecentGroups(now = Date.now()) {
+    return [...this.groups.values()].some((group) => Math.abs(now - group.heardAt) <= 15000)
+  }
+
+  /** Called only with the channel-ID-specific endpoint response, never a
+   * hash search or arbitrary decrypted payload. Require a unique recent
+   * observed group-text occurrence and reject stale/ambiguous matches. */
+  publicMessages(channel: BeaconChannel, configuredId: number, messages: BeaconChannelMessage[], now = Date.now()) {
+    if (!approvedPublicChannel(channel, configuredId)) return false
+    let changed = false
+    for (const message of messages) {
+      if (message.channelHash.toLowerCase() !== channel.channelHash.toLowerCase() || !message.content) continue
+      const matches = [...this.groups].filter(([, group]) => group.hash === message.packetHash.toLowerCase() && Math.abs(now - group.heardAt) <= 15000 && Math.abs(message.sentAt - group.heardAt) <= 15000)
+      if (matches.length !== 1) continue
+      const [ref] = matches[0]
+      const preview = message.content.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 120)
+      if (!preview) continue
+      const old = this.get(ref, now)
+      const next = {channel: 'Public' as const, sender: cleanName(message.senderName), preview}
+      if (old?.publicMessage === null || (old?.publicMessage?.preview === preview && old.publicMessage.sender === next.sender)) continue
+      this.put(ref, {updatedAt: now, publicMessage: next})
+      changed = true
+    }
+    return changed
   }
 
   detail(detail: BeaconPacketDetail, lookup: Lookup, resolve: Resolve, now = Date.now()) {

@@ -29,6 +29,7 @@ export type PacketPresentation = {
   packetDisplay?: 'auto' | 'pulse' | 'off'
   packetSize?: number
   packetNames?: boolean
+  publicChat?: boolean
 }
 export function packetSizeM(value: number | undefined): number {
   return value != null && Number.isFinite(value) ? Math.min(12, Math.max(3, value)) : 6

@@ -8,6 +8,7 @@ export type ScreenBox = {left: number; top: number; right: number; bottom: numbe
 type Candidate = {
   ref: string
   text: string
+  preview?: string
   x: number
   y: number
   opacity: number
@@ -34,6 +35,7 @@ export class PacketLabels {
   private height = 0
   private budget = 0
   private subject: string | undefined
+  private publicChat = false
   count = 0
 
   constructor(
@@ -42,12 +44,13 @@ export class PacketLabels {
     private readonly ground: (x: number, z: number) => number | null,
   ) {}
 
-  begin(nodes: Node[], enabled: boolean, quality: Quality, subject?: string) {
+  begin(nodes: Node[], enabled: boolean, quality: Quality, subject?: string, publicChat = false) {
     this.candidates.length = 0
     this.width = this.host.clientWidth
     this.height = this.host.clientHeight
     this.budget = !enabled ? 0 : quality === 'performance' ? 3 : quality === 'balanced' ? 5 : 8
     this.subject = subject
+    this.publicChat = publicChat
     if (nodes !== this.nodes) {
       this.nodes = nodes
       this.names = new Map(nodes.map((node) => [node.id, node.name]))
@@ -59,6 +62,7 @@ export class PacketLabels {
     const p = this.projected.copy(position).project(this.camera)
     if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return
     const text = packetLabel(event, (id) => this.names.get(id))
+    const preview = this.publicChat && event.payloadType === 5 ? event.metadata?.publicMessage?.preview : undefined
     const priority =
       Number(!!event.metadata?.sender || !!event.metadata?.recipient) * 2 +
       Number(event.from === this.subject || event.to === this.subject) * 4 +
@@ -67,6 +71,7 @@ export class PacketLabels {
     this.candidates.push({
       ref: event.packetRef ?? event.id,
       text,
+      preview,
       x: ((p.x + 1) * this.width) / 2,
       y: ((1 - p.y) * this.height) / 2 - extent / 2 - 5,
       opacity: Math.min(1, (t - 0.12) / 0.13, (0.88 - t) / 0.13),
@@ -82,11 +87,12 @@ export class PacketLabels {
     for (const candidate of this.candidates) {
       if (this.count >= this.budget) break
       if (used.has(candidate.ref)) continue
-      const width = Math.min(240, Math.max(50, candidate.text.length * 8 + 12))
+      const width = candidate.preview ? Math.min(250, this.width - 12) : Math.min(240, Math.max(50, candidate.text.length * 8 + 12))
+      const labelHeight = candidate.preview ? 64 : 20
       const box = {
         left: candidate.x - width / 2,
         right: candidate.x + width / 2,
-        top: candidate.y - 20,
+        top: candidate.y - labelHeight,
         bottom: candidate.y,
       }
       if (box.left < 4 || box.right > this.width - 4 || box.top < 4 || box.bottom > this.height - 4)
@@ -109,7 +115,18 @@ export class PacketLabels {
         this.host.append(label)
         this.pool.push(label)
       }
-      if (label.textContent !== candidate.text) label.textContent = candidate.text
+      const key = JSON.stringify([candidate.text, candidate.preview])
+      if (label.dataset.contentKey !== key) {
+        label.dataset.contentKey = key
+        if (candidate.preview) {
+          const title = document.createElement('strong')
+          title.textContent = candidate.text
+          const preview = document.createElement('span')
+          preview.textContent = candidate.preview
+          label.replaceChildren(title, preview)
+        } else label.textContent = candidate.text
+      }
+      label.classList.toggle('packet-chat', Boolean(candidate.preview))
       label.style.width = width + 'px'
       label.style.opacity = candidate.opacity.toFixed(2)
       label.style.transform =

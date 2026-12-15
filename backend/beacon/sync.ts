@@ -31,7 +31,8 @@ import {
 } from '../diagnostics'
 import {createBeaconClient, BeaconHttpError, type FetchFn} from './client'
 import {startBeaconStream} from './stream'
-import {packetMetadata} from './packetMetadata'
+import {approvedPublicChannel, packetMetadata} from './packetMetadata'
+import type {BeaconChannel} from './types'
 import {packetReference} from '../../src/shared/packetMetadata'
 import type {
   BeaconDetailObservation,
@@ -280,6 +281,9 @@ export function startBeaconSync(
   const detailSeen = new Map<string, number>()
   let enriching = false
   let enrichNotBefore = 0
+  let publicChannel: BeaconChannel | undefined
+  let publicVerifiedAt = 0
+  let publicNotBefore = 0
 
   // One bounded, coalesced metadata lookup per recent packet occurrence.
   // Share the existing HTTP client's rate limit and in-flight requests.
@@ -315,6 +319,31 @@ export function startBeaconSync(
         enriching = false
       }
       break
+    }
+  }
+
+  async function enrichPublicMessages() {
+    const id = config.PUBLIC_CHAT_CHANNEL_ID
+    const now = Date.now()
+    if (!id || stopping || polling || enriching || now < publicNotBefore || !packetMetadata.hasRecentGroups(now)) return
+    enriching = true
+    publicNotBefore = now + 3000
+    try {
+      if (!publicChannel || now - publicVerifiedAt > 60000) {
+        const channel = await client.getChannel(id)
+        publicVerifiedAt = Date.now()
+        publicChannel = approvedPublicChannel(channel, id) ? channel : undefined
+        if (!publicChannel) {
+          publicNotBefore = Date.now() + 60000
+          return
+        }
+      }
+      const messages = await client.listChannelMessages(id, iatas.length ? iatas.join(',') : undefined)
+      if (!stopping && packetMetadata.publicMessages(publicChannel, id, messages.items)) onChange()
+    } catch (error) {
+      publicNotBefore = Date.now() + (error instanceof BeaconHttpError && error.status === 429 ? Math.max(1000, (error.retryAfterSec ?? 5) * 1000) : 15000)
+    } finally {
+      enriching = false
     }
   }
 
@@ -747,7 +776,11 @@ export function startBeaconSync(
   })
 
   const flushTimer = setInterval(flush, FLUSH_INTERVAL_MS)
-  const metadataTimer = setInterval(() => void enrichMetadata(), 1000)
+  const metadataTimer = setInterval(() => {
+    if (config.PUBLIC_CHAT_CHANNEL_ID && Date.now() >= publicNotBefore && packetMetadata.hasRecentGroups())
+      void enrichPublicMessages()
+    else void enrichMetadata()
+  }, 1000)
   const pollTimer = setInterval(
     () => void poll(),
     overrides?.pollIntervalMs ?? config.BEACON_POLL_INTERVAL_MS,

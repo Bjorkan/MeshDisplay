@@ -18,6 +18,7 @@ const schema = z.object({
     .refine((v) => !v || /^https?:\/\//.test(v), 'Invalid Beacon URL'),
   BEACON_IATAS: z.string().default('JKG'),
   BEACON_API_KEY: z.string().default(''),
+  PUBLIC_CHAT_CHANNEL_ID: num(0, 0, 2147483647).pipe(z.number().int()),
   BEACON_TIMEOUT_MS: num(15000, 1000, 60000).pipe(z.number().int()),
   BEACON_POLL_INTERVAL_MS: num(60000, 15000, 600000).pipe(z.number().int()),
   MAP_QUALITY: qualitySchema.default('performance'),
@@ -47,6 +48,7 @@ const schema = z.object({
 export const config = schema.parse(process.env)
 export const mapConfig = mapConfigSchema.parse({
   quality: config.MAP_QUALITY,
+  publicChatEnabled: config.PUBLIC_CHAT_CHANNEL_ID > 0,
   terrainEnabled: config.TERRAIN_ENABLED,
   vectorEnabled: config.VECTOR_ENABLED,
   demUrl: config.MAP_DEM_URL,

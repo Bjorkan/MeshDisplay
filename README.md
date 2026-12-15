@@ -27,6 +27,10 @@ MeshDisplay ingests from a MeshCore Beacon instance (default `https://beacon.mes
 - **Dedup:** observations are unique by `(packetHash, observer, heardAt)`. Exact redeliveries and out-of-order duplicates collapse; later detail responses enrich existing observations; verbatim repeats at a new timestamp and different observers' hearings are stored as distinct observations.
 - **Health:** `/healthz` exposes connection state, subscription state, reconnect attempts, queue depth, dropped counters, DB write latency and per-reason rejection counts. Nothing logs payloads, keys or identifying radio details.
 
+## Public channel previews
+
+Packet names come from confidently resolved Beacon identities, not the intermediate radio hop. Uncertain identities are omitted. Optional Public group-text previews require both `PUBLIC_CHAT_CHANNEL_ID` in the server environment (default `0`, disabled) and `publicChat=true` in the display URL or the Explore setting. Verify the canonical Public channel's numeric ID on your Beacon instance (Meshat: `16` at verification). The backend checks the ID, name, known-key flag and canonical `11` hash, then reads `/channels/{id}/messages`, not `/messages?hash=…`. Beacon v2.3.4's channel-ID query uses `channel_messages.channel_id` rather than its collision-prone short hash. Only a uniquely correlated, recent group-text occurrence can receive a bounded preview. Reported chat sender names are not cryptographically verified. No private message content or keys are imported; previews remain short-lived in memory and are never written to SQLite. Server opt-in authorizes delivery to connected browsers; the browser toggle is a display preference, not access control.
+
 ## Product roadmap
 
 See [the Living Mesh specification](docs/LIVING_MESH_SPEC.md) for the current product and acceptance criteria, [product boundaries](docs/PRODUCT.md), [design rules](docs/DESIGN.md) and [the longer-term roadmap](docs/ROADMAP.md).

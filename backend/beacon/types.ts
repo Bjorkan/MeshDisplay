@@ -189,6 +189,25 @@ const detailObservationSchema = z.object({
 })
 export type BeaconDetailObservation = z.infer<typeof detailObservationSchema>
 
+export const beaconChannelSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string().nullable().optional(),
+  channelHash: z.string(),
+  keyKnown: z.boolean(),
+  isHashtag: z.boolean(),
+})
+export const beaconChannelMessagesSchema = z.object({
+  items: z.array(z.object({
+    packetHash: z.string().regex(/^[0-9a-f]{16}$/i),
+    channelHash: z.string(),
+    senderName: z.string().nullable().optional(),
+    content: z.string().nullable().optional(),
+    sentAt: z.number(),
+  })).max(50),
+})
+export type BeaconChannel = z.infer<typeof beaconChannelSchema>
+export type BeaconChannelMessage = z.infer<typeof beaconChannelMessagesSchema>['items'][number]
+
 export const beaconPacketDetailSchema = z.object({
   packetHash: z.string().regex(/^[0-9a-f]{16}$/i),
   originPubkey: z
