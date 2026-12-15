@@ -4,7 +4,12 @@ import {HistoricalReplay} from './historicalReplay'
 import {stationBubbleContent} from './stationBubble'
 import {PacketLabels, type ScreenBox} from './packetLabels'
 import {NodeReactions} from './nodeReactions'
-import {createStationMarkerMaterial, MARKER_SIZE_PX, markerColor, markerSize} from './stationMarkers'
+import {
+  createStationMarkerMaterial,
+  MARKER_SIZE_PX,
+  markerColor,
+  markerSize,
+} from './stationMarkers'
 import type {FollowSample} from './packetFollow'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
@@ -331,7 +336,10 @@ export class MiniatureNetwork {
       new THREE.Float32BufferAttribute(markerPositions, 3),
     )
     this.markers.geometry.setAttribute('color', new THREE.Float32BufferAttribute(markerColors, 3))
-    this.markers.geometry.setAttribute('markerSize', new THREE.Float32BufferAttribute(markerSizes, 1))
+    this.markers.geometry.setAttribute(
+      'markerSize',
+      new THREE.Float32BufferAttribute(markerSizes, 1),
+    )
     const nearest = [...this.placements.values()]
       .filter(({node}) => !node.assoc || node.id === selectedId)
       .sort(
