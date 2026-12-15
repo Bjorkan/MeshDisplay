@@ -121,3 +121,42 @@ test('director uses lower station and neighborhood shots, preserving transit cle
   expect(flightClearance('approach', 500)).toBe(12)
   expect(flightClearance('lift', 6)).toBe(5)
 })
+
+test('zoom-out turns north before any horizontal travel and stays north during transit', () => {
+  for (const bearing of [3, -3, 5.8]) {
+    const from = {...start, bearing}
+    const to = {...destination, range: 12000}
+    const flight = new CameraFlight(from, to, 100000)
+    let sawTravel = false
+    for (let t = 0; t < 20000 && !flight.outcome; t += 50) {
+      flight.advance(t, (pose, phase) => {
+        if (phase === 'lift') {
+          expect(pose.x).toBe(from.x)
+          expect(pose.z).toBe(from.z)
+        }
+        if (phase === 'travel') {
+          sawTravel = true
+          expect(Math.sin(pose.bearing)).toBeCloseTo(0, 8)
+          expect(Math.cos(pose.bearing)).toBeCloseTo(1, 8)
+        }
+        return pose
+      })
+    }
+    expect(sawTravel).toBe(true)
+    expect(flight.outcome).toBe('arrived')
+    expect(Math.cos(flight.pose.bearing)).toBeCloseTo(1, 8)
+  }
+})
+
+test('short local zoom-outs also lift north before moving', () => {
+  const flight = new CameraFlight(start, {...start, x: 100, range: 900}, 100000)
+  expect(flight.phase).toBe('lift')
+  for (let t = 0; t < 10000 && !flight.outcome; t += 50) {
+    flight.advance(t, (pose, phase) => {
+      if (phase === 'lift') expect(pose.x).toBe(start.x)
+      if (phase === 'travel') expect(Math.cos(pose.bearing)).toBeCloseTo(1, 8)
+      return pose
+    })
+  }
+  expect(flight.outcome).toBe('arrived')
+})

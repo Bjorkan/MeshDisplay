@@ -446,3 +446,7 @@ Packet models are always enabled (automatic model/pulse LOD); remove the Packet 
 ### IATA selection and horizon
 
 All configured Beacon IATAs share one upstream ingest. Store membership supplied by Beacon, scope HTTP and live subscriptions independently per display, and preserve the bounded renderer. A full-screen region picker lists the directory's friendly names, supports multiple selection and All, and is hidden when `iata` is explicitly supplied. URL `iata=all` means all regions, not a literal upstream code. Public chat defaults on with canonical channel verification and no private message exposure. Explore toolbar uses retro SVG pixel icons. Keep the procedural day/night sky gradient but remove terrain fog; the bounded outer tile edge may be visible at grazing angles.
+
+### North-up transit
+
+Automatic camera flights rotate along the shortest bearing arc toward north during lift while the geographic target remains fixed. Transit begins only after north-up alignment, retains that bearing throughout horizontal travel, and restores the destination shot bearing only when descending into a closer view. Overview arrivals remain north-up. Manual pan, rotation and wheel gestures retain user control.

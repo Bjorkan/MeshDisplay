@@ -121,8 +121,11 @@ export class CameraFlight {
     this.from = this.pose = {...from}
     const distance = Math.hypot(to.x - from.x, to.z - from.z)
     const transitRange = Math.min(maxRange, Math.max(from.range, to.range, distance * 1.2, 1200))
-    const lift = {...from, range: transitRange, pitch: 30 * DEG}
-    const travel = {...to, range: transitRange, pitch: lift.pitch}
+    // In our local Mercator frame, bearing zero means north is screen-up.
+    // Turn along the shortest arc while lifting, before moving the target.
+    const lift = {...from, range: transitRange, bearing: 0, pitch: 30 * DEG}
+    const travel = {...to, range: transitRange, bearing: 0, pitch: lift.pitch}
+    const arrival = to.range < transitRange ? to : {...to, bearing: 0}
     this.legs = [
       {
         phase: 'lift',
@@ -132,11 +135,11 @@ export class CameraFlight {
       {phase: 'travel', to: travel, duration: Math.min(6000, 1200 + distance / 12)},
       {
         phase: 'approach',
-        to,
+        to: arrival,
         duration: Math.min(3000, 1000 + 500 * Math.abs(Math.log(transitRange / to.range))),
       },
     ]
-    if (distance < 150 && Math.max(from.range, to.range) < 1500) {
+    if (distance < 150 && to.range <= from.range && from.range < 1500) {
       this.legs = [{phase: 'approach', to, duration: 1800}]
     }
   }
