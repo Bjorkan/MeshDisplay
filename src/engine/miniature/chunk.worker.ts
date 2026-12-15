@@ -1,6 +1,12 @@
 import {VectorTile} from '@mapbox/vector-tile'
 import {PbfReader} from 'pbf'
-import {chooseBuildings, quantizePalette, retroBuilding, retroElevation, RETRO_PALETTE} from './retro'
+import {
+  chooseBuildings,
+  quantizePalette,
+  retroBuilding,
+  retroElevation,
+  RETRO_PALETTE,
+} from './retro'
 import {
   DRAPE,
   GRID,
@@ -190,11 +196,17 @@ async function landscape(request: ChunkRequest) {
           if (line) ctx.stroke()
           else ctx.fill('evenodd')
           if (layer === 'building' && request.tile.z >= 13) {
-            const footprint = rings.map((ring) => ring.map((point) => {
-              const p = transform(point, f.extent)
-              return {x: p.x / DRAPE, y: p.y / DRAPE}
-            }))
-            const building = retroBuilding(footprint, request.metres / 2 ** request.tile.z, f.properties)
+            const footprint = rings.map((ring) =>
+              ring.map((point) => {
+                const p = transform(point, f.extent)
+                return {x: p.x / DRAPE, y: p.y / DRAPE}
+              }),
+            )
+            const building = retroBuilding(
+              footprint,
+              request.metres / 2 ** request.tile.z,
+              f.properties,
+            )
             if (building) buildings.push(building)
           }
         }
@@ -212,10 +224,18 @@ async function landscape(request: ChunkRequest) {
       if (request.tile.z < 13) paint('building', palette.footprint, () => true)
       else paint('building', palette.settlement, () => true)
       paint('water', palette.water, () => true)
-      paint('transportation', palette.road, (p) =>
-        ['tertiary', 'residential'].includes(String(p.class)), 1.1)
-      paint('transportation', palette.mainRoad, (p) =>
-        ['motorway', 'trunk', 'primary', 'secondary'].includes(String(p.class)), 1.8)
+      paint(
+        'transportation',
+        palette.road,
+        (p) => ['tertiary', 'residential'].includes(String(p.class)),
+        1.1,
+      )
+      paint(
+        'transportation',
+        palette.mainRoad,
+        (p) => ['motorway', 'trunk', 'primary', 'secondary'].includes(String(p.class)),
+        1.8,
+      )
       vectorReady = true
     } catch {
       // Ground remains available even when the optional vector provider fails.

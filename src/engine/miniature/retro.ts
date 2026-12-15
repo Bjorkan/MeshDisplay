@@ -26,7 +26,10 @@ export function quantizePalette(pixels: Uint8ClampedArray): Uint8Array {
     let best = rgb[0]
     let distance = Infinity
     for (const candidate of rgb) {
-      const d = (pixels[i] - candidate[0]) ** 2 + (pixels[i + 1] - candidate[1]) ** 2 + (pixels[i + 2] - candidate[2]) ** 2
+      const d =
+        (pixels[i] - candidate[0]) ** 2 +
+        (pixels[i + 1] - candidate[1]) ** 2 +
+        (pixels[i + 2] - candidate[2]) ** 2
       if (d < distance) {
         best = candidate
         distance = d
@@ -62,7 +65,11 @@ type Point = {x: number; y: number}
 
 /** Oriented rectangle from the longest footprint edge, with quantized
  * dimensions. Keep the centre geographic, rather than snapping its location. */
-export function retroBuilding(rings: Point[][], size: number, properties: Record<string, unknown>): RetroBuilding | null {
+export function retroBuilding(
+  rings: Point[][],
+  size: number,
+  properties: Record<string, unknown>,
+): RetroBuilding | null {
   let angle = 0
   let longest = 0
   for (const ring of rings) {
@@ -107,18 +114,38 @@ export function retroBuilding(rings: Point[][], size: number, properties: Record
   const width = snap(Math.min(w, d))
   const depth = snap(Math.max(w, d))
   const rawHeight = Number(properties.render_height)
-  const height = Math.min(99, Math.max(3, Math.round((Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 9) / 3) * 3))
+  const height = Math.min(
+    99,
+    Math.max(3, Math.round((Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 9) / 3) * 3),
+  )
   const shape = String(properties.roof_shape ?? '')
-  const roof = shape === 'flat' ? 'flat' : ['gabled', 'hipped', 'pyramidal'].includes(shape) || (!shape && height <= 15 && width <= 25) ? 'gable' : 'flat'
-  const color = Math.abs(Math.floor(u * 1009) * 31 + Math.floor(v * 1013) * 17) % BUILDING_COLORS.length
-  return {u, v, width: width / size, depth: depth / size, height, rotation: angle + (w > d ? Math.PI / 2 : 0), roof, color}
+  const roof =
+    shape === 'flat'
+      ? 'flat'
+      : ['gabled', 'hipped', 'pyramidal'].includes(shape) || (!shape && height <= 15 && width <= 25)
+        ? 'gable'
+        : 'flat'
+  const color =
+    Math.abs(Math.floor(u * 1009) * 31 + Math.floor(v * 1013) * 17) % BUILDING_COLORS.length
+  return {
+    u,
+    v,
+    width: width / size,
+    depth: depth / size,
+    height,
+    rotation: angle + (w > d ? Math.PI / 2 : 0),
+    roof,
+    color,
+  }
 }
 
 /** Retain multiple neighbourhoods under the hard instance budget. */
 export function chooseBuildings(buildings: RetroBuilding[], limit: number): RetroBuilding[] {
   const cells: RetroBuilding[][] = Array.from({length: 16}, () => [])
   for (const building of buildings) {
-    cells[Math.min(3, Math.floor(building.v * 4)) * 4 + Math.min(3, Math.floor(building.u * 4))].push(building)
+    cells[
+      Math.min(3, Math.floor(building.v * 4)) * 4 + Math.min(3, Math.floor(building.u * 4))
+    ].push(building)
   }
   for (const cell of cells) {
     cell.sort((a, b) => b.width * b.depth - a.width * a.depth || a.u - b.u || a.v - b.v)

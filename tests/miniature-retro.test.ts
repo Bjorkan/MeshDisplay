@@ -1,10 +1,19 @@
 import {expect, test} from 'bun:test'
-import {BUILDING_COLORS, chooseBuildings, quantizePalette, RETRO_PALETTE, retroBuilding, retroElevation} from '../src/engine/miniature/retro'
+import {
+  BUILDING_COLORS,
+  chooseBuildings,
+  quantizePalette,
+  RETRO_PALETTE,
+  retroBuilding,
+  retroElevation,
+} from '../src/engine/miniature/retro'
 import {buildingGeometry} from '../src/engine/miniature/buildingGeometry'
 
 test('retro palette is categorical and opaque', () => {
   const pixels = new Uint8ClampedArray([143, 166, 110, 255, 144, 165, 111, 240, 62, 120, 147, 255])
-  expect([...quantizePalette(pixels)]).toEqual([143, 166, 110, 255, 143, 166, 110, 255, 62, 120, 147, 255])
+  expect([...quantizePalette(pixels)]).toEqual([
+    143, 166, 110, 255, 143, 166, 110, 255, 62, 120, 147, 255,
+  ])
   expect(Object.keys(RETRO_PALETTE)).toHaveLength(10)
 })
 
@@ -20,7 +29,12 @@ test('height steps preserve sea level and bound city rounding error', () => {
 
 test('oriented houses preserve their centre and choose simple roofs', () => {
   const theta = Math.PI / 4
-  const points = [[-0.01, -0.02], [0.01, -0.02], [0.01, 0.02], [-0.01, 0.02]].map(([x, z]) => ({
+  const points = [
+    [-0.01, -0.02],
+    [0.01, -0.02],
+    [0.01, 0.02],
+    [-0.01, 0.02],
+  ].map(([x, z]) => ({
     x: 0.5 + Math.cos(theta) * x + Math.sin(theta) * z,
     y: 0.5 - Math.sin(theta) * x + Math.cos(theta) * z,
   }))
@@ -37,7 +51,14 @@ test('oriented houses preserve their centre and choose simple roofs', () => {
 })
 
 test('building budget samples across the chunk', () => {
-  const building = {width: 0.02, depth: 0.03, height: 9, rotation: 0, roof: 'flat' as const, color: 0}
+  const building = {
+    width: 0.02,
+    depth: 0.03,
+    height: 9,
+    rotation: 0,
+    roof: 'flat' as const,
+    color: 0,
+  }
   const dense = Array.from({length: 100}, (_, i) => ({...building, u: 0.05 + i / 1000, v: 0.1}))
   const other = {...building, u: 0.9, v: 0.9}
   const chosen = chooseBuildings([...dense, other], 4)
@@ -46,7 +67,10 @@ test('building budget samples across the chunk', () => {
 })
 
 test('shared building archetypes have a fixed triangle budget and correct height anchors', () => {
-  for (const [roof, triangles] of [['flat', 12], ['gable', 16]] as const) {
+  for (const [roof, triangles] of [
+    ['flat', 12],
+    ['gable', 16],
+  ] as const) {
     const geometry = buildingGeometry(roof)
     geometry.computeBoundingBox()
     expect(geometry.boundingBox?.min.y).toBe(0)

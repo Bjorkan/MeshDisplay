@@ -37,7 +37,11 @@ export class MiniatureChunks {
   private readonly pending = new Set<string>()
   private readonly failed = new Map<string, number>()
   private readonly archetypes = {flat: buildingGeometry('flat'), gable: buildingGeometry('gable')}
-  private readonly walls = new THREE.MeshLambertMaterial({color: '#ffffff', vertexColors: true, flatShading: true})
+  private readonly walls = new THREE.MeshLambertMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    flatShading: true,
+  })
   private active = new Set<string>()
   private wanted = new Map<string, ChunkRequest>()
   private moving = false
@@ -159,7 +163,10 @@ export class MiniatureChunks {
         const sin = Math.sin(b.rotation)
         for (const dx of [-b.width / 2, b.width / 2]) {
           for (const dz of [-b.depth / 2, b.depth / 2]) {
-            base = Math.min(base, surfaceHeight(data.heights, b.u + cos * dx + sin * dz, b.v - sin * dx + cos * dz))
+            base = Math.min(
+              base,
+              surfaceHeight(data.heights, b.u + cos * dx + sin * dz, b.v - sin * dx + cos * dz),
+            )
           }
         }
         dummy.position.set(b.u * size, base, b.v * size)
@@ -222,7 +229,10 @@ export class MiniatureChunks {
       level: chunks[0]?.data.tile.z ?? 0,
       triangles: (chunks.length * layout.indices.length) / 3,
       buildings: chunks.reduce((n, c) => n + c.data.buildings.length, 0),
-      gabledBuildings: chunks.reduce((n, c) => n + c.data.buildings.filter((b) => b.roof === 'gable').length, 0),
+      gabledBuildings: chunks.reduce(
+        (n, c) => n + c.data.buildings.filter((b) => b.roof === 'gable').length,
+        0,
+      ),
       buildingBatches: chunks.reduce((n, c) => n + c.buildings.length, 0),
       vectorTiles: chunks.filter((c) => c.data.vectorReady && this.options.vectorUrl).length,
     }
