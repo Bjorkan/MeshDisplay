@@ -275,7 +275,9 @@ export function Scene(props: Props) {
         return
       }
       const detailed = DETAIL_WALLS.filter((id) => !!map.getLayer(id))
-      const detailedCount = detailed.length ? map.queryRenderedFeatures({layers: detailed}).length : 0
+      const detailedCount = detailed.length
+        ? map.queryRenderedFeatures({layers: detailed}).length
+        : 0
       const ready =
         !!map.getSource(BUILDINGS) &&
         map.isSourceLoaded(BUILDINGS) &&
@@ -294,7 +296,9 @@ export function Scene(props: Props) {
           map.querySourceFeatures(BUILDINGS, {sourceLayer}),
         )
         host.dataset.taggedRoofFeatures = String(
-          tagged.filter((feature) => feature.properties.roof_shape && feature.properties.roof_shape !== 'flat').length,
+          tagged.filter(
+            (feature) => feature.properties.roof_shape && feature.properties.roof_shape !== 'flat',
+          ).length,
         )
       }
     }
@@ -312,7 +316,13 @@ export function Scene(props: Props) {
       updateBuildings()
     })
     const addLayers = () => {
-      if (disposed || contextLost || !map.style || (!rebuildAfterLoss && map.getLayer('mesh-stations'))) return
+      if (
+        disposed ||
+        contextLost ||
+        !map.style ||
+        (!rebuildAfterLoss && map.getLayer('mesh-stations'))
+      )
+        return
       rebuildAfterLoss = false
       disposeLayers()
       if (mapConfig.vectorEnabled) {

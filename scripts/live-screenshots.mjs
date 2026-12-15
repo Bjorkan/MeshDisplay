@@ -127,7 +127,11 @@ try {
             )
           if (expectation === 'appearance') {
             if (!Object.entries(appearance).every(([key, value]) => h[key] === value)) return false
-            if (appearance.theme === 'night' || appearance.theme === 'day' || appearance.weather === 'rain') {
+            if (
+              appearance.theme === 'night' ||
+              appearance.theme === 'day' ||
+              appearance.weather === 'rain'
+            ) {
               if (!(Number(h.nearbyBuildings) > 0)) return false
             }
             if (appearance.weather) {
