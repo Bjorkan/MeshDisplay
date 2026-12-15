@@ -20,7 +20,11 @@ function positioned(node: Node | undefined): node is Node & {lat: number; lon: n
 
 /** Use only actual neighbor reports, measured reception links or direct
  * adverts. A nearby position alone is not evidence of radio connectivity. */
-export function repeaterNeighbors(data: Snapshot, id: string): Node[] {
+export function repeaterNeighbors(
+  data: Snapshot,
+  id: string,
+  eligible: (node: Node) => boolean = () => true,
+): Node[] {
   const nodes = new Map(data.nodes.map((node) => [node.id, node]))
   const subject = nodes.get(id)
   if (!positioned(subject) || subject.kind !== 'repeater') return []
@@ -39,7 +43,7 @@ export function repeaterNeighbors(data: Snapshot, id: string): Node[] {
     const other = from === id ? to : to === id ? from : undefined
     if (!other || other === id) continue
     const node = nodes.get(other)
-    if (!positioned(node)) continue
+    if (!positioned(node) || !eligible(node)) continue
     const dx = wrapLongitudeDelta(node.lon - subject.lon) * Math.cos((subject.lat * Math.PI) / 180)
     const dz = node.lat - subject.lat
     if (Math.hypot(dx, dz) < 0.0001) continue

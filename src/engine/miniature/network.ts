@@ -666,6 +666,7 @@ export class MiniatureNetwork {
     const a = subject && this.spotlightOwners.get(subject)
     const b = neighbor && this.spotlightOwners.get(neighbor)
     const active = !replay && !!a && !!b && a !== b
+    if (active) this.replayKeep = undefined
     if (active && (this.spotlightPair?.subject !== a || this.spotlightPair?.neighbor !== b))
       this.spotlightPair = {subject: a, neighbor: b, at: now}
     const target = active || replay ? 0 : 1

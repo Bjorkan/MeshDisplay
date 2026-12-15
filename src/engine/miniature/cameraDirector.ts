@@ -17,8 +17,13 @@ const REST_MS = 8000
 export const STATION_VISIT_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 export function recentlyHeard(node: Node | undefined, now: number): node is Node {
-  return !!node && Number.isFinite(node.lastSeen) && node.lastSeen > 0 &&
-    node.lastSeen <= now && now - node.lastSeen < STATION_VISIT_MAX_AGE_MS
+  return (
+    !!node &&
+    Number.isFinite(node.lastSeen) &&
+    node.lastSeen > 0 &&
+    node.lastSeen <= now &&
+    now - node.lastSeen < STATION_VISIT_MAX_AGE_MS
+  )
 }
 export const CITY_HOLD_MS = 180000
 export const CITY_QUIET_MS = 30000
@@ -182,7 +187,7 @@ export class CameraDirector {
       this.neighborsPlanned = true
       const node = data.nodes.find((entry) => entry.id === this.subject)
       if (positioned(node) && recentlyHeard(node, now) && node.kind === 'repeater') {
-        this.neighborQueue = repeaterNeighbors(data, node.id).filter((neighbor) => recentlyHeard(neighbor, now)).map((neighbor) => ({
+        this.neighborQueue = repeaterNeighbors(data, node.id, (neighbor) => recentlyHeard(neighbor, now)).map((neighbor) => ({
           kind: 'neighbor',
           nodeId: node.id,
           neighborId: neighbor.id,
