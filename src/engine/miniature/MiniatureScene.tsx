@@ -8,7 +8,17 @@ import type {PacketHighlight, Snapshot} from '../../shared/types'
 import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
 import {StationPresentation} from './stationPresentation'
-import {CameraController, CameraFlight, cameraPosition, type CameraPose} from './cameraController'
+import {
+  CameraController,
+  CameraFlight,
+  cameraPosition,
+  flightClearance,
+  MAX_CAMERA_PITCH,
+  MAX_CAMERA_PITCH_DEG,
+  terrainSafePitch,
+  TOUR_PITCH,
+  type CameraPose,
+} from './cameraController'
 import {CameraDirector} from './cameraDirector'
 import {neighborhoodRange} from './neighborhood'
 import {replayFrame} from './historicalReplay'
@@ -57,7 +67,7 @@ function bookmark(site: Snapshot['site']) {
         lat,
         lon,
         bearing: Number.isFinite(bearing) ? bearing : -25,
-        pitch: Number.isFinite(pitch) ? clamp(pitch, 5, 55) : 40,
+        pitch: Number.isFinite(pitch) ? clamp(pitch, 5, MAX_CAMERA_PITCH_DEG) : 40,
       }
     }
   }
@@ -131,7 +141,7 @@ export function MiniatureScene(props: Props) {
     controls.enablePan = true
     controls.screenSpacePanning = false
     controls.minPolarAngle = 0.01
-    controls.maxPolarAngle = (55 * Math.PI) / 180
+    controls.maxPolarAngle = MAX_CAMERA_PITCH
     controls.mouseButtons.LEFT = THREE.MOUSE.PAN
     controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE
     controls.touches.ONE = THREE.TOUCH.PAN
@@ -304,6 +314,7 @@ export function MiniatureScene(props: Props) {
       d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
+      d.cameraPitch = ((controls.getPolarAngle() * 180) / Math.PI).toFixed(2)
       d.cameraZoom = zoom().toFixed(3)
       d.cameraRange = camera.position.distanceTo(controls.target).toFixed(2)
       d.centerElevation = String(
@@ -438,16 +449,16 @@ export function MiniatureScene(props: Props) {
         )
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
-          startFlight(x, z, 650, 'tour')
+          startFlight(x, z, 650, 'tour', TOUR_PITCH.station)
         } else if (stop?.kind === 'neighborhood') {
           const [x, z] = local(frame, stop.lon, stop.lat)
-          startFlight(x, z, neighborhoodRange(stop.radiusM, camera.fov, camera.aspect), 'tour')
+          startFlight(x, z, neighborhoodRange(stop.radiusM, camera.fov, camera.aspect), 'tour', TOUR_PITCH.neighborhood)
         } else if (stop?.kind === 'replay') {
           const bounds = replayFrame(stop.highlight, view.data.nodes, frame)
           const range = bounds && neighborhoodRange(bounds.radiusM, camera.fov, camera.aspect)
           if (!bounds || !range || range > controls.maxDistance) director.complete(false)
           else {
-            startFlight(bounds.x, bounds.z, range, 'tour')
+            startFlight(bounds.x, bounds.z, range, 'tour', TOUR_PITCH.replay)
             replay = stop.highlight
             replayReady = false
             replayWait = 0
@@ -458,7 +469,7 @@ export function MiniatureScene(props: Props) {
           following = new PacketFollow(stop.subject, now)
         } else if (stop?.kind === 'overview') {
           const level = clamp(Math.log2(32000 / Math.max(1, radiusKm)), 5, 15)
-          startFlight(0, 0, rangeFor(level), 'tour')
+          startFlight(0, 0, rangeFor(level), 'tour', TOUR_PITCH.overview)
         }
         // The same render clock drives both shots and their hold periods.
         invalidate()
@@ -516,9 +527,19 @@ export function MiniatureScene(props: Props) {
             phase === 'approach'
               ? ground
               : Math.max(ground, previous.y + (ground - previous.y) * blend)
-          const next = {...candidate, y}
-          const position = cameraPosition(next)
           const priorPosition = cameraPosition(previous)
+          const priorGround = chunks.cameraHeight(priorPosition.x, priorPosition.z)
+          const clearance = flightClearance(
+            phase,
+            priorGround === null ? previous.range * Math.cos(previous.pitch) : priorPosition.y - priorGround,
+          )
+          const next = {...candidate, y}
+          if (phase === 'approach') {
+            const pitch = terrainSafePitch(next, (x, z) => chunks.cameraHeight(x, z), clearance, true)
+            if (pitch === null) return null
+            next.pitch = pitch
+          }
+          const position = cameraPosition(next)
           // Sample the short swept camera segment. This is a conservative DEM
           // and model-height margin, not collision detection against every mesh.
           for (let i = 1; i <= 4; i++) {
@@ -528,11 +549,6 @@ export function MiniatureScene(props: Props) {
             const altitude = chunks.cameraHeight(x, z)
             if (altitude === null) return null
             const cameraY = priorPosition.y + (position.y - priorPosition.y) * t
-            // Permit an already-low camera to climb out without getting stuck.
-            const clearance = Math.min(
-              220,
-              Math.max(0, previous.range * Math.cos(previous.pitch) - 1),
-            )
             if (cameraY < altitude + clearance) return null
           }
           return next
@@ -606,6 +622,26 @@ export function MiniatureScene(props: Props) {
         chunks.request(controls.target.x, controls.target.z, zoom(wheelGoal))
       }
       if (chunks.advance(now)) invalidate()
+      // Low manual views and stationary/orbiting shots must also respect
+      // newly committed terrain. Do not modify a flight's accepted pose.
+      if (!flight && !following) {
+        const pose = readPose()
+        const pitch = terrainSafePitch(
+          pose,
+          (x, z) => chunks.cameraHeight(x, z),
+          Math.min(pose.range * 0.2, Math.max(2, pose.range / 200)),
+        )
+        if (pitch !== null && pitch < pose.pitch - 1e-5) applyPose({...pose, pitch})
+        else if (pitch === null) {
+          const eye = cameraPosition(pose)
+          const ground = chunks.cameraHeight(eye.x, eye.z)
+          if (ground !== null && eye.y < ground + 2) {
+            // Recover from a terrain load underneath the eye. A later
+            // target-height update can restore the normal ground anchor.
+            applyPose({...pose, y: pose.y + ground + 2 - eye.y})
+          }
+        }
+      }
       const range = camera.position.distanceTo(controls.target)
       const clip = cameraClipRange(range)
       camera.near = clip.near
@@ -725,6 +761,9 @@ export function MiniatureScene(props: Props) {
       camera.position.z += z - controls.target.z
       controls.target.x = x
       controls.target.z = z
+      const pose = readPose()
+      const pitch = terrainSafePitch(pose, (px, pz) => chunks.cameraHeight(px, pz), Math.min(pose.range * 0.2, Math.max(2, pose.range / 200)))
+      if (pitch !== null && pitch < pose.pitch - 1e-5) applyPose({...pose, pitch})
       chunks.setMoving(false)
       chunks.request(controls.target.x, controls.target.z, zoom())
       needsNetwork = true
@@ -767,7 +806,13 @@ export function MiniatureScene(props: Props) {
       needsNetwork = true
       invalidate()
     }
-    function startFlight(x: number, z: number, range: number, kind: 'manual' | 'tour') {
+    function startFlight(
+      x: number,
+      z: number,
+      range: number,
+      kind: 'manual' | 'tour',
+      pitchDeg?: number,
+    ) {
       cancelFlight()
       clearTimeout(settle)
       moving = false
@@ -782,7 +827,7 @@ export function MiniatureScene(props: Props) {
         y: chunks.cameraHeight(x, z) ?? from.y,
         range: clamp(range, controls.minDistance, controls.maxDistance),
         bearing: from.bearing,
-        pitch: (40 * Math.PI) / 180,
+        pitch: pitchDeg === undefined ? from.pitch : (pitchDeg * Math.PI) / 180,
       }
       flightKind = kind
       lastFlightRequest = -Infinity
@@ -920,7 +965,7 @@ export function MiniatureScene(props: Props) {
               z,
               17.5 - Math.log2(STATION_FOCUS_SCALE),
               start.bearing,
-              40,
+              (controls.getPolarAngle() * 180) / Math.PI,
               chunks.height(x, z) ?? 0,
             )
             changed()

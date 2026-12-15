@@ -3,6 +3,10 @@ import {
   CameraController,
   CameraFlight,
   cameraPosition,
+  terrainSafePitch,
+  flightClearance,
+  MAX_CAMERA_PITCH,
+  TOUR_PITCH,
   interpolatePose,
   type CameraPose,
 } from '../src/engine/miniature/cameraController'
@@ -95,4 +99,26 @@ test('unavailable terrain eventually aborts instead of jumping to the destinatio
   flight.advance(15001, () => null)
   expect(flight.outcome).toBe('blocked')
   expect(flight.pose).toEqual(start)
+})
+
+
+test('manual camera can tilt to eight degrees above horizontal without entering known terrain', () => {
+  const pose = {...start, y: 0, range: 100, pitch: MAX_CAMERA_PITCH}
+  expect(terrainSafePitch(pose, () => 0, 2)).toBe(MAX_CAMERA_PITCH)
+  expect(cameraPosition(pose).y).toBeCloseTo(13.917, 2)
+  const safe = terrainSafePitch(pose, () => 30, 2)!
+  expect(safe).toBeLessThan(MAX_CAMERA_PITCH)
+  expect(cameraPosition({...pose, pitch: safe}).y).toBeGreaterThanOrEqual(32)
+  expect(terrainSafePitch(pose, () => null, 2)).toBe(MAX_CAMERA_PITCH)
+  expect(terrainSafePitch(pose, () => null, 2, true)).toBeNull()
+})
+
+test('director uses lower station and neighborhood shots, preserving transit clearance', () => {
+  const pose = {...start, y: 0, pitch: TOUR_PITCH.station * Math.PI / 180}
+  expect(TOUR_PITCH.station).toBeGreaterThan(TOUR_PITCH.neighborhood)
+  expect(TOUR_PITCH.neighborhood).toBeGreaterThan(TOUR_PITCH.overview)
+  expect(terrainSafePitch(pose, () => 0, 12, true)).toBe(pose.pitch)
+  expect(flightClearance('travel', 500)).toBe(220)
+  expect(flightClearance('approach', 500)).toBe(12)
+  expect(flightClearance('lift', 6)).toBe(5)
 })

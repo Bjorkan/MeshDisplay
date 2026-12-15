@@ -1,4 +1,15 @@
 const DEG = Math.PI / 180
+export const MAX_CAMERA_PITCH_DEG = 82
+export const MAX_CAMERA_PITCH = MAX_CAMERA_PITCH_DEG * DEG
+
+/** Three.js polar angles: 0 is overhead, 90 is horizontal. */
+export const TOUR_PITCH = {
+  station: 72,
+  neighborhood: 64,
+  overview: 55,
+  replay: 58,
+} as const
+
 const ORBIT_SPEED = DEG
 const ORBIT_ACCELERATION = ORBIT_SPEED / 0.6
 const MAX_FRAME_MS = 100
@@ -55,6 +66,30 @@ export function cameraPosition(pose: CameraPose) {
     y: pose.y + Math.cos(pose.pitch) * pose.range,
     z: pose.z + Math.cos(pose.bearing) * horizontal,
   }
+}
+
+/** Find a safe view at the same target and range. Manual exploration may
+ * use unloaded terrain; automatic flights must have actual DEM coverage. */
+export function terrainSafePitch(
+  pose: CameraPose,
+  height: (x: number, z: number) => number | null,
+  clearance: number,
+  requireTerrain = false,
+): number | null {
+  const pitch = Math.max(0.01, Math.min(MAX_CAMERA_PITCH, pose.pitch))
+  for (let candidate = pitch; ; candidate = Math.max(0.01, candidate - 2 * DEG)) {
+    const eye = cameraPosition({...pose, pitch: candidate})
+    const ground = height(eye.x, eye.z)
+    if (ground === null ? !requireTerrain : eye.y >= ground + clearance) return candidate
+    if (candidate === 0.01) return null
+  }
+}
+
+/** Close shots need less clearance than regional transit. An already-low
+ * camera can climb out without demanding an instantaneous 220m ascent. */
+export function flightClearance(phase: FlightPhase, previousClearance: number) {
+  const desired = phase === 'approach' ? 12 : 220
+  return Math.min(desired, Math.max(1, previousClearance - 1))
 }
 
 export function interpolatePose(from: CameraPose, to: CameraPose, progress: number): CameraPose {
