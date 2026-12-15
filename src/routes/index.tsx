@@ -486,7 +486,7 @@ function Display() {
                 ))}
             </select>
           )}
-          <button type="button" onClick={() => toggle('kiosk')}>
+          <button type="button" onClick={prefs.kiosk ? exitKiosk : () => toggle('kiosk')}>
             {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
           </button>
           <div className="map-fullscreen" ref={setFullscreenHost} />

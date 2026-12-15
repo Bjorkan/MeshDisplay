@@ -269,8 +269,9 @@ select:focus-visible {
 .kiosk.idle .controls {
   opacity: 0.65;
 }
+/* Preserve the exit button position when pointer activity wakes the kiosk. */
 .kiosk.idle .map-fullscreen {
-  display: none;
+  visibility: hidden;
 }
 @media (max-width: 800px) {
   .header {

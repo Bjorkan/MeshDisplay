@@ -621,7 +621,16 @@ try {
     // Idle hides secondary controls, but exiting kiosk must remain possible.
     await page.waitForTimeout(6000)
     await page.locator('.display.idle').waitFor()
-    await page.getByRole('button', {name: 'Exit kiosk'}).click()
+    const exit = page.getByRole('button', {name: 'Exit kiosk'})
+    const idlePosition = await exit.boundingBox()
+    await exit.hover()
+    await page.locator('.display:not(.idle)').waitFor()
+    assert.deepEqual(await exit.boundingBox(), idlePosition, 'Waking kiosk must not move Exit kiosk')
+    await exit.click()
+    await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
+    await page.getByRole('button', {name: 'Kiosk', exact: true}).click()
+    await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
+    await page.keyboard.press('Escape')
     await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
   })
   await scenario('focus', desktop, fixture, async (page) => {
