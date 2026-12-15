@@ -37,7 +37,7 @@ import {startBeaconStream} from './stream'
 import {approvedPublicChannel, packetMetadata} from './packetMetadata'
 import type {BeaconChannel} from './types'
 import {packetReference} from '../../src/shared/packetMetadata'
-import {highlightProvider, MAX_DETAIL_ROWS} from './highlightProvider'
+import {highlightProvider} from './highlightProvider'
 import type {
   BeaconDetailObservation,
   BeaconNode,
@@ -922,7 +922,7 @@ export function startBeaconSync(
         highlightIatas.join(','),
         (packet, detail) => {
           const rows = []
-          for (const observation of detail.observations.slice(0, MAX_DETAIL_ROWS)) {
+          for (const observation of detail.observations) {
             if (!observation.iata || !highlightIatas.includes(observation.iata.toUpperCase()))
               continue
             const key =

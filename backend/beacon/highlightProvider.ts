@@ -7,7 +7,6 @@ const SIX_HOURS = 6 * 60 * 60 * 1000
 const REFRESH_MS = 10 * 60 * 1000
 const CACHE_MS = 30 * 60 * 1000
 const MAX_DETAILS = 12
-export const MAX_DETAIL_ROWS = 512
 
 export type HighlightRow = HistoricalObservation & {
   iata?: string | null
@@ -127,7 +126,7 @@ export class HighlightProvider {
         if (packet) {
           const detail = await client.getPacketDetail(packet.packetHash)
           if (detail.packetHash.toLowerCase() === packet.packetHash.toLowerCase())
-            work.rows.push(...adapt(packet, detail).slice(0, MAX_DETAIL_ROWS))
+            work.rows.push(...adapt(packet, detail))
         }
       }
       if (generation !== this.generation) return false

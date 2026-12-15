@@ -699,18 +699,41 @@ function localPacketHighlights(
     )
     .all(now - HIGHLIGHT_WINDOW_MS, now - 15000, ...ids, ...region.args, HIGHLIGHT_ROW_LIMIT + 1)
   const sampled = rows.length > HIGHLIGHT_ROW_LIMIT
+  const resolveLegs = (row: (typeof rows)[number]) =>
+    row.hops === 0 || [2, 3].includes(row.hashSize)
+      ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope).filter((leg) =>
+          allowedLeg(leg.from, leg.to),
+        )
+      : []
   const data = selectPacketHighlights(
     rows.slice(0, HIGHLIGHT_ROW_LIMIT),
     nodes,
-    (row) =>
-      row.hops === 0 || [2, 3].includes(row.hashSize)
-        ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope).filter((leg) =>
-            allowedLeg(leg.from, leg.to),
-          )
-        : [],
+    resolveLegs,
     now,
     sampled,
   )
+  // Candidate selection is bounded, but a selected receiver replay must
+  // include every retained observation of that exact packet occurrence.
+  const index = data.findIndex((highlight) => highlight.kind === 'observers')
+  if (sampled && index >= 0) {
+    const [hash, bucket] = data[index].packetRef.split('@')
+    const start = Number(bucket) * 30000
+    const complete = db
+      .query<
+        TrafficObservation & HistoricalObservation & {hashSize: number},
+        (number | string)[]
+      >(
+        `SELECT id,observerId,time,kind,hops,hashSize,senderId,packetHash,resolvedPath,resolvedConfidence
+         FROM observations WHERE packetHash=? AND time>=? AND time<? AND observerId IN (${[...ids].map(() => '?').join(',')}) ${region.sql}
+         ORDER BY time DESC,id DESC`,
+      )
+      .all(hash, start, start + 30000, ...ids, ...region.args)
+    const full = selectPacketHighlights(complete, nodes, resolveLegs, now, true).find(
+      (highlight) => highlight.kind === 'observers',
+    )
+    if (full) data[index] = full
+    else data.splice(index, 1)
+  }
   highlightCaches.set(key, {expires: now + 300000, data})
   while (highlightCaches.size > 16) highlightCaches.delete(highlightCaches.keys().next().value!)
   return data
