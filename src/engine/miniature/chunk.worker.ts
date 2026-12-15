@@ -135,15 +135,17 @@ async function heightsFor(request: ChunkRequest) {
     }
   }
   let seamFallback = false
-  await Promise.all([...neighbors].map(async ([key, tile]) => {
-    try {
-      images.set(key, await demImage(s, tile))
-    } catch {
-      // Preserve coverage at a provider boundary/outage. There cannot be a
-      // guaranteed shared edge with an unavailable owner; report it.
-      seamFallback = true
-    }
-  }))
+  await Promise.all(
+    [...neighbors].map(async ([key, tile]) => {
+      try {
+        images.set(key, await demImage(s, tile))
+      } catch {
+        // Preserve coverage at a provider boundary/outage. There cannot be a
+        // guaranteed shared edge with an unavailable owner; report it.
+        seamFallback = true
+      }
+    }),
+  )
   for (let y = 0; y <= GRID; y++) {
     const wy = (request.tile.y * GRID + y) / (GRID * 2 ** request.tile.z)
     const lat = geographic(0, wy)[1]
@@ -278,7 +280,10 @@ const scope = self as unknown as {
 scope.onmessage = async ({data: request}) => {
   const key = tileKey(request.tile)
   try {
-    const [{heights, seamFallback}, ground] = await Promise.all([heightsFor(request), landscape(request)])
+    const [{heights, seamFallback}, ground] = await Promise.all([
+      heightsFor(request),
+      landscape(request),
+    ])
     const data: ChunkData = {
       tile: request.tile,
       heights,

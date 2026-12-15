@@ -173,11 +173,13 @@ export function terrainPositions(
     for (let x = 0; x <= GRID; x++) {
       const i = y * (GRID + 1) + x
       const px = placement
-        ? ((placement.tile.x * GRID + x) / (GRID * 2 ** placement.tile.z) - placement.frame.x) * placement.frame.metres
-        : x / GRID * size
+        ? ((placement.tile.x * GRID + x) / (GRID * 2 ** placement.tile.z) - placement.frame.x) *
+          placement.frame.metres
+        : (x / GRID) * size
       const pz = placement
-        ? ((placement.tile.y * GRID + y) / (GRID * 2 ** placement.tile.z) - placement.frame.y) * placement.frame.metres
-        : y / GRID * size
+        ? ((placement.tile.y * GRID + y) / (GRID * 2 ** placement.tile.z) - placement.frame.y) *
+          placement.frame.metres
+        : (y / GRID) * size
       positions[i * 3] = px
       positions[i * 3 + 1] = heights[i]
       positions[i * 3 + 2] = pz
@@ -207,7 +209,11 @@ export function meshLayout(heights: Float32Array, size: number) {
 }
 
 /** Compare actual rendered Float32 xyz vertices along a same-LOD seam. */
-export function terrainEdgeMatches(a: Float32Array, b: Float32Array, direction: 'east' | 'south'): boolean {
+export function terrainEdgeMatches(
+  a: Float32Array,
+  b: Float32Array,
+  direction: 'east' | 'south',
+): boolean {
   for (let i = 0; i <= GRID; i++) {
     const ai = direction === 'east' ? i * (GRID + 1) + GRID : GRID * (GRID + 1) + i
     const bi = direction === 'east' ? i * (GRID + 1) : i

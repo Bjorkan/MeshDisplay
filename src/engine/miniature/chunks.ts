@@ -265,9 +265,14 @@ export class MiniatureChunks {
       const chunk = this.cache.get(key)!
       const {x, y, z} = chunk.data.tile
       for (const direction of ['east', 'south'] as const) {
-        const neighbor = tileKey({z, x: x + Number(direction === 'east'), y: y + Number(direction === 'south')})
+        const neighbor = tileKey({
+          z,
+          x: x + Number(direction === 'east'),
+          y: y + Number(direction === 'south'),
+        })
         if (!this.active.has(neighbor)) continue
-        if (!terrainEdgeMatches(chunk.positions, this.cache.get(neighbor)!.positions, direction)) this.seamMismatches++
+        if (!terrainEdgeMatches(chunk.positions, this.cache.get(neighbor)!.positions, direction))
+          this.seamMismatches++
       }
     }
   }

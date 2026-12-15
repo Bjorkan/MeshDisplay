@@ -76,12 +76,22 @@ test('DEM ownership is identical on every shared edge and corner, including over
   const diagonal = {...east, y: east.y + 1}
   for (const maxzoom of [16, 14, 13, 12]) {
     for (let i = 0; i <= GRID; i++) {
-      expect(demSampleLocation(tile, maxzoom, GRID, i)).toEqual(demSampleLocation(east, maxzoom, 0, i))
-      expect(demSampleLocation(tile, maxzoom, i, GRID)).toEqual(demSampleLocation(south, maxzoom, i, 0))
+      expect(demSampleLocation(tile, maxzoom, GRID, i)).toEqual(
+        demSampleLocation(east, maxzoom, 0, i),
+      )
+      expect(demSampleLocation(tile, maxzoom, i, GRID)).toEqual(
+        demSampleLocation(south, maxzoom, i, 0),
+      )
     }
-    expect(demSampleLocation(tile, maxzoom, GRID, GRID)).toEqual(demSampleLocation(diagonal, maxzoom, 0, 0))
+    expect(demSampleLocation(tile, maxzoom, GRID, GRID)).toEqual(
+      demSampleLocation(diagonal, maxzoom, 0, 0),
+    )
   }
-  expect(demSampleLocation({z: 3, x: 7, y: 7}, 3, GRID, GRID)).toEqual({tile: {z: 3, x: 7, y: 7}, u: 1, v: 1})
+  expect(demSampleLocation({z: 3, x: 7, y: 7}, 3, GRID, GRID)).toEqual({
+    tile: {z: 3, x: 7, y: 7},
+    u: 1,
+    v: 1,
+  })
 })
 
 test('actual Float32 terrain positions match exactly across adjacent tiles at regional offsets', () => {
@@ -91,12 +101,14 @@ test('actual Float32 terrain positions match exactly across adjacent tiles at re
     const size = frame.metres / 2 ** z
     const make = (sampleTile: typeof tile) => {
       const heights = new Float32Array((GRID + 1) ** 2)
-      for (let y = 0; y <= GRID; y++) for (let x = 0; x <= GRID; x++) {
-        const owner = demSampleLocation(sampleTile, 12, x, y)
-        // Deliberately different source tile values; exact shared edges
-        // depend on canonical ownership rather than a continuous fixture.
-        heights[y * (GRID + 1) + x] = owner.tile.x + owner.tile.y * 0.1 + owner.u * 12 + owner.v * 5
-      }
+      for (let y = 0; y <= GRID; y++)
+        for (let x = 0; x <= GRID; x++) {
+          const owner = demSampleLocation(sampleTile, 12, x, y)
+          // Deliberately different source tile values; exact shared edges
+          // depend on canonical ownership rather than a continuous fixture.
+          heights[y * (GRID + 1) + x] =
+            owner.tile.x + owner.tile.y * 0.1 + owner.u * 12 + owner.v * 5
+        }
       return terrainPositions(heights, size, {tile: sampleTile, frame})
     }
     const a = make(tile)
