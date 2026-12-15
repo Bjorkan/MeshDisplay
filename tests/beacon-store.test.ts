@@ -178,8 +178,11 @@ test('observations deduplicate exactly, repeats an hour later are distinct', () 
   expect(recent).toHaveLength(2)
 })
 
-test('only attributed 2-3 byte receptions become links; ambiguity never links', () => {
+test('arches are confirmed jumps: direct or uniquely-resolved path legs', () => {
   const t = Date.now()
+  const U2 = '00000000-0000-4000-8000-222222222222'
+  const U44 = '00000000-0000-4000-8000-444444444444'
+  const path = (hops: [string, string | null][]) => JSON.stringify(hops.map(([c, u]) => [c, u]))
   insertObservations([
     {
       serverId: 2001,
@@ -199,19 +202,24 @@ test('only attributed 2-3 byte receptions become links; ambiguity never links', 
     },
     {
       serverId: 2002,
-      packetHash: 'inferred00000002',
+      packetHash: 'relayedlegs00002',
       time: t,
       observerId: obsA,
       kind: 2,
       route: 'F',
-      hops: 3,
+      hops: 2,
       hashSize: 3,
       rssi: -95,
       snr: 3,
-      senderId: R2,
-      lastHop: '22',
+      // Decoy sender: relayed arches come only from confirmed path legs.
+      senderId: R1,
+      lastHop: 'aabbcc',
       resolvedSource: '{"confidence":"high"}',
       resolvedConfidence: 'high',
+      resolvedPath: path([
+        ['high', U2],
+        ['high', U44],
+      ]),
     },
     {
       serverId: 2003,
@@ -292,6 +300,7 @@ test('only attributed 2-3 byte receptions become links; ambiguity never links', 
       lastHop: 'aabbcc',
       resolvedSource: '{"confidence":"high"}',
       resolvedConfidence: 'high',
+      resolvedPath: path([['high', U2]]),
     },
     {
       serverId: 2008,
@@ -316,7 +325,7 @@ test('only attributed 2-3 byte receptions become links; ambiguity never links', 
       observerId: obsB,
       kind: 2,
       route: 'F',
-      hops: 2,
+      hops: 1,
       hashSize: 3,
       rssi: -90,
       snr: 5,
@@ -324,6 +333,7 @@ test('only attributed 2-3 byte receptions become links; ambiguity never links', 
       lastHop: 'aabbcc',
       resolvedSource: '{"confidence":"high"}',
       resolvedConfidence: 'high',
+      resolvedPath: path([['high', U44]]),
     },
     {
       serverId: 2010,
@@ -359,13 +369,17 @@ test('only attributed 2-3 byte receptions become links; ambiguity never links', 
     },
   ])
   const links = snapshot('connected').links
-  // One arch per sender/observer pair, latest observation wins.
+  // One arch per pair, latest observation wins. The direct jump and the two
+  // confirmed relay legs draw; the decoy sender draws nothing.
   expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
-  expect(links.filter((l) => l.from === R2 && l.to === obsA)).toHaveLength(1)
-  const direct = links.find((l) => l.from === R1 && l.to === obsA)
-  expect(direct?.confidence).toBe('direct-advert')
-  const inferred = links.find((l) => l.from === R2 && l.to === obsA)
-  expect(inferred?.confidence).toBe('inferred')
+  expect(links.find((l) => l.from === R1 && l.to === obsA)?.confidence).toBe('direct-advert')
+  expect(links.filter((l) => l.from === R2 && l.to === '44'.repeat(32))).toHaveLength(1)
+  expect(links.filter((l) => l.from === '44'.repeat(32) && l.to === obsA)).toHaveLength(1)
+  expect(links.filter((l) => ['direct-advert', 'inferred'].includes(l.confidence))).toHaveLength(
+    links.length,
+  )
+  // No sender-based relay arch: the decoy sender draws nothing.
+  expect(links.some((l) => l.from === R2 && l.to === obsA)).toBe(false)
   // The mixed packet drew nothing anywhere, despite its clean leg.
   expect(links.some((l) => l.from === R2 && l.to === obsB)).toBe(false)
   // Jumps before the ambiguous one are saved; the pre-ambiguity arch stands.

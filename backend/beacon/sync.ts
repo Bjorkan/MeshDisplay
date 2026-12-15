@@ -65,6 +65,19 @@ export function isUsableObservation(hopCount: number, hashSize: number): boolean
   return hopCount === 0 || hashSize === 2 || hashSize === 3
 }
 
+/**
+ * Compact per-hop resolution for storage: [[confidence, nodeUuid|null], ...]
+ * in path order. Only "high" with a single node can later confirm a jump.
+ */
+function packResolvedPath(
+  resolvedPath: {confidence: string; nodes: {id: string}[]}[] | null | undefined,
+): string | null {
+  if (!resolvedPath?.length) return null
+  return JSON.stringify(
+    resolvedPath.slice(0, 24).map((h) => [h.confidence, h.nodes[0]?.id ?? null]),
+  ).slice(0, 4096)
+}
+
 export function adaptWsObservation(
   e: BeaconPacketObservation,
   observerPublicKey: string,
@@ -89,6 +102,7 @@ export function adaptWsObservation(
     lastHop: lastHopFromPath(e.observation.pathBytes, hashSize),
     resolvedSource: resolved ? JSON.stringify(resolved).slice(0, 2048) : null,
     resolvedConfidence: resolved?.confidence ?? null,
+    resolvedPath: packResolvedPath(e.observation.resolvedPath),
     live: true,
   }
 }
@@ -129,6 +143,7 @@ export function adaptDetailObservation(
     lastHop: lastHopFromPath(o.pathBytes, hashSize),
     resolvedSource: resolved,
     resolvedConfidence: o.resolvedSource?.confidence ?? null,
+    resolvedPath: packResolvedPath(o.resolvedPath),
   }
 }
 
