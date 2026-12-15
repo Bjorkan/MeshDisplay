@@ -75,7 +75,11 @@ export function applyAppearance(
   const [ground, settlements, forest, water, shoreline, roads, relief] = palettes[appearance.theme]
   const winter = appearance.season === 'winter' || appearance.weather === 'snow'
   const snowGround = appearance.theme === 'night' ? '#526674' : '#cdd9d7'
-  const paint = (id: string, property: string, color: string) => {
+  const paint = (
+    id: string,
+    property: 'background-color' | 'fill-color' | 'line-color' | 'hillshade-highlight-color',
+    color: string,
+  ) => {
     if (map.getLayer(id)) map.setPaintProperty(id, property, color)
   }
   paint('ground', 'background-color', winter ? snowGround : ground)
@@ -87,12 +91,14 @@ export function applyAppearance(
   paint('relief', 'hillshade-highlight-color', relief)
   // Native extrusion lighting follows the theme; also tone the wall palette so
   // night cannot retain the original bright daytime building colors.
-  const wallColors = ({
-    day: ['#e5d9bd', '#d7ad8d', '#c7c3bb'],
-    dawn: ['#e5c4a4', '#d3a18a', '#b6b0ad'],
-    dusk: ['#a08d8a', '#947b79', '#888a9b'],
-    night: ['#475565', '#394958', '#536273'],
-  } as const)[appearance.theme]
+  const wallColors = (
+    {
+      day: ['#e5d9bd', '#d7ad8d', '#c7c3bb'],
+      dawn: ['#e5c4a4', '#d3a18a', '#b6b0ad'],
+      dusk: ['#a08d8a', '#947b79', '#888a9b'],
+      night: ['#475565', '#394958', '#536273'],
+    } as const
+  )[appearance.theme]
   // Detailed walls are owned by RoofsLayer (including tagged facade colors).
   if (map.getLayer('building-blocks')) {
     map.setPaintProperty('building-blocks', 'fill-extrusion-color', [
