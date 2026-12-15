@@ -625,7 +625,11 @@ try {
     const idlePosition = await exit.boundingBox()
     await exit.hover()
     await page.locator('.display:not(.idle)').waitFor()
-    assert.deepEqual(await exit.boundingBox(), idlePosition, 'Waking kiosk must not move Exit kiosk')
+    assert.deepEqual(
+      await exit.boundingBox(),
+      idlePosition,
+      'Waking kiosk must not move Exit kiosk',
+    )
     await exit.click()
     await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
     await page.getByRole('button', {name: 'Kiosk', exact: true}).click()
