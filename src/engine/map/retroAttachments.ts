@@ -62,11 +62,14 @@ export function cableTransform(
   family: StationModelFamily,
   primary: THREE.Vector3,
   observer: THREE.Vector3,
+  yaw = 0,
 ): THREE.Matrix4 | null {
   const scale = stationScale(family)
-  const start = new THREE.Vector3(...STATION_CABLE_PORT[family]).multiplyScalar(scale).add(primary)
+  const up = new THREE.Vector3(0, 1, 0)
+  const start = new THREE.Vector3(...STATION_CABLE_PORT[family]).multiplyScalar(scale).applyAxisAngle(up, yaw).add(primary)
   const end = new THREE.Vector3(...STATION_CABLE_PORT.observer)
     .multiplyScalar(stationScale('observer'))
+    .applyAxisAngle(up, yaw)
     .add(observer)
   const delta = end.clone().sub(start)
   const horizontal = Math.hypot(delta.x, delta.z)

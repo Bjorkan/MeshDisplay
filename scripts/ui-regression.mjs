@@ -419,8 +419,8 @@ try {
         id: ids[5],
         name: 'Retro room server',
         kind: 'room',
-        lat: center.lat + 0.00015,
-        lon: center.lon + 0.00105,
+        lat: center.lat,
+        lon: center.lon,
         lastSeen: now,
       },
       {
@@ -464,7 +464,7 @@ try {
           page,
           '/?engine=' +
             engine +
-            '&quality=quality&orbit=false&packetSize=12#map=18/57.78005/14.16028/-55/40',
+            '&quality=quality&orbit=false&packetSize=12#map=17.5/57.78005/14.16028/-55/40',
           fixture.site.name,
         )
         await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
@@ -473,7 +473,8 @@ try {
             const h = document.querySelector('.map-host')?.dataset
             return (
               h?.stationAssetSet === 'retro-v2' &&
-              h.stationWorldHeight === '30' &&
+              h.stationWorldHeight === '75' &&
+              Number(h.stationDisplaced) >= 1 &&
               Number(h.stationCount) >= 3 &&
               Number(h.stationAccessory) >= 1 &&
               Number(h.stationCables) >= 1 &&

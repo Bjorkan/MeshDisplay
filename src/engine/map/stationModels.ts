@@ -3,14 +3,13 @@ import type {Map as LibreMap} from 'maplibre-gl'
 import type {LayerModule, ModuleContext, Origin} from 'maplibre-landmarks'
 import * as THREE from 'three'
 import {cableTransform, RetroCableBatch} from './retroAttachments'
+import {stationLayout, type StationLayout} from './stationLayout'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import {localFrame} from '../geo/mapFrame'
 import type {Node} from '../../shared/types'
 import {
   STATION_WORLD_HEIGHT_M,
-  accessoryOffsetM,
   familyForKind,
-  hasObserverAccessory,
   labelHeightM,
   nextRepresentation,
   nominalLod,
@@ -422,11 +421,13 @@ class StationLandmarksModule implements LayerModule {
       this.sampledZoom = zoom
       this.elevationSamples.clear()
     }
-    const allNodes = stationModelNodes(this.read())
+    const raw = this.read()
+    const layout = stationLayout(raw)
+    const allNodes = stationModelNodes(raw)
     const bounds = map.getBounds()
     const nodes = allNodes.filter((node) => {
       if (node.lon == null || node.lat == null) return false
-      return bounds.contains([node.lon, node.lat])
+      return bounds.contains(layout.get(node.id)?.coord ?? [node.lon, node.lat])
     })
     nodes.sort((a, b) => a.id.localeCompare(b.id))
     const camera = this.cameraState(map)
@@ -443,12 +444,9 @@ class StationLandmarksModule implements LayerModule {
     const coordinates = new Set<string>()
     for (const node of allNodes) {
       if (node.lon == null || node.lat == null) continue
-      coordinates.add(`${node.lon},${node.lat}`)
-      const family = familyForKind(node.kind)
-      if (family && hasObserverAccessory(node)) {
-        const northM = accessoryOffsetM(family) * stationScale(family)
-        coordinates.add(offsetLngLat(node.lon, node.lat, 0, northM).join(','))
-      }
+      const position = layout.get(node.id)
+      coordinates.add((position?.coord ?? [node.lon, node.lat]).join(','))
+      if (position?.accessory) coordinates.add(position.accessory.join(','))
     }
     for (const key of this.lastGood.keys()) if (!coordinates.has(key)) this.lastGood.delete(key)
     for (const key of this.elevationSamples.keys()) {
@@ -461,18 +459,21 @@ class StationLandmarksModule implements LayerModule {
       family: StationModelFamily
       lod: LodIndex
       ground: THREE.Vector3
+      yaw: number
     }[] = []
     for (const node of nodes) {
       if (node.lon == null || node.lat == null) continue
-      const coord: [number, number] = [node.lon, node.lat]
+      const position = layout.get(node.id)
+      const coord: [number, number] = position?.coord ?? [node.lon, node.lat]
       const family = familyForKind(node.kind)
+      const yaw = position?.yaw ?? 0
       const altitude = this.groundAltitude(coord)
       if (altitude === null) continue
       const anchor = terrainAnchor(altitude, this.terrain.exaggeration)
       if (!anchor) continue
       const ground = this.siteFrame.point(...coord, anchor.modelBaseMeters)
       const worldHeightM = family ? STATION_WORLD_HEIGHT_M[family] : tipHeightM(null)
-      const desired = family
+      const desired = family && !position?.markerOnly
         ? this.evaluate(node.id, worldHeightM, ground, coord, camera, map)
         : 'marker'
       let representation: StationRepresentation = desired
@@ -480,7 +481,7 @@ class StationLandmarksModule implements LayerModule {
         this.ensureAsset(family, desired)
         const asset = this.resolveAsset(family, desired)
         if (asset) {
-          assignments.push({key: node.id, family, lod: asset.lod, ground})
+          assignments.push({key: node.id, family, lod: asset.lod, ground, yaw})
         } else {
           representation = 'marker'
         }
@@ -499,8 +500,8 @@ class StationLandmarksModule implements LayerModule {
       })
       // Observer accessory on an associated primary: fixed world offset,
       // own terrain sample, same LOD policy. Never a traffic endpoint.
-      if (representation !== 'marker' && family && hasObserverAccessory(node)) {
-        this.placeAccessory(node, camera, map, assignments, ground)
+      if (representation !== 'marker' && family && position?.accessory) {
+        this.placeAccessory(node, camera, map, assignments, ground, position)
       } else {
         this.representation.delete(node.id + '#acc')
       }
@@ -518,6 +519,7 @@ class StationLandmarksModule implements LayerModule {
       ]),
     )
     this.writeDiagnostics(map, nodes)
+    map.getContainer().dataset.stationDisplaced = String(nodes.filter((n) => (layout.get(n.id)?.offsetM ?? 0) > 0 && !n.assoc).length)
     if (placementSig === this.placementSignature) return
     this.placementSignature = placementSig
     setStationPlacements(placements)
@@ -532,16 +534,16 @@ class StationLandmarksModule implements LayerModule {
     node: Node,
     camera: PinholeCamera,
     map: LibreMap,
-    assignments: {key: string; family: StationModelFamily; lod: LodIndex; ground: THREE.Vector3}[],
+    assignments: {key: string; family: StationModelFamily; lod: LodIndex; ground: THREE.Vector3; yaw: number}[],
     primary: THREE.Vector3,
+    position: StationLayout,
   ) {
     if (node.lon == null || node.lat == null) return
     const accId = `${node.id}#acc`
     const family = familyForKind(node.kind)
     if (!family) return
-    // Clear of the plinth: footprints plus clearance, in world metres.
-    const northM = accessoryOffsetM(family) * stationScale(family)
-    const [lng, lat] = offsetLngLat(node.lon, node.lat, 0, northM)
+    if (!position.accessory) return
+    const [lng, lat] = position.accessory
     const altitude = this.groundAltitude([lng, lat])
     if (altitude === null) {
       this.representation.set(accId, 'marker')
@@ -572,16 +574,16 @@ class StationLandmarksModule implements LayerModule {
       return
     }
     this.representation.set(accId, desired)
-    assignments.push({key: accId, family: 'observer', lod: asset.lod, ground})
-    const cable = cableTransform(family, primary, ground)
+    assignments.push({key: accId, family: 'observer', lod: asset.lod, ground, yaw: position.yaw})
+    const cable = cableTransform(family, primary, ground, position.yaw)
     if (cable) this.cableMatrices.push(cable)
   }
 
   private commitAssignments(
-    assignments: {key: string; family: StationModelFamily; lod: LodIndex; ground: THREE.Vector3}[],
+    assignments: {key: string; family: StationModelFamily; lod: LodIndex; ground: THREE.Vector3; yaw: number}[],
   ) {
     const next = JSON.stringify(
-      assignments.map((a) => [a.key, a.family, a.lod, a.ground.toArray()]),
+      assignments.map((a) => [a.key, a.family, a.lod, a.ground.toArray(), a.yaw]),
     )
     if (next === this.signature) return
     this.signature = next
@@ -609,7 +611,7 @@ class StationLandmarksModule implements LayerModule {
         for (const [primitiveOrder, mesh] of meshes.entries()) {
           const primitive = asset.primitives[primitiveOrder]
           if (!primitive) continue
-          writeInstanceTransform(mesh, index, item.ground, scale, primitive.matrix)
+          writeInstanceTransform(mesh, index, item.ground, scale, primitive.matrix, item.yaw)
         }
       }
       for (const mesh of meshes) {
@@ -639,7 +641,7 @@ class StationLandmarksModule implements LayerModule {
     host.stationCount = String(this.count)
     host.stationCables = String(this.cables.count)
     host.stationAssetSet = 'retro-v2'
-    host.stationWorldHeight = '30'
+    host.stationWorldHeight = String(STATION_WORLD_HEIGHT_M.repeater)
     const byLod = new Map<string, number>()
     for (const representation of this.representation.values()) {
       const key = String(representation)

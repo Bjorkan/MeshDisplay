@@ -8,7 +8,8 @@ import {linkTrafficTime, qualityColor, qualityOpacity} from '../../shared/linkQu
 import {localFrame} from '../geo/mapFrame'
 import {getStationPlacement, stationPlacementVersion} from './stationPlacement'
 import {trafficFrameDelay} from './performance'
-import {tipHeightM} from './stationModelCatalogue'
+import {familyForKind, tipHeightM} from './stationModelCatalogue'
+import {stationLayout} from './stationLayout'
 import {pinholeCamera, projectedExtentPx} from './stationModels'
 import {PacketInstances} from './packetInstances'
 import {packetSizeM, type PacketPresentation} from '../../shared/packetModels'
@@ -99,10 +100,11 @@ export function stationLayer(
     const links = data.links.filter((link) => link.persistent || now - link.time < LINK_WINDOW_MS)
     const needed = new Set(links.flatMap((link) => [link.from, link.to]))
     const tops = new Map<string, THREE.Vector3>()
+    const layout = stationLayout(data.nodes)
     for (const node of data.nodes) {
       if (!needed.has(node.id) || node.lon == null || node.lat == null) continue
       if (!validMapCoordinate(node.lon, node.lat)) continue
-      const coord: [number, number] = [node.lon, node.lat]
+      const coord: [number, number] = layout.get(node.id)?.coord ?? [node.lon, node.lat]
       if (!bounds.contains(coord)) continue
       const placement = getStationPlacement(node.id)
       if (placement) {
@@ -116,7 +118,7 @@ export function stationLayer(
       const anchor = terrainAnchor(
         !config.terrainEnabled ? 0 : cached?.coordinate === coordinate ? cached.height : null,
         config.exaggeration,
-        tipHeightM(null),
+        tipHeightM(familyForKind(node.kind)),
       )
       if (anchor) tops.set(node.id, frame.point(...coord, anchor.modelBaseMeters))
     }

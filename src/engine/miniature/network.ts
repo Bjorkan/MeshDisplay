@@ -4,8 +4,6 @@ import {LINK_WINDOW_MS} from '../../shared/api'
 import {linkTrafficTime, qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {
   familyForKind,
-  hasObserverAccessory,
-  accessoryOffsetM,
   labelHeightM,
   stationScale,
   STATION_WORLD_HEIGHT_M,
@@ -25,6 +23,7 @@ import {
 } from '../map/stationAssets'
 import {local, type Frame} from './geometry'
 import {cableTransform, RetroCableBatch} from '../map/retroAttachments'
+import {stationLayout} from '../map/stationLayout'
 import {PacketInstances} from '../map/packetInstances'
 import {packetSizeM, type PacketPresentation} from '../../shared/packetModels'
 import type {Quality} from '../../shared/quality'
@@ -80,6 +79,7 @@ export class MiniatureNetwork {
   private readonly representations = new Map<string, StationRepresentation>()
   private readonly cables = new RetroCableBatch(this.group, () => this.assetReady())
   private accessoryCount = 0
+  private displaced = 0
   private lodSummary = ''
   private pulseCount = 0
   private readonly placements = new Map<string, Placement>()
@@ -147,13 +147,15 @@ export class MiniatureNetwork {
     this.placements.clear()
     const markerPositions: number[] = []
     const markerColors: number[] = []
-    const assignments = new Map<string, THREE.Vector3[]>()
+    const assignments = new Map<string, {ground: THREE.Vector3; yaw: number}[]>()
+    const layout = stationLayout(data.nodes)
+    this.displaced = 0
     const cables: THREE.Matrix4[] = []
     const seen = new Set<string>()
     const camera = this.camera
     const focal = this.host.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
     const direction = camera.getWorldDirection(new THREE.Vector3())
-    const assign = (id: string, family: StationModelFamily, ground: THREE.Vector3) => {
+    const assign = (id: string, family: StationModelFamily, ground: THREE.Vector3, yaw: number) => {
       seen.add(id)
       const depth = ground.clone().sub(camera.position).dot(direction)
       const projected = ground.clone().project(camera)
@@ -170,7 +172,7 @@ export class MiniatureNetwork {
       const key = family + '#' + asset.lod
       const points = assignments.get(key) ?? []
       if (points.length >= MAX) return false
-      points.push(ground)
+      points.push({ground, yaw})
       assignments.set(key, points)
       return true
     }
@@ -184,13 +186,16 @@ export class MiniatureNetwork {
         !Number.isFinite(node.lat)
       )
         continue
-      const [x, z] = local(this.frame, node.lon, node.lat)
+      const position = layout.get(node.id)
+      const [x, z] = local(this.frame, ...(position?.coord ?? [node.lon, node.lat]))
+      const yaw = position?.yaw ?? 0
+      if (position?.offsetM && !node.assoc) this.displaced++
       const y = this.height(x, z)
       if (y === null) continue
       const family = familyForKind(node.kind)
       const ground = new THREE.Vector3(x, y, z)
       const associated = node.kind === 'observer' && !!node.assoc
-      const modelled = !associated && !!family && assign(node.id, family, ground)
+      const modelled = !associated && !!family && !position?.markerOnly && assign(node.id, family, ground, yaw)
       if (modelled) this.count++
       this.placements.set(node.id, {
         node,
@@ -205,14 +210,14 @@ export class MiniatureNetwork {
         )
         markerColors.push(color.r, color.g, color.b)
       }
-      if (modelled && family && hasObserverAccessory(node)) {
-        const north = z - accessoryOffsetM(family) * stationScale(family)
-        const altitude = this.height(x, north)
+      if (modelled && family && position?.accessory) {
+        const [ax, az] = local(this.frame, ...position.accessory)
+        const altitude = this.height(ax, az)
         if (altitude !== null) {
-          const observer = new THREE.Vector3(x, altitude, north)
-          if (assign(node.id + '#acc', 'observer', observer)) {
+          const observer = new THREE.Vector3(ax, altitude, az)
+          if (assign(node.id + '#acc', 'observer', observer, yaw)) {
             this.accessoryCount++
-            const cable = cableTransform(family, ground, observer)
+            const cable = cableTransform(family, ground, observer, yaw)
             if (cable) cables.push(cable)
           }
         }
@@ -241,13 +246,14 @@ export class MiniatureNetwork {
         this.group.add(...meshes)
       }
       for (const [i, mesh] of meshes.entries()) {
-        for (const [index, ground] of positions.entries())
+        for (const [index, {ground, yaw}] of positions.entries())
           writeInstanceTransform(
             mesh,
             index,
             ground,
             stationScale(asset.family),
             asset.primitives[i].matrix,
+            yaw,
           )
         mesh.count = positions.length
         mesh.visible = true
@@ -456,6 +462,7 @@ export class MiniatureNetwork {
     return {
       stationCount: this.count,
       stationAccessory: this.accessoryCount,
+      stationDisplaced: this.displaced,
       stationCables: this.cables.count,
       stationLod: this.lodSummary,
       stationMarkers: this.markers.geometry.getAttribute('position')?.count ?? 0,

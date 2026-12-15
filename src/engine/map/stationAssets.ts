@@ -188,18 +188,20 @@ const scratchMatrix = new THREE.Matrix4()
 const scratchPosition = new THREE.Vector3()
 const scratchQuaternion = new THREE.Quaternion()
 const scratchScale = new THREE.Vector3()
+const up = new THREE.Vector3(0, 1, 0)
 
 /** Write one instance transform: uniform world scale about the ground
- * anchor, fixed authored heading. Never varies with zoom or LOD. */
+ * anchor, stable per-station heading. Never varies with zoom or LOD. */
 export function writeInstanceTransform(
   mesh: THREE.InstancedMesh,
   index: number,
   ground: THREE.Vector3,
   scale: number,
   primitiveMatrix: THREE.Matrix4,
+  yaw = 0,
 ) {
   scratchPosition.copy(ground)
-  scratchQuaternion.identity()
+  scratchQuaternion.setFromAxisAngle(up, yaw)
   scratchScale.setScalar(scale)
   scratchMatrix.compose(scratchPosition, scratchQuaternion, scratchScale)
   scratchMatrix.multiply(primitiveMatrix)

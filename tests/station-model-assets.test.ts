@@ -70,11 +70,11 @@ test('Catalogue heights match the manifest reference heights', async () => {
   expect(STATION_REFERENCE_HEIGHT_M.observer).toBe(1.0)
 })
 
-test('World heights are fixed monuments, uniform scale 15', () => {
-  expect(STATION_WORLD_HEIGHT_M.repeater).toBe(30)
-  expect(STATION_WORLD_HEIGHT_M.room_server).toBe(30)
-  expect(STATION_WORLD_HEIGHT_M.companion).toBe(30)
-  expect(STATION_WORLD_HEIGHT_M.observer).toBe(15)
+test('World heights are fixed monuments, uniform scale 37.5', () => {
+  expect(STATION_WORLD_HEIGHT_M.repeater).toBe(75)
+  expect(STATION_WORLD_HEIGHT_M.room_server).toBe(75)
+  expect(STATION_WORLD_HEIGHT_M.companion).toBe(75)
+  expect(STATION_WORLD_HEIGHT_M.observer).toBe(37.5)
 })
 
 test('Approved voxel source and independent verification are versioned', async () => {

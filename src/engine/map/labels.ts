@@ -7,6 +7,7 @@ import type {
 import {validMapCoordinate} from '../geo/mapElevation'
 import type {Node} from '../../shared/types'
 import {familyForKind, labelHeightM} from './stationModelCatalogue'
+import {stationLayout} from './stationLayout'
 import type {StationRepresentation} from './stationModelCatalogue'
 
 const SOURCE = 'mesh-station-labels'
@@ -19,6 +20,7 @@ export function stationFeatures(
   selectedId?: string,
   representation?: Map<string, StationRepresentation>,
 ) {
+  const layout = stationLayout(nodes)
   return {
     type: 'FeatureCollection' as const,
     features: nodes
@@ -38,7 +40,7 @@ export function stationFeatures(
           {
             type: 'Feature' as const,
             id: node.id,
-            geometry: {type: 'Point' as const, coordinates: [node.lon, node.lat]},
+            geometry: {type: 'Point' as const, coordinates: layout.get(node.id)?.coord ?? [node.lon, node.lat]},
             properties: {
               nodeId: node.id,
               name: node.name,

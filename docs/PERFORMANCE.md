@@ -192,8 +192,8 @@ continuous animation. The station card exposes sample counts and source.
 
 The existing station pipeline serves the approved GLBs unchanged from
 `public/models/retro/`. All 27 runtime hashes are checked against the
-imported manifests. Primary sculptures are 30 m high; the optional
-associated Observer terminal is 15 m high. Both use a constant scale 15
+imported manifests. Primary sculptures are 75 m high; the optional
+associated Observer terminal is 37.5 m high. Both use a constant scale 37.5
 and 8/32/64 CSS-pixel representation thresholds with 15% hysteresis.
 Miniature uses its cheap point markers at distance; native uses native
 markers. The supplied cable connects the named ports along the authored
@@ -210,3 +210,15 @@ pulses. Independent Packet animation and Packet size preferences leave
 SNR colours and link visibility intact. Default packet model size is 6 m,
 with 3/12 m options. All 14 packet asset types and the cable are lazy loaded
 from a finite cache. No new renderer or external libraries.
+
+### Monument arrangement
+
+Stations use a fixed 2.5× increase in world dimensions (75 m and 37.5 m).
+A stable per-ID heading chooses one of eight orientations; the whole paired
+terminal and cable assembly rotates together. A cached, camera-independent
+spatial hash reserves conservative footprint disks, tries the real position
+first and searches nearest 15 m rings up to 180 m only when necessary.
+Extremely crowded sites that cannot fit within the bound fall back to a
+marker. Real geographic coordinates are unchanged in the snapshot and
+station details. Display labels, selection/focus, terrain samples and
+traffic endpoints use the same displaced geographical anchor in both engines.

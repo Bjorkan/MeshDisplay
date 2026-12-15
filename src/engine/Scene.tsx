@@ -27,6 +27,7 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
 import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
+import {stationLayout} from './map/stationLayout'
 import {addStationModels} from './map/stationModels'
 import {cameraRangeAtZoom} from './geo/mapFrame'
 import {addStationLabels, updateStationLabels} from './map/labels'
@@ -602,8 +603,9 @@ export function Scene(props: Props) {
   }, [loaded, theme, weatherPreset, season])
 
   const selectedNode = data.nodes.find((item) => item.id === selectedId)
-  const focusLat = selectedNode?.lat
-  const focusLon = selectedNode?.lon
+  const focusPosition = selectedId ? stationLayout(data.nodes).get(selectedId)?.coord : undefined
+  const focusLat = focusPosition?.[1] ?? selectedNode?.lat
+  const focusLon = focusPosition?.[0] ?? selectedNode?.lon
   useEffect(() => {
     const map = mapRef.current
     if (

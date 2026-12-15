@@ -1,7 +1,7 @@
 /** Fixed world-size catalogue for the MeshDisplay station sculptures.
  *
  * The sculptures are permanent geographical landmarks: repeater, room server
- * and companion stand 30 m tall, the observer accessory 15 m. These world
+ * and companion stand 75 m tall, the observer accessory 37.5 m. These world
  * heights are deliberate illustrative monument sizes, not measured radio
  * hardware, and they never change with the camera. Only the representation
  * (GLB LOD or native marker) follows the projected screen size.
@@ -35,10 +35,10 @@ export const STATION_REFERENCE_HEIGHT_M: Record<StationModelFamily, number> = {
 /** Displayed world height in metres. Deliberate monument sizes; tune only by
  * explicit configuration, never automatically from the camera. */
 export const STATION_WORLD_HEIGHT_M: Record<StationModelFamily, number> = {
-  repeater: 30,
-  room_server: 30,
-  companion: 30,
-  observer: 15,
+  repeater: 75,
+  room_server: 75,
+  companion: 75,
+  observer: 37.5,
 }
 
 /** Uniform instance scale per family: world height over reference height. */
@@ -162,7 +162,7 @@ export const CABLE_START = [0, 0.375, 0.05] as const
 export const CABLE_END = [0.7, 0.375, 0.05] as const
 
 /** Northward offset in world metres. Cable local +X rotates to local -Z.
- * Both sculptures have the same fixed scale (15) and authored heading. */
+ * Both sculptures have the same fixed scale (37.5) and shared heading. */
 export function accessoryOffsetM(family: StationModelFamily): number {
   return STATION_CABLE_PORT.observer[2] - STATION_CABLE_PORT[family][2] + CABLE_END[0]
 }

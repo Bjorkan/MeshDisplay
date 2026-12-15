@@ -39,7 +39,7 @@ test('representation drives markers, lifts and associated-observer priority', ()
     representation,
   ).features
   const byId = new Map(features.map((f) => [f.id, f.properties]))
-  expect(byId.get('a')).toMatchObject({model: 1, lift: 37.5})
+  expect(byId.get('a')).toMatchObject({model: 1, lift: 89.25})
   expect(byId.get('b')).toMatchObject({model: 0, lift: 12})
   expect(byId.get('c')).toMatchObject({acc: 1, priority: 2})
 })

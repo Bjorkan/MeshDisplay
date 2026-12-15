@@ -37,20 +37,20 @@ test('Only primary roles get sculptures; sensors and unknown stay markers', () =
 })
 
 test('World height is uniform and zoom-independent', () => {
-  expect(stationScale('repeater')).toBe(15)
-  expect(stationScale('room_server')).toBe(15)
-  expect(stationScale('companion')).toBe(15)
-  expect(stationScale('observer')).toBe(15)
+  expect(stationScale('repeater')).toBe(37.5)
+  expect(stationScale('room_server')).toBe(37.5)
+  expect(stationScale('companion')).toBe(37.5)
+  expect(stationScale('observer')).toBe(37.5)
 })
 
-test('Anchors are fixed world heights: 30 m tip, 37.5 m label lift', () => {
-  expect(tipHeightM('repeater')).toBe(30)
-  expect(tipHeightM('room_server')).toBe(30)
-  expect(tipHeightM('companion')).toBe(30)
-  expect(tipHeightM('observer')).toBe(15)
+test('Anchors are fixed world heights: 75 m tip, 89.25 m label lift', () => {
+  expect(tipHeightM('repeater')).toBe(75)
+  expect(tipHeightM('room_server')).toBe(75)
+  expect(tipHeightM('companion')).toBe(75)
+  expect(tipHeightM('observer')).toBe(37.5)
   expect(tipHeightM(null)).toBe(30)
-  expect(labelHeightM('repeater')).toBe(37.5)
-  expect(labelHeightM('observer')).toBe(21)
+  expect(labelHeightM('repeater')).toBeCloseTo(89.25, 9)
+  expect(labelHeightM('observer')).toBe(48)
   expect(labelHeightM(null)).toBe(12)
 })
 
@@ -159,7 +159,7 @@ test('Accessory offset clears both plinths plus clearance', () => {
   expect(accessoryOffsetM('room_server')).toBeCloseTo(2.2, 9)
   expect(accessoryOffsetM('companion')).toBeCloseTo(2.1, 9)
   // In world metres the terminal stands well clear of the monument.
-  expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(31.5, 9)
+  expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(78.75, 9)
 })
 
 test('offsetLngLat moves metres east/north', () => {

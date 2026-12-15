@@ -7,6 +7,8 @@ import type {Appearance} from '../../shared/appearance'
 import type {Snapshot} from '../../shared/types'
 import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
+import {stationLayout} from '../map/stationLayout'
+import {STATION_WORLD_HEIGHT_M} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
 import {MiniatureNetwork} from './network'
@@ -252,7 +254,8 @@ export function MiniatureScene(props: Props) {
       d.stationCables = String(n.stationCables)
       d.stationLod = n.stationLod
       d.stationAssetSet = 'retro-v2'
-      d.stationWorldHeight = '30'
+      d.stationWorldHeight = String(STATION_WORLD_HEIGHT_M.repeater)
+      d.stationDisplaced = String(n.stationDisplaced)
       d.stationMarkers = String(n.stationMarkers)
       d.linkCount = String(n.linkCount)
       d.packetModels = String(n.packetModels)
@@ -468,7 +471,7 @@ export function MiniatureScene(props: Props) {
         needsNetwork = true
         const node = p.data.nodes.find((n) => n.id === selected)
         if (node?.lon != null && node.lat != null) {
-          const [x, z] = local(frame, node.lon, node.lat)
+          const [x, z] = local(frame, ...(stationLayout(p.data.nodes).get(node.id)?.coord ?? [node.lon, node.lat]))
           wheelGoal = undefined
           targetHeight = undefined
           placeCamera(x, z, 17.5, start.bearing, 40, chunks.height(x, z) ?? 0)
