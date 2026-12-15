@@ -23,6 +23,7 @@ jobs:
       MAP_VECTOR_URL: http://127.0.0.1:3001/vector.json
       MAP_WOODLAND_URL: http://127.0.0.1:3001/woodland.json
       MAP_INFRASTRUCTURE_URL: http://127.0.0.1:3001/vector.json
+      MAP_BUILDINGS_URL: ''
       MAP_DEM_ATTRIBUTION: Synthetic terrain fixture
       MAP_VECTOR_ATTRIBUTION: Synthetic vector fixture
       PORT: '3000'

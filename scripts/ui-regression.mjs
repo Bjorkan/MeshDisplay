@@ -197,7 +197,7 @@ try {
       () => {
         const h = document.querySelector('.map-host')?.dataset
         return (
-          Number(h?.treeCount) >= 5 && Number(h?.treeCount) <= 120 && Number(h?.treeScattered) >= 5
+          Number(h?.treeCount) >= 5 && Number(h?.treeCount) <= 1600 && Number(h?.treeScattered) >= 5
         )
       },
       undefined,

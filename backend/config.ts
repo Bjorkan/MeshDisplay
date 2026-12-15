@@ -3,6 +3,7 @@ import {
   DEFAULT_LANDMARKS_URL,
   DEFAULT_WOODLAND_URL,
   DEFAULT_INFRASTRUCTURE_URL,
+  DEFAULT_BUILDINGS_URL,
   DEFAULT_DEM_URL,
   DEFAULT_VECTOR_URL,
   DEFAULT_DEM_ATTRIBUTION,
@@ -30,6 +31,7 @@ const schema = z.object({
   MAP_INFRASTRUCTURE_URL: z
     .union([z.literal(''), publicTileJsonUrl])
     .default(DEFAULT_INFRASTRUCTURE_URL),
+  MAP_BUILDINGS_URL: z.union([z.literal(''), publicTileJsonUrl]).default(DEFAULT_BUILDINGS_URL),
   MAP_LANDMARKS_URL: z.union([z.literal(''), publicTileJsonUrl]).default(DEFAULT_LANDMARKS_URL),
   MAP_DEM_URL: publicTileJsonUrl.default(DEFAULT_DEM_URL),
   MAP_VECTOR_URL: publicTileJsonUrl.default(DEFAULT_VECTOR_URL),
@@ -57,6 +59,7 @@ export const mapConfig = mapConfigSchema.parse({
   landmarksUrl: config.MAP_LANDMARKS_URL || null,
   woodlandUrl: config.MAP_WOODLAND_URL || null,
   infrastructureUrl: config.MAP_INFRASTRUCTURE_URL || null,
+  buildingsUrl: config.MAP_BUILDINGS_URL || null,
   demUrl: config.MAP_DEM_URL,
   vectorUrl: config.MAP_VECTOR_URL,
   demAttribution:

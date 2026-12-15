@@ -1,3 +1,4 @@
+import {buildingHeight, buildingBase} from 'maplibre-landmarks'
 import type {StyleSpecification} from 'maplibre-gl'
 import type {MapConfig} from '../../shared/mapConfig'
 import {WOODLAND} from './vegetation'
@@ -6,6 +7,8 @@ import {INFRASTRUCTURE} from './environment'
 export const DEM = 'elevation'
 export const RELIEF = 'relief-elevation'
 export const VECTOR = 'landscape'
+export const BUILDINGS = 'detailed-buildings'
+export const DETAIL_WALLS = ['detailed-walls', 'detailed-parts'] as const
 
 export const archiveSource = (url: string) => (url.endsWith('.pmtiles') ? 'pmtiles://' + url : url)
 
@@ -121,6 +124,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: VECTOR,
         'source-layer': 'building',
         minzoom: 13,
+        ...(config.buildingsUrl ? {maxzoom: 14} : {}),
         paint: {
           'fill-extrusion-color': [
             'interpolate',
@@ -142,8 +146,8 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
   }
   if (config.vectorEnabled) {
     for (const [id, sourceLayer, minzoom] of [
-      ['map-places', 'place', 7],
-      ['map-pois', 'poi', 15],
+      ['map-places', 'place', 10],
+      ['map-pois', 'poi', 17],
     ] as const) {
       style.layers.push({
         id,
@@ -151,12 +155,12 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: VECTOR,
         'source-layer': sourceLayer,
         minzoom,
-        filter: ['has', 'name'],
+        filter: id === 'map-places' ? ['all', ['has', 'name'], ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]]] : ['has', 'name'],
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Arial', 'sans-serif'],
-          'text-size': 12,
-          'text-padding': 4,
+          'text-size': 11,
+          'text-padding': 12,
           'symbol-placement': 'point',
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
         },
@@ -189,7 +193,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       type: 'fill',
       source: WOODLAND,
       'source-layer': 'landuse',
-      minzoom: 14,
+      minzoom: 13,
       paint: {'fill-opacity': 0},
     })
   }
@@ -207,6 +211,32 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       minzoom: 14,
       paint: {'line-opacity': 0},
     })
+  }
+  if (config.vectorEnabled && config.buildingsUrl) {
+    style.sources[BUILDINGS] = {
+      type: 'vector',
+      url: archiveSource(config.buildingsUrl),
+      attribution: '© OpenStreetMap contributors · Overture Maps Foundation',
+    }
+    for (const [i, sourceLayer] of ['building', 'building_part'].entries()) {
+      style.layers.push({
+        id: DETAIL_WALLS[i]!,
+        type: 'fill-extrusion',
+        source: BUILDINGS,
+        'source-layer': sourceLayer,
+        minzoom: 14,
+        ...(i === 0 ? {filter: ['!=', ['get', 'has_parts'], true] as ['!=', ['get', string], boolean]} : {}),
+        paint: {
+          'fill-extrusion-height': buildingHeight(),
+          'fill-extrusion-base': buildingBase(),
+          'fill-extrusion-color': [
+            'interpolate', ['linear'], ['coalesce', ['get', 'height'], 6],
+            4, '#dfc4a4', 12, '#b99179', 30, '#c2c9c4',
+          ],
+          'fill-extrusion-opacity': 1,
+        },
+      })
+    }
   }
   return style
 }

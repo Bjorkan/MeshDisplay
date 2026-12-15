@@ -24,7 +24,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {useEffect, useRef, useState} from 'react'
 import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
-import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
+import {BUILDINGS, DETAIL_WALLS, DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
 import {addStationModels} from './map/stationModels'
 import {cameraRangeAtZoom} from './geo/mapFrame'
@@ -35,7 +35,7 @@ import {Protocol} from 'pmtiles'
 import {mountFooterControl} from './map/controls'
 import {applyAppearance, weatherLayers, weatherParticles} from './map/appearance'
 import type {Appearance} from '../shared/appearance'
-import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
+import {type MapConfig} from '../shared/mapConfig'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
 setWorkerUrl(workerUrl)
@@ -205,6 +205,13 @@ export function Scene(props: Props) {
           event.error.message.replace(/https?:\/\/\S+/g, '[provider URL]').slice(0, 240),
         )
       }
+      if (source === BUILDINGS && map.getLayer('building-blocks')) {
+        // Keep ordinary buildings when the optional detailed archive is unavailable.
+        for (const id of DETAIL_WALLS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
+        map.setLayerZoomRange('building-blocks', 13, 24)
+        if (map.getLayer('building-roofs')) map.removeLayer('building-roofs')
+        map.getContainer().dataset.buildingsFallback = 'true'
+      }
       if (source === DEM || source === RELIEF || source === VECTOR) {
         if (tile) {
           let tiles = failedTiles.get(source)
@@ -257,7 +264,7 @@ export function Scene(props: Props) {
               [x - 100, y - 100],
               [x + 100, y + 100],
             ],
-            {layers: ['building-blocks']},
+            {layers: ['building-blocks', ...DETAIL_WALLS].filter((id) => !!map.getLayer(id))},
           ).length,
         )
       } else delete host.dataset.nearbyBuildings
@@ -277,9 +284,9 @@ export function Scene(props: Props) {
         addCustom(waterLayer, 'roads')
         roofsLayer = new RoofsLayer({
           id: 'building-roofs',
-          source: VECTOR,
-          extrusionLayer: 'building-blocks',
-          fields: {height: 'render_height', min_height: 'render_min_height'},
+          source: mapConfig.buildingsUrl ? BUILDINGS : VECTOR,
+          extrusionLayer: mapConfig.buildingsUrl ? [...DETAIL_WALLS] : 'building-blocks',
+          ...(mapConfig.buildingsUrl ? {wallColors: true} : {fields: {height: 'render_height', min_height: 'render_min_height'}}),
           minZoom: 15,
           maxBuildings: 500,
         })
@@ -314,7 +321,7 @@ export function Scene(props: Props) {
           id: 'open-landmarks',
           baseUrl: mapConfig.landmarksUrl,
           channel: 'latest',
-          replaceBuildings: ['building-blocks'],
+          replaceBuildings: ['building-blocks', ...DETAIL_WALLS].filter((id) => !!map.getLayer(id)),
           showFrom: 'catalogue',
           maxResident: 4,
           maxCached: 6,
@@ -402,16 +409,9 @@ export function Scene(props: Props) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !attributionHost) return
-    const credits: string[] = []
-    if (mapConfig.terrainEnabled && mapConfig.demUrl === DEFAULT_DEM_URL)
-      credits.push('<a href="https://mapterhorn.com/attribution">Mapterhorn elevation</a>')
-    if (mapConfig.vectorEnabled && mapConfig.vectorUrl === DEFAULT_VECTOR_URL)
-      credits.push(
-        '<a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a>',
-      )
     return mountFooterControl(
       map,
-      new AttributionControl({compact: false, customAttribution: credits}),
+      new AttributionControl({compact: false}),
       attributionHost,
     )
   }, [attributionHost, lat, lon, radiusKm, mapConfig])
