@@ -64,6 +64,11 @@ export function applyAppearance(
   appearance: Appearance,
 ) {
   setTheme(map, appearance.theme, {sky: true})
+  // Subtle native horizon haze in clear weather, without a second 3D fog layer.
+  const sky = map.getSky()
+  if (appearance.weather === 'clear' && sky) {
+    map.setSky({...sky, 'fog-ground-blend': 0.8, 'horizon-fog-blend': 0.6})
+  }
   trees?.setSeason(appearance.season, {durationMs: 0})
   trees?.setSnow(appearance.weather === 'snow' || appearance.season === 'winter')
   const host = map.getContainer()

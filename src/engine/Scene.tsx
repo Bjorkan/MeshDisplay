@@ -244,6 +244,8 @@ export function Scene(props: Props) {
       diagnostics.powerSpans = String(power?.getStats().spans ?? 0)
       diagnostics.streetLamps = String(power?.getStats().lamps ?? 0)
       diagnostics.streetObjects = String(furniture?.getStats().total ?? 0)
+      diagnostics.waterPieces = String(waterLayer?.getStats().pieces ?? 0)
+      diagnostics.roofCount = String(roofsLayer?.getStats().buildings ?? 0)
       diagnostics.weatherParticles = String(weatherParticles(weather))
       diagnostics.weatherLayers = weather
         .filter((layer) => map.getLayer(layer.id))
@@ -254,8 +256,6 @@ export function Scene(props: Props) {
       updateStatus()
       updateCamera()
       const host = map.getContainer()
-      host.dataset.waterPieces = String(waterLayer?.getStats().pieces ?? 0)
-      host.dataset.roofCount = String(roofsLayer?.getStats().buildings ?? 0)
       if (map.getZoom() >= 14 && map.getLayer('building-blocks')) {
         const x = host.clientWidth / 2
         const y = host.clientHeight / 2
