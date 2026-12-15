@@ -172,7 +172,6 @@ export function stationLayer(
       const currentVersion = stationPlacementVersion()
       if (
         previous?.data.links !== view.data.links ||
-        previous?.data.nodes !== view.data.nodes ||
         previous?.traffic !== view.traffic ||
         placementVersion !== currentVersion
       )

@@ -15,7 +15,7 @@ export const qualityProfiles = {
     occlusion: false,
     weather: false,
     hillshade: false,
-    buildingZoom: 15,
+    buildingZoom: 17,
     diagnosticsMs: 2000,
   },
   balanced: {

@@ -29,7 +29,7 @@ import {
   type StationAnchorSet,
   type StationAsset,
 } from './stationAssets'
-import {setStationPlacements, type StationPlacement} from './stationPlacement'
+import {clearStationPlacements, setStationPlacements, type StationPlacement} from './stationPlacement'
 
 const MAX_STATIONS = 500
 /** Screen margin in CSS px: nodes outside viewport + margin are markers. */
@@ -224,6 +224,7 @@ class StationLandmarksModule implements LayerModule {
     this.elevationSamples.clear()
     this.retryAfter.clear()
     this.lastGood.clear()
+    clearStationPlacements()
     this.representation.clear()
     this.measuredAnchors.clear()
     this.root.clear()

@@ -63,7 +63,9 @@ function Display() {
     queryFn: async ({signal}) => {
       const r = await fetch('/api/snapshot', {signal})
       if (!r.ok) throw new Error('Snapshot unavailable')
-      return parseSnapshot(await r.json()) as Snapshot
+      const next = parseSnapshot(await r.json()) as Snapshot
+      const current = client.getQueryData<Snapshot>(key)
+      return current && current.generatedAt > next.generatedAt ? current : next
     },
     refetchInterval: live ? 15000 : 5000,
     staleTime: 1000,
@@ -82,7 +84,10 @@ function Display() {
       socket.onmessage = (event) => {
         if (typeof event.data === 'string' && event.data !== 'changed') {
           try {
-            const next = applySnapshotDelta(client.getQueryData<Snapshot>(key), JSON.parse(event.data))
+            const next = applySnapshotDelta(
+              client.getQueryData<Snapshot>(key),
+              JSON.parse(event.data),
+            )
             if (next) {
               client.setQueryData<Snapshot>(key, next)
               return
@@ -359,7 +364,8 @@ function Display() {
               <label>Illustrative weather</label>
               <select
                 aria-label="Illustrative weather"
-                value={prefs.weather}
+                disabled={effectiveMapConfig?.quality === 'performance'}
+                value={effectiveMapConfig?.quality === 'performance' ? 'clear' : prefs.weather}
                 onChange={(event) =>
                   void navigate({
                     search: (old) => ({...old, weather: weatherSchema.parse(event.target.value)}),

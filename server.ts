@@ -24,6 +24,7 @@ const beacon = startBeaconSync(() => {
 })
 const snapshots = createSnapshotCache(() => snapshot(beacon.state()))
 let published: Snapshot | undefined
+let publishedBody: string | undefined
 let connections = 0
 const http = createHttpHandler({
   apiOnly,
@@ -32,7 +33,7 @@ const http = createHttpHandler({
   sourceState: () => beacon.state(),
   detailsState: () => beacon.details(),
   mapConfig,
-  cachedSnapshot: () => snapshots.get().body,
+  cachedSnapshot: () => publishedBody ?? snapshots.get().body,
 })
 prune()
 const server = Bun.serve({
@@ -49,7 +50,10 @@ const server = Bun.serve({
     },
     close() {
       connections = Math.max(0, connections - 1)
-      if (!connections) published = undefined
+      if (!connections) {
+        published = undefined
+        publishedBody = undefined
+      }
     },
     message() {},
     maxPayloadLength: 1024,
@@ -61,13 +65,22 @@ const notify = setInterval(() => {
   if (!connections) return
   const now = Date.now()
   if (!dirty && published && now - published.generatedAt < 5000) return
+  let entry: ReturnType<typeof snapshots.get>
+  try {
+    entry = snapshots.get(true)
+  } catch (error) {
+    console.error('Snapshot refresh failed', error)
+    dirty = true
+    return
+  }
   dirty = false
-  const next = snapshots.get(true).snapshot
+  const next = entry.snapshot
   // Older clients treat every message as a notification; new clients can apply
   // a delta only against the exact HTTP or previous websocket generation.
   const message = published ? JSON.stringify(snapshotDelta(published, next)) : 'changed'
   published = next
-  server.publish('changes', message.length < 60000 ? message : 'changed')
+  publishedBody = entry.body
+  server.publish('changes', Buffer.byteLength(message) < 60000 ? message : 'changed')
 }, 1000)
 const maintenance = setInterval(prune, 3600000)
 let stopping = false

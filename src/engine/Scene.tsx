@@ -22,7 +22,7 @@ import {
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useMemo, useRef, useState} from 'react'
 import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
 import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
@@ -37,6 +37,7 @@ import {applyAppearance, weatherLayers, weatherParticles} from './map/appearance
 import type {Appearance} from '../shared/appearance'
 import {type MapConfig} from '../shared/mapConfig'
 import {qualityProfiles} from '../shared/quality'
+import {stationGeometrySignature} from './map/performance'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
 setWorkerUrl(workerUrl)
@@ -57,6 +58,7 @@ type TerrainStatus = 'disabled' | 'loading' | 'partial' | 'ready' | 'degraded' |
 export function Scene(props: Props) {
   const {data, selectedId, labels, orbit, traffic, mapConfig} = props
   const {lat, lon, radiusKm} = data.site
+  const geometrySignature = useMemo(() => stationGeometrySignature(data.nodes), [data.nodes])
   const host = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | null>(null)
   const stationModelsRef = useRef<ReturnType<typeof addStationModels> | null>(null)
@@ -247,6 +249,58 @@ export function Scene(props: Props) {
       )
     }
     map.on('moveend', updateCamera)
+    let lastFrame = 0
+    let slowFrames = 0
+    let fastFrames = 0
+    let lastScaleChange = -Infinity
+    let scaleFrame = 0
+    const maxPixelRatio = Math.min(window.devicePixelRatio || 1, quality.pixelRatio)
+    const minPixelRatio = Math.min(maxPixelRatio, 0.75)
+    // Sample only real movement, never long gaps while the demand-driven map is idle.
+    if (mapConfig.quality !== 'quality') {
+      map.on('movestart', () => {
+        lastFrame = 0
+      })
+      map.on('render', () => {
+        if (contextLost || !map.isMoving()) return
+        const now = performance.now()
+        if (lastFrame) {
+          const elapsed = now - lastFrame
+          if (elapsed > 50) {
+            slowFrames++
+            fastFrames = 0
+          } else if (elapsed < 25) {
+            fastFrames++
+            slowFrames = Math.max(0, slowFrames - 1)
+          } else {
+            fastFrames = 0
+          }
+        }
+        lastFrame = now
+      })
+      map.on('moveend', () => {
+        lastFrame = 0
+        const now = performance.now()
+        if (contextLost || scaleFrame || now - lastScaleChange < 10000) return
+        const current = map.getPixelRatio()
+        const next = slowFrames >= 8
+          ? Math.max(minPixelRatio, current - 0.125)
+          : fastFrames >= 90
+            ? Math.min(maxPixelRatio, current + 0.125)
+            : current
+        if (next === current) return
+        slowFrames = 0
+        fastFrames = 0
+        lastScaleChange = now
+        scaleFrame = requestAnimationFrame(() => {
+          scaleFrame = 0
+          if (disposed || contextLost || !map.style) return
+          map.setPixelRatio(next)
+          map.getContainer().dataset.pixelRatio = String(map.getPixelRatio())
+        })
+      })
+    }
+    map.getContainer().dataset.pixelRatio = String(map.getPixelRatio())
     let lastDiagnosticUpdate = -Infinity
     const updateDiagnostics = () => {
       if (disposed || contextLost) return
@@ -303,10 +357,10 @@ export function Scene(props: Props) {
       if (mapConfig.vectorEnabled) {
         if (quality.water > 0) {
           waterLayer = new WaterLayer({
-          id: 'water-3d',
-          source: VECTOR,
-          sourceLayer: 'water',
-          minZoom: 10,
+            id: 'water-3d',
+            source: VECTOR,
+            sourceLayer: 'water',
+            minZoom: 10,
             maxTriangles: quality.water,
             waves: mapConfig.quality === 'quality' ? 0.15 : 0,
           })
@@ -314,11 +368,11 @@ export function Scene(props: Props) {
         }
         if (quality.roofs > 0) {
           roofsLayer = new RoofsLayer({
-          id: 'building-roofs',
-          source: VECTOR,
-          extrusionLayer: 'building-blocks',
-          fields: {height: 'render_height', min_height: 'render_min_height'},
-          minZoom: 15,
+            id: 'building-roofs',
+            source: VECTOR,
+            extrusionLayer: 'building-blocks',
+            fields: {height: 'render_height', min_height: 'render_min_height'},
+            minZoom: 15,
             maxBuildings: quality.roofs,
           })
           addCustom(roofsLayer)
@@ -450,6 +504,7 @@ export function Scene(props: Props) {
     return () => {
       disposed = true
       window.clearTimeout(timer)
+      cancelAnimationFrame(scaleFrame)
       window.clearInterval(retry)
       map.getCanvas().removeEventListener('webglcontextlost', beforeContextLoss, true)
       if (map.style) disposeLayers()
@@ -463,17 +518,17 @@ export function Scene(props: Props) {
     if (!map || !map.style || !loaded) return
     updateStationLabels(
       map,
-      data.nodes,
+      latest.current.data.nodes,
       selectedId,
       labels,
       stationModelsRef.current?.getRepresentations(),
     )
     map.triggerRepaint()
-  }, [data.nodes, labels, selectedId, loaded, reprTick])
+  }, [geometrySignature, labels, selectedId, loaded, reprTick])
 
   useEffect(() => {
     if (loaded) stationModelsRef.current?.update()
-  }, [data.nodes, loaded])
+  }, [geometrySignature, loaded])
 
   useEffect(() => {
     if (loaded) mapRef.current?.triggerRepaint()

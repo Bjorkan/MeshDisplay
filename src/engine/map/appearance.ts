@@ -85,6 +85,7 @@ export function applyAppearance(
   }
   paint('ground', 'background-color', winter ? snowGround : ground)
   paint('settlements', 'fill-color', settlements)
+  paint('building-footprints', 'fill-color', settlements)
   paint('forest', 'fill-color', forest)
   paint('water', 'fill-color', water)
   paint('shoreline', 'line-color', shoreline)

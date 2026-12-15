@@ -166,6 +166,18 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       },
     ],
   }
+  if (config.vectorEnabled && config.quality === 'performance') {
+    const buildings = style.layers.findIndex((layer) => layer.id === 'building-blocks')
+    style.layers.splice(buildings, 0, {
+      id: 'building-footprints',
+      type: 'fill',
+      source: VECTOR,
+      'source-layer': 'building',
+      minzoom: 13,
+      maxzoom: quality.buildingZoom,
+      paint: {'fill-color': '#c7bfaa', 'fill-antialias': false},
+    })
+  }
   if (config.vectorEnabled) {
     for (const [id, sourceLayer, minzoom] of [
       ['map-places', 'place', 10],

@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {trafficFrameDelay} from '../src/engine/map/performance'
+import {stationGeometrySignature, trafficFrameDelay} from '../src/engine/map/performance'
 
 const delay = (times: number[], now: number, dirty = false, reducedMotion = false) =>
   trafficFrameDelay(times, now, dirty, reducedMotion, 300000, 3500)
@@ -11,4 +11,12 @@ test('traffic schedules pulses, slow fades, and finally stops requesting frames'
   expect(delay([], 1000)).toBe(false)
   expect(delay([], 1000, true)).toBe(100)
   expect(delay([1000], 2000, false, true)).toBe(250)
+})
+
+test('station geometry ignores packet timestamps and order but detects movement', () => {
+  const a = {id: 'a', name: 'A', kind: 'repeater', lat: 57, lon: 14, lastSeen: 100}
+  const b = {...a, id: 'b', name: 'B'}
+  const before = stationGeometrySignature([a, b])
+  expect(stationGeometrySignature([{...b, lastSeen: 200}, a])).toBe(before)
+  expect(stationGeometrySignature([a, {...b, lon: 14.1}])).not.toBe(before)
 })

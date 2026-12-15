@@ -159,7 +159,85 @@ async function ready(page, path, title) {
   )
 }
 const desktop = {width: 1920, height: 1080}
+const cityNodes = Array.from({length: 500}, (_, i) => ({
+  id: (i + 1).toString(16).padStart(64, '0'),
+  name: 'Station ' + i,
+  kind: i % 4 === 0 ? 'observer' : 'repeater',
+  lat: 57.782 + (Math.floor(i / 25) - 10) * 0.00045,
+  lon: 14.162 + ((i % 25) - 12) * 0.00065,
+  lastSeen: now,
+}))
+const cityFixture = {
+  ...fixture,
+  nodes: cityNodes,
+  links: cityNodes.slice(0, 60).map((node, i) => ({
+    id: 'city-' + i,
+    from: node.id,
+    to: cityNodes[i + 1].id,
+    time: now,
+    confidence: 'inferred',
+  })),
+  siteStats: {...fixture.siteStats, nodes: cityNodes.length},
+}
 try {
+  await scenario('performance-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
+    await ready(page, '/?quality=performance&orbit=false#map=17/57.782/14.162/-28/52', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    const host = page.locator('.map-host')
+    await page.waitForFunction(() => {
+      const h = document.querySelector('.map-host')?.dataset
+      return h?.quality === 'performance' && h.treeCount === '0' && h.roofCount === '0'
+    })
+    await page.evaluate(() => {
+      const gaps = []
+      const tasks = []
+      let previous = performance.now()
+      let frame = 0
+      const sample = (now) => {
+        gaps.push(now - previous)
+        previous = now
+        frame = requestAnimationFrame(sample)
+      }
+      frame = requestAnimationFrame(sample)
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) tasks.push(entry.duration)
+      })
+      if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+        observer.observe({entryTypes: ['longtask']})
+      }
+      window.stopPanMetrics = () => {
+        cancelAnimationFrame(frame)
+        observer.disconnect()
+        return {gaps, tasks}
+      }
+    })
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.move(640, 400)
+      await page.mouse.down()
+      await page.mouse.move(i % 2 ? 880 : 400, 440, {steps: 16})
+      await page.mouse.up()
+    }
+    const {gaps, tasks} = await page.evaluate(() => window.stopPanMetrics())
+    assert.ok(gaps.length > 0, 'Expected sampled animation frames')
+    const sorted = [...gaps].sort((a, b) => a - b)
+    const metrics = {
+      frames: gaps.length,
+      p95GapMs: sorted[Math.floor((sorted.length - 1) * 0.95)],
+      maxGapMs: Math.max(...gaps),
+      longTasks: tasks.length,
+      maxLongTaskMs: Math.max(0, ...tasks),
+      pixelRatio: await host.getAttribute('data-pixel-ratio'),
+    }
+    await writeFile(resolve(output, 'performance-city-pan.json'), JSON.stringify(metrics, null, 2))
+    console.log('City pan metrics:', metrics)
+    // SwiftShader CI is a functional regression environment, not target GPU hardware.
+    // Opt into a hard latency budget when running on a calibrated machine.
+    if (process.env.UI_MAX_PAN_GAP_MS) {
+      assert.ok(metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS), 'City pan froze')
+    }
+    assert.equal(await host.getAttribute('data-quality'), 'performance')
+  })
+
   await scenario('landmark', {width: 1280, height: 800}, fixture, async (page) => {
     await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
     try {
