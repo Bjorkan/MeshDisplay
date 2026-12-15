@@ -287,7 +287,7 @@ function Display() {
               creditsHost={creditsHost}
               mapConfig={effectiveMapConfig}
               appearance={{theme}}
-              labels={prefs.labels && !hidden}
+              labels={!frozen && (presenting || prefs.labels)}
               presentationLocked={hidden}
               frozen={frozen}
               textScale={textScale}

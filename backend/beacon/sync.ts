@@ -8,6 +8,8 @@ import {
   readPollWatermark,
   savePollWatermark,
   nodeRow,
+  nodeDetails,
+  storeNodeDetails,
   observerRow,
   packetRow,
   resolveNodeUuid,
@@ -531,11 +533,19 @@ export function startBeaconSync(
     void ensureObserverKey(uuid)
   }
 
+  let detailNodes: BeaconNode[] = []
+  let nodeDetailCursor = 0
+  let enrichingNodes = false
+  let nodeDetailNotBefore = 0
   let neighborNodes: BeaconNode[] = []
   let neighborCursor = 0
   let refreshingNeighbors = false
   let neighborNotBefore = 0
   function updateNeighborInventory(nodes: BeaconNode[]) {
+    detailNodes = nodes
+      .filter((n) => n.nodeTypeName === 'repeater' || n.nodeType === 2)
+      .sort((a, b) => a.id.localeCompare(b.id))
+    nodeDetailCursor %= Math.max(1, detailNodes.length)
     neighborNodes = nodes
       .filter(
         (n) =>
@@ -543,6 +553,28 @@ export function startBeaconSync(
       )
       .sort((a, b) => a.id.localeCompare(b.id))
     neighborCursor %= Math.max(1, neighborNodes.length)
+  }
+  async function refreshNodeDetails() {
+    if (stopping || enrichingNodes || !detailNodes.length ||
+      Date.now() < Math.max(notBefore, nodeDetailNotBefore)) return
+    enrichingNodes = true
+    try {
+      // Bounded background directory enrichment, never an API call per frame.
+      for (let i = 0; i < Math.min(4, detailNodes.length) && !stopping; i++) {
+        const node = detailNodes[nodeDetailCursor++ % detailNodes.length]
+        const detail = await client.getNode(node.id)
+        if (stopping) return
+        if (detail.publicKey.toLowerCase() === node.publicKey.toLowerCase())
+          storeNodeDetails(node.publicKey.toLowerCase(), nodeDetails(detail))
+      }
+      onChange()
+    } catch (e) {
+      if (e instanceof BeaconHttpError && e.status === 429)
+        nodeDetailNotBefore = Date.now() + (e.retryAfterSec ?? 60) * 1000
+      noteRejected(classifyError(e))
+    } finally {
+      enrichingNodes = false
+    }
   }
   async function refreshNeighbors() {
     if (
@@ -893,9 +925,11 @@ export function startBeaconSync(
     : undefined
 
   const neighborTimer = setInterval(() => void refreshNeighbors(), 2 * 60000)
+  const nodeDetailTimer = setInterval(() => void refreshNodeDetails(), 2 * 60000)
   void boot().then(() => {
     void poll()
     void refreshNeighbors()
+    void refreshNodeDetails()
   })
 
   async function stop() {
@@ -911,6 +945,7 @@ export function startBeaconSync(
     clearInterval(observerTimer)
     clearInterval(regionTimer)
     clearInterval(neighborTimer)
+    clearInterval(nodeDetailTimer)
     flush()
     await stream.stop()
   }

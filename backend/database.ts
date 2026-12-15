@@ -10,12 +10,14 @@ import type {
   Reception,
   Snapshot,
   TrafficEvent,
+  StationDetails,
 } from '../src/shared/types'
 import {
   SNAPSHOT_VERSION,
   LINK_WINDOW_MS,
   TRAFFIC_EVENT_WINDOW_MS,
   MAX_TRAFFIC_EVENTS,
+  stationDetailsSchema,
 } from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {matchesIata} from '../src/shared/regions'
@@ -40,6 +42,7 @@ const db = new Database(join(config.DATA_DIR, 'meshdisplay.db'), {create: true})
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,uuid TEXT,name TEXT NOT NULL,kind TEXT NOT NULL,lat REAL,lon REAL,lastSeen INTEGER NOT NULL,advertTs INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS nodes_uuid ON nodes(uuid);
+CREATE TABLE IF NOT EXISTS node_details(nodeId TEXT PRIMARY KEY, details TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS observers(uuid TEXT PRIMARY KEY,publicKey TEXT UNIQUE,name TEXT NOT NULL,region TEXT NOT NULL,lastSeen INTEGER NOT NULL,status TEXT NOT NULL,firmware TEXT);
 CREATE TABLE IF NOT EXISTS packets(hash TEXT PRIMARY KEY,payloadType INTEGER NOT NULL,routeType INTEGER NOT NULL,firstHeard INTEGER NOT NULL,lastHeard INTEGER NOT NULL,obsCount INTEGER NOT NULL,summary TEXT,observers TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,hashSize INTEGER NOT NULL DEFAULT 0,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,resolvedPath TEXT,live INTEGER NOT NULL DEFAULT 0,UNIQUE(packetHash,observerId,time));
@@ -161,6 +164,40 @@ export type NodeRow = {
   lastSeen: number
   advertTs: number
   iatas?: {iata: string; lastHeard: number}[]
+  details?: StationDetails
+}
+
+/** Store only display-safe fields. Never expose admin lists, arbitrary
+ * site metadata, keys, or upstream observation counters. */
+export function nodeDetails(n: BeaconNode): StationDetails {
+  const mesh = n.meshmapper
+  const iata = mesh?.iata?.toUpperCase()
+  const details: StationDetails = {}
+  if (n.radio) details.radio = n.radio.slice(0, 80)
+  if (n.minFirmwareVersion) details.minFirmwareVersion = n.minFirmwareVersion.slice(0, 80)
+  if (n.supportsMultibytePaths !== undefined)
+    details.supportsMultibytePaths = n.supportsMultibytePaths
+  if (n.supportsMultibyteTraces !== undefined)
+    details.supportsMultibyteTraces = n.supportsMultibyteTraces
+  if (mesh && iata && /^[A-Z0-9]{3}$/.test(iata)) {
+    details.meshmapper = {
+      iata,
+      fetchedAt: mesh.fetchedAt,
+      carpeater: mesh.carpeater,
+      defaultScope: mesh.defaultScope?.name?.slice(0, 80),
+      scopes: mesh.scopes?.slice(0, 12).map((entry) => entry.scope.slice(0, 80)),
+    }
+  }
+  return details
+}
+
+export function storeNodeDetails(id: string, details: StationDetails) {
+  if (!Object.keys(details).length) return
+  const row = db.query<{details: string}, [string]>('SELECT details FROM node_details WHERE nodeId=?').get(id)
+  const previous = row ? stationDetailsSchema.safeParse(JSON.parse(row.details)) : undefined
+  const merged = {...(previous?.success ? previous.data : {}), ...details}
+  db.query('INSERT INTO node_details VALUES(?,?) ON CONFLICT(nodeId) DO UPDATE SET details=excluded.details')
+    .run(id, JSON.stringify(merged))
 }
 
 export function nodeRow(n: BeaconNode): NodeRow {
@@ -183,6 +220,7 @@ export function nodeRow(n: BeaconNode): NodeRow {
     lastSeen: n.lastSeen,
     advertTs: Math.floor((n.lastAdvertAt ?? n.lastSeen) / 1000),
     iatas: n.iatas,
+    details: nodeDetails(n),
   }
 }
 
@@ -190,6 +228,7 @@ export const upsertNodes = db.transaction((rows: NodeRow[]) => {
   const start = performance.now()
   for (const n of rows) {
     upNode.run(n.id, n.uuid, n.name, n.kind, n.lat, n.lon, n.lastSeen, n.advertTs)
+    if (n.details) storeNodeDetails(n.id, n.details)
     for (const area of n.iatas ?? []) {
       const code = area.iata.toUpperCase()
       if (/^[A-Z0-9]{3}$/.test(code))
@@ -814,6 +853,24 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
   const localIds = new Set(localNodes.map((n) => n.id))
   const nodes = localNodes.slice(0, 500),
     ids = new Set(nodes.map((n) => n.id))
+  // Enrich only the already-scoped output inventory. MeshMapper's own IATA
+  // is independent of observed node membership and must also match.
+  if (ids.size) {
+    const details = db.query<{nodeId: string; details: string}, string[]>(
+      'SELECT nodeId,details FROM node_details WHERE nodeId IN (' +
+      [...ids].map(() => '?').join(',') + ')',
+    ).all(...ids)
+    const byNode = new Map(details.map((row) => [row.nodeId, row.details]))
+    for (const node of nodes) {
+      const raw = byNode.get(node.id)
+      if (!raw) continue
+      const parsed = stationDetailsSchema.safeParse(JSON.parse(raw))
+      if (!parsed.success) continue
+      if (scope && parsed.data.meshmapper && !matchesIata(scope, parsed.data.meshmapper.iata))
+        delete parsed.data.meshmapper
+      if (Object.keys(parsed.data).length) node.details = parsed.data
+    }
+  }
   const region = iataSql(scope)
   const observerScope = scope
     ? ' AND observerId IN (' +

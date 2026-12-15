@@ -1,4 +1,17 @@
 export type Site = {name: string; lat: number; lon: number; radiusKm: number}
+export type StationDetails = {
+  radio?: string
+  minFirmwareVersion?: string
+  supportsMultibytePaths?: boolean
+  supportsMultibyteTraces?: boolean
+  meshmapper?: {
+    iata: string
+    fetchedAt?: number
+    carpeater?: boolean
+    defaultScope?: string
+    scopes?: string[]
+  }
+}
 export type Node = {
   id: string
   name: string
@@ -11,6 +24,7 @@ export type Node = {
   assoc?: string | null
   /** Associated observer keys for a primary node radio. */
   observerIds?: string[]
+  details?: StationDetails
 }
 /**
  * Independently derived display state. A node not heard recently is stale,

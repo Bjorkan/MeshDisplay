@@ -26,6 +26,19 @@ const siteSchema = z.object({
   lon: z.number(),
   radiusKm: z.number(),
 })
+export const stationDetailsSchema = z.object({
+  radio: z.string().max(80).optional(),
+  minFirmwareVersion: z.string().max(80).optional(),
+  supportsMultibytePaths: z.boolean().optional(),
+  supportsMultibyteTraces: z.boolean().optional(),
+  meshmapper: z.object({
+    iata: z.string().regex(/^[A-Z0-9]{3}$/),
+    fetchedAt: z.number().optional(),
+    carpeater: z.boolean().optional(),
+    defaultScope: z.string().max(80).optional(),
+    scopes: z.array(z.string().max(80)).max(12).optional(),
+  }).optional(),
+})
 const nodeSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -38,6 +51,7 @@ const nodeSchema = z.object({
   assoc: z.string().nullable().optional(),
   /** Associated observer keys for a primary node radio. */
   observerIds: z.array(z.string()).optional(),
+  details: stationDetailsSchema.optional(),
 })
 const observerSchema = z.object({
   id: z.string(),

@@ -796,6 +796,7 @@ export function MiniatureScene(props: Props) {
         config.quality,
         view.selectedId ?? director.subject,
         view.textScale,
+        touring ? director.neighborSubject : undefined,
       )
       renderer.render(scene, camera)
       renderedFrames++
@@ -806,6 +807,7 @@ export function MiniatureScene(props: Props) {
         view.selectedId ?? (touring ? director.subject : undefined),
         view.textScale,
         touring ? director.neighborSubject : undefined,
+        touring,
       )
       diagnostics()
       // Fixed city views still need a monotonic presentation clock.
