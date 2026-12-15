@@ -358,6 +358,7 @@ export class MiniatureNetwork {
     this.packets.render(
       settings,
       quality,
+      this.camera.position,
       (event) =>
         packetCurve(this.placements.get(event.from)?.tip, this.placements.get(event.to)?.tip),
       (point, size) => {

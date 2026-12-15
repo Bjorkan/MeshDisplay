@@ -209,7 +209,7 @@ export function stationLayer(
       let removed = false
       packets.ingest(view.data, view.traffic, view)
       let packetCamera: ReturnType<typeof pinholeCamera> | undefined
-      if (packets.hasWork && view.packetDisplay !== 'pulse' && map) {
+      if (packets.hasWork && map) {
         const center = map.getCenter()
         const altitude = config.terrainEnabled
           ? (renderedElevation(map, [center.lng, center.lat]) ?? 0)
@@ -239,6 +239,7 @@ export function stationLayer(
       packets.render(
         view,
         config.quality,
+        packetCamera?.position,
         (event) =>
           packetCurve(
             getStationPlacement(event.from)?.tip ?? tops.get(event.from),

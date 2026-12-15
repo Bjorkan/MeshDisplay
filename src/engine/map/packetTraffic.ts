@@ -31,6 +31,7 @@ export class PacketTraffic {
     }),
   )
   private readonly point = new THREE.Vector3()
+  private readonly towardCamera = new THREE.Vector3()
   private readonly models: PacketInstances
   pulseCount = 0
 
@@ -67,6 +68,7 @@ export class PacketTraffic {
   render(
     settings: PacketPresentation,
     quality: Quality,
+    cameraPosition: THREE.Vector3 | undefined,
     resolve: (event: TrafficEvent) => THREE.QuadraticBezierCurve3 | undefined,
     extentPx: (point: THREE.Vector3, size: number) => number,
   ) {
@@ -78,6 +80,14 @@ export class PacketTraffic {
     let pulses = 0
     for (const {event, path, t} of this.timeline.sample(performance.now(), resolve)) {
       path.getPoint(t, this.point)
+      // Native links have a 4 m radius. Shift along the sightline so the
+      // tube cannot hide the symbol. Preserve screen position and terrain depth.
+      if (cameraPosition) {
+        this.towardCamera.copy(cameraPosition).sub(this.point)
+        const distance = this.towardCamera.length()
+        if (distance > 0)
+          this.point.addScaledVector(this.towardCamera, Math.min(6 / distance, 0.1))
+      }
       if (settings.packetDisplay !== 'pulse' && this.models.count < budget) {
         const extent = extentPx(this.point, size)
         // Enlarge a reasonably close symbol, but never create giant regional GLBs.
