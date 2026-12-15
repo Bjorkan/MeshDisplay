@@ -44,7 +44,7 @@ const schema = z.object({
 export const config = schema.parse(process.env)
 export const mapConfig = mapConfigSchema.parse({
   quality: config.MAP_QUALITY,
-  publicChatEnabled: config.PUBLIC_CHAT_CHANNEL_ID > 0,
+  publicChatEnabled: Boolean(config.BEACON_URL),
   timeZone: config.SITE_TIME_ZONE,
   terrainEnabled: true,
   vectorEnabled: config.VECTOR_ENABLED,

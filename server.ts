@@ -12,6 +12,7 @@ import type {Snapshot} from './src/shared/types'
 import {noteLivePublished} from './backend/diagnostics'
 import {createHttpHandler} from './backend/http'
 import {startBeaconSync} from './backend/beacon/sync'
+import {normalizeIatas} from './src/shared/regions'
 
 const apiOnly = process.argv.includes('--api-only')
 const root = resolve('dist/client')
@@ -30,12 +31,28 @@ const beacon = startBeaconSync(
   () => {
     dirty = true
   },
-  {onLiveRows: publishTraffic},
+  {onLiveRows: publishTraffic, allRegions: true},
 )
-const snapshots = createSnapshotCache(() => snapshot(beacon.state(), true))
-let published: Snapshot | undefined
-let publishedBody: string | undefined
-let connections = 0
+type ScopeCache = {cache: ReturnType<typeof createSnapshotCache>; published?: Snapshot; body?: string; connections: number; lastUsed: number}
+const scopes = new Map<string,ScopeCache>()
+function scopeCache(scope: string): ScopeCache | undefined {
+  let item = scopes.get(scope)
+  if (!item) {
+    if (scopes.size >= 16) {
+      const idle = [...scopes].filter(([,entry])=>!entry.connections).sort((a,b)=>a[1].lastUsed-b[1].lastUsed)[0]
+      if (!idle) return undefined
+      scopes.delete(idle[0])
+    }
+    item = {cache:createSnapshotCache(()=>snapshot(beacon.state(),true,scope)), connections:0,lastUsed:Date.now()}
+    scopes.set(scope,item)
+  }
+  item.lastUsed = Date.now()
+  return item
+}
+function scopedBody(scope: string) {
+  const entry = scopeCache(scope)
+  return entry?.body ?? entry?.cache.get().body
+}
 const http = createHttpHandler({
   apiOnly,
   root,
@@ -43,27 +60,31 @@ const http = createHttpHandler({
   sourceState: () => beacon.state(),
   detailsState: () => beacon.details(),
   mapConfig,
-  cachedSnapshot: () => publishedBody ?? snapshots.get().body,
+  cachedSnapshot: () => scopedBody('') ?? JSON.stringify(snapshot(beacon.state(),true)),
+  scopedSnapshot: scopedBody,
 })
 prune()
-const server = Bun.serve({
+const server = Bun.serve<{scope:string}>({
   hostname: '0.0.0.0',
   port: config.PORT,
   fetch(req, server) {
-    return http(req, (r) => server.upgrade(r))
+    const url = new URL(req.url)
+    const scope = url.searchParams.has('iata') ? normalizeIatas(url.searchParams.getAll('iata')) : ''
+    if (url.pathname === '/live' && scope === undefined) return new Response('Invalid IATA selection',{status:400})
+    return http(req, (r) => scope !== undefined && Boolean(scopeCache(scope)) && server.upgrade(r,{data:{scope}}))
   },
   websocket: {
     open(ws) {
-      connections++
-      ws.subscribe('changes')
+      const entry = scopeCache(ws.data.scope)!
+      entry.connections++
+      ws.subscribe('changes:' + ws.data.scope)
       ws.send('changed')
     },
-    close() {
-      connections = Math.max(0, connections - 1)
-      if (!connections) {
-        published = undefined
-        publishedBody = undefined
-      }
+    close(ws) {
+      const entry = scopes.get(ws.data.scope)
+      if (!entry) return
+      entry.connections = Math.max(0, entry.connections - 1)
+      if (!entry.connections) {entry.published = undefined; entry.body = undefined}
     },
     message() {},
     maxPayloadLength: 1024,
@@ -71,48 +92,36 @@ const server = Bun.serve({
     closeOnBackpressureLimit: true,
   },
 })
-const sentTraffic = new Map<string, number>()
 function publishTraffic(rows: ObservationRow[]) {
-  if (!connections) return
   const now = Date.now()
-  const scope = published ?? snapshots.get().snapshot
-  for (const [id, at] of sentTraffic) if (now - at > 60000) sentTraffic.delete(id)
-  const events = liveTrafficEvents(rows, scope.nodes, now).filter((event) => {
-    if (sentTraffic.has(event.id)) return false
-    sentTraffic.set(event.id, now)
-    return true
-  })
-  // Separate low-latency event messages; never advance the snapshot generation.
-  for (let i = 0; i < events.length; i += 32) {
-    const batch = events.slice(i, i + 32)
-    server.publish(
-      'changes',
-      JSON.stringify({type: 'traffic-events', generatedAt: now, events: batch}),
-    )
-    noteLivePublished(batch.length, now)
+  for (const [scope,entry] of scopes) {
+    if (!entry.connections) continue
+    const events = liveTrafficEvents(rows,(entry.published ?? entry.cache.get().snapshot).nodes,now)
+    for (let i=0;i<events.length;i+=32) {
+      const batch = events.slice(i,i+32)
+      server.publish('changes:'+scope,JSON.stringify({type:'traffic-events',generatedAt:now,events:batch}))
+      noteLivePublished(batch.length,now)
+    }
   }
 }
 const notify = setInterval(() => {
-  if (!connections) return
   const now = Date.now()
-  if (!dirty && published && now - published.generatedAt < 5000) return
-  let entry: ReturnType<typeof snapshots.get>
-  try {
-    entry = snapshots.get(true)
-  } catch (error) {
-    console.error('Snapshot refresh failed', error)
-    dirty = true
-    return
-  }
+  const changed = dirty
   dirty = false
-  const next = entry.snapshot
-  // Older clients treat every message as a notification; new clients can apply
-  // a delta only against the exact HTTP or previous websocket generation.
-  const message = published ? JSON.stringify(snapshotDelta(published, next)) : 'changed'
-  published = next
-  publishedBody = entry.body
-  server.publish('changes', Buffer.byteLength(message) < 60000 ? message : 'changed')
-}, 1000)
+  for (const [scope,entry] of scopes) {
+    if (!entry.connections || (!changed && entry.published && now-entry.published.generatedAt<5000)) continue
+    try {
+      const next = entry.cache.get(true)
+      const message = entry.published ? JSON.stringify(snapshotDelta(entry.published,next.snapshot)) : 'changed'
+      entry.published = next.snapshot
+      entry.body = next.body
+      server.publish('changes:'+scope,Buffer.byteLength(message)<60000?message:'changed')
+    } catch(error) {
+      dirty = true
+      console.error('Snapshot refresh failed',error)
+    }
+  }
+},1000)
 const maintenance = setInterval(prune, 3600000)
 let stopping = false
 async function stop() {

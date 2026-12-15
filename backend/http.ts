@@ -4,6 +4,8 @@ import type {Snapshot} from '../src/shared/types'
 import type {MapConfig} from '../src/shared/mapConfig'
 import {snapshot} from './database'
 import type {BeaconDetails} from './beacon/sync'
+import {regionCatalog} from './regions'
+import {normalizeIatas} from '../src/shared/regions'
 
 export type SourceState = () => Snapshot['source']
 export type DetailsState = () => BeaconDetails
@@ -74,6 +76,7 @@ export type HttpDeps = {
   detailsState: DetailsState
   mapConfig: MapConfig
   cachedSnapshot?: () => string
+  scopedSnapshot?: (scope: string) => string | undefined
 }
 
 /**
@@ -88,7 +91,14 @@ export function createHttpHandler(deps: HttpDeps) {
   ): Promise<Response | undefined> {
     const url = new URL(req.url)
     if (url.pathname === '/healthz') return healthResponse(deps.detailsState)
+    if (url.pathname === '/api/regions' && req.method === 'GET') return Response.json(regionCatalog(), {headers: NO_STORE})
     if (url.pathname === '/api/snapshot' && req.method === 'GET') {
+      if (url.searchParams.has('iata')) {
+        const scope = normalizeIatas(url.searchParams.getAll('iata'))
+        if (!scope) return new Response('Invalid IATA selection', {status:400})
+        const body = deps.scopedSnapshot ? deps.scopedSnapshot(scope) : JSON.stringify(snapshot(deps.sourceState(), false, scope))
+        return body === undefined ? new Response('Region capacity reached; retry shortly',{status:503}) : new Response(body,{headers:{...NO_STORE,'Content-Type':'application/json'}})
+      }
       if (deps.cachedSnapshot) {
         return new Response(deps.cachedSnapshot(), {
           headers: {...NO_STORE, 'Content-Type': 'application/json'},
