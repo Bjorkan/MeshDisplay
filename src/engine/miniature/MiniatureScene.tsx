@@ -649,7 +649,7 @@ export function MiniatureScene(props: Props) {
       camera.near = clip.near
       camera.far = clip.far
       if (scene.fog instanceof THREE.Fog) {
-        const fog = horizonFog(range,controls.getPolarAngle())
+        const fog = horizonFog(range, controls.getPolarAngle())
         scene.fog.near = fog.near
         scene.fog.far = fog.far
       }
@@ -996,7 +996,7 @@ export function MiniatureScene(props: Props) {
       haze.copy(nightHaze).lerp(dayHaze, daylight)
       if (scene.background instanceof THREE.Color) scene.background.copy(haze)
       if (scene.fog instanceof THREE.Fog) scene.fog.color.copy(haze)
-      sky.lighting(haze,daylight)
+      sky.lighting(haze, daylight)
     }
     function updateLighting() {
       const theme = latest.current.appearance.theme

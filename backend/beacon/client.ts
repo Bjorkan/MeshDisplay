@@ -169,7 +169,15 @@ export function createBeaconClient(config: BeaconClientConfig) {
   return {
     getInfo: (): Promise<BeaconInfo> => get('/info', {}, beaconInfoSchema),
     listIatas: () => get('/iatas', {}, z.array(regionSchema).max(256)),
-    listPublicChannels: () => get('/channels', {hash: '11', keyKnown: 'true', limit: 50}, z.object({items:z.array(beaconChannelSchema).max(50),hasMore:z.boolean().default(false)})),
+    listPublicChannels: () =>
+      get(
+        '/channels',
+        {hash: '11', keyKnown: 'true', limit: 50},
+        z.object({
+          items: z.array(beaconChannelSchema).max(50),
+          hasMore: z.boolean().default(false),
+        }),
+      ),
 
     listNodes: (opts: {
       iatas?: string

@@ -264,7 +264,10 @@ export function startBeaconSync(
     return {state: () => 'unconfigured' as const, details, stop: async () => {}}
   }
 
-  const iatas = overrides?.allRegions || /^(all|\*)$/i.test(config.BEACON_IATAS.trim()) ? [] : parseIatas(config.BEACON_IATAS)
+  const iatas =
+    overrides?.allRegions || /^(all|\*)$/i.test(config.BEACON_IATAS.trim())
+      ? []
+      : parseIatas(config.BEACON_IATAS)
   const checkpointKey = JSON.stringify([config.BEACON_URL, [...iatas].sort()])
   lastPollAt = readPollWatermark(checkpointKey) ?? Date.now() - 600000
   savePollWatermark(checkpointKey, lastPollAt)
@@ -343,7 +346,9 @@ export function startBeaconSync(
     try {
       if (!publicChannel || now - publicVerifiedAt > 60000) {
         const explicit = config.PUBLIC_CHAT_CHANNEL_ID
-        const candidates = explicit ? [await client.getChannel(explicit)] : await client.listPublicChannels().then((page) => page.hasMore ? [] : page.items)
+        const candidates = explicit
+          ? [await client.getChannel(explicit)]
+          : await client.listPublicChannels().then((page) => (page.hasMore ? [] : page.items))
         const approved = candidates.filter((channel) => approvedPublicChannel(channel, channel.id))
         publicVerifiedAt = Date.now()
         publicChannel = approved.length === 1 ? approved[0] : undefined
@@ -356,7 +361,11 @@ export function startBeaconSync(
         publicChannel.id,
         iatas.length ? iatas.join(',') : undefined,
       )
-      if (!stopping && packetMetadata.publicMessages(publicChannel, publicChannel.id, messages.items)) onChange()
+      if (
+        !stopping &&
+        packetMetadata.publicMessages(publicChannel, publicChannel.id, messages.items)
+      )
+        onChange()
     } catch (error) {
       publicNotBefore =
         Date.now() +
@@ -574,8 +583,13 @@ export function startBeaconSync(
   async function refreshRegions() {
     try {
       const rows = await client.listIatas()
-      if (!stopping) {updateRegionCatalog(rows); onChange()}
-    } catch (error) {noteRejected(classifyError(error))}
+      if (!stopping) {
+        updateRegionCatalog(rows)
+        onChange()
+      }
+    } catch (error) {
+      noteRejected(classifyError(error))
+    }
   }
   async function boot() {
     if (overrides?.allRegions) await refreshRegions()
@@ -806,10 +820,7 @@ export function startBeaconSync(
 
   const flushTimer = setInterval(flush, FLUSH_INTERVAL_MS)
   const metadataTimer = setInterval(() => {
-    if (
-      Date.now() >= publicNotBefore &&
-      packetMetadata.hasRecentGroups()
-    )
+    if (Date.now() >= publicNotBefore && packetMetadata.hasRecentGroups())
       void enrichPublicMessages()
     else void enrichMetadata()
   }, 1000)
@@ -824,7 +835,8 @@ export function startBeaconSync(
         (packet, detail) => {
           const rows = []
           for (const observation of detail.observations.slice(0, MAX_DETAIL_ROWS)) {
-            if (!observation.iata || !highlightIatas.includes(observation.iata.toUpperCase())) continue
+            if (!observation.iata || !highlightIatas.includes(observation.iata.toUpperCase()))
+              continue
             const key =
               observerKeys.get(observation.observerId) ?? resolveObserverKey(observation.observerId)
             if (!key) continue
@@ -876,7 +888,9 @@ export function startBeaconSync(
   )
   const nodeTimer = setInterval(() => void refreshNodes(), 10 * 60000)
   const observerTimer = setInterval(() => void refreshObservers(), 5 * 60000)
-  const regionTimer = overrides?.allRegions ? setInterval(() => void refreshRegions(), 10 * 60000) : undefined
+  const regionTimer = overrides?.allRegions
+    ? setInterval(() => void refreshRegions(), 10 * 60000)
+    : undefined
 
   const neighborTimer = setInterval(() => void refreshNeighbors(), 2 * 60000)
   void boot().then(() => {
