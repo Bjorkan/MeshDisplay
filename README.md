@@ -81,3 +81,5 @@ MeshDisplay uses exactly two project typefaces: **Pixelify Sans** (400–700, di
 Visual relief is fixed at twice the real elevation to make hills and valleys legible. The former `MAP_TERRAIN_EXAGGERATION` environment variable is no longer used. Station and packet anchors and camera clearance use the rendered terrain, not a second unscaled surface.
 
 Real 3D terrain, live-traffic links, station bubbles, automatic world text and the normal 64 CSS-pixel peak packet size are fixed design defaults. The old terrain, linkMode, textScale, bubbles, packetFollow, historicalReplays and packetSize URL options are ignored. Station information is shown through the world-anchored station bubble; there is no separate station details panel. Terrain provider failures use the existing retry/fallback state, not a selectable flat map.
+
+Packet animation always uses the 3D packet catalogue, with automatic outlined-pulse fallback for subpixel/over-budget packets. There is no packet-animation selector; legacy `packetDisplay=off` or `pulse` parameters are ignored.

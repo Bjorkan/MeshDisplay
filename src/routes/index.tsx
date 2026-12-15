@@ -15,7 +15,6 @@ const MiniatureScene = lazy(() =>
 )
 const search = z.object({
   labels: z.boolean().catch(true),
-  packetDisplay: z.enum(['auto', 'pulse', 'off']).catch('auto'),
   packetNames: z.boolean().catch(true),
   publicChat: z.boolean().catch(false),
   nodeReactions: z.boolean().catch(true),
@@ -213,7 +212,7 @@ function Display() {
               presentationLocked={presenting}
               textScale={textScale}
               traffic={true}
-              packetDisplay={prefs.packetDisplay}
+              packetDisplay="auto"
               packetSize={6}
               packetNames={prefs.packetNames}
               nodeReactions={prefs.nodeReactions}
@@ -272,24 +271,6 @@ function Display() {
                     ×
                   </button>
                 </div>
-                <label>Packet animation</label>
-                <select
-                  aria-label="Packet animation"
-                  value={prefs.packetDisplay}
-                  onChange={(event) =>
-                    void navigate({
-                      search: (old) => ({
-                        ...old,
-                        packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value),
-                      }),
-                      replace: true,
-                    })
-                  }
-                >
-                  <option value="auto">3D models / outlined pulses</option>
-                  <option value="pulse">Outlined pulses only</option>
-                  <option value="off">Off (keep links)</option>
-                </select>
                 <label>
                   <input
                     type="checkbox"

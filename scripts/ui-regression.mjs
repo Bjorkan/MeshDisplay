@@ -458,7 +458,7 @@ try {
         })
         await ready(
           page,
-          '/?quality=quality&orbit=false#map=16.3/57.78005/14.16028/-55/40',
+          '/?quality=quality&orbit=false&packetDisplay=off#map=16.3/57.78005/14.16028/-55/40',
           fixture.site.name,
         )
         await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
@@ -509,27 +509,12 @@ try {
           JSON.stringify(metrics, null, 2),
         )
         await page.getByRole('button', {name: 'Settings', exact: true}).click()
-        await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('off')
-        await page.waitForFunction(
-          () => {
-            const h = document.querySelector('.map-host')?.dataset
-            return (
-              h?.packetModels === '0' &&
-              h.packetPulses === '0' &&
-              h.nodeReactions === '0' &&
-              Number(h.linkCount) >= 2
-            )
-          },
-          undefined,
-          {timeout: 10000},
-        )
-        await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('pulse')
+        assert.equal(await page.getByRole('combobox', {name: 'Packet animation'}).count(), 0)
+        // The obsolete URL cannot disable packet models. Fresh traffic still
+        // animates while the settings panel is open.
         phase = 2
         await page.waitForFunction(
-          () => {
-            const h = document.querySelector('.map-host')?.dataset
-            return h?.packetModels === '0' && Number(h.packetPulses) >= 2
-          },
+          () => Number(document.querySelector('.map-host')?.dataset.packetModels) > 0,
           undefined,
           {timeout: 35000},
         )

@@ -22,3 +22,5 @@ Distant stations use 14 CSS-pixel chamfered markers (18 when selected), with a c
 Presentation is touch-first: only pointerdown wakes Explore. Mouse movement, wheel and keyboard alone never interrupt presentation. Terrain is always real DEM with fixed relief; the map shows live traffic only. Station bubbles, historical highlights and live-packet following are standard features, not preferences. World text scales with viewport resolution and packets retain the normal 64px nominal peak. Avoid adding controls for design defaults.
 
 Presentation is the default and only persistent mode. Explore is temporary and always returns after two minutes of inactivity, including open settings or station selection. Live traffic and the director are fixed, not toggles. No standalone orbit, station details panel, exit presentation or fullscreen controls. Resume presentation remains explicit. Browser-native fullscreen is unaffected.
+
+Packet models are a fixed part of the visual identity, not a configurable animation mode. Retain the automatic bounded pulse fallback only for small or over-budget packets and asset-loading failures.

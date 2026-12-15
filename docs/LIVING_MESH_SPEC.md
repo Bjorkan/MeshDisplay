@@ -440,3 +440,5 @@ Presentation wakes only on pointerdown (touch or mouse press); passive mouse mov
 ### Permanent presentation lifecycle (supersedes prior mode/exit proposals)
 
 Start in Presentation by default. A press enters temporary Explore; after 120 seconds without deliberate interaction, close settings, clear selection and resume the director, even if a panel is open. Hover does not reset the timer. Remove traffic, orbit, autopilot, station details, exit presentation, fullscreen and auto-resume controls. Ignore legacy kiosk/traffic/orbit/tour/autoResume URL preferences. Keep explicit Resume presentation, station selection and world-anchored bubbles. A selected station deep link opens temporary Explore under the same timer. The director alone controls automatic camera rotation.
+
+Packet models are always enabled (automatic model/pulse LOD); remove the Packet animation selector and ignore all legacy `packetDisplay` overrides. Maintain the existing performance budgets and reduced-motion behavior.
