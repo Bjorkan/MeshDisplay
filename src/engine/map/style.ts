@@ -7,8 +7,7 @@ export const DEM = 'elevation'
 export const RELIEF = 'relief-elevation'
 export const VECTOR = 'landscape'
 
-export const archiveSource = (url: string) =>
-  url.endsWith('.pmtiles') ? 'pmtiles://' + url : url
+export const archiveSource = (url: string) => (url.endsWith('.pmtiles') ? 'pmtiles://' + url : url)
 
 /** Original miniature-map palette; no satellite imagery or external glyph assets. */
 export function landscapeStyle(config: MapConfig): StyleSpecification {

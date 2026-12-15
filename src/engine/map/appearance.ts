@@ -58,7 +58,11 @@ export function weatherLayers(weather: Appearance['weather']): ModuleLayer[] {
   }
 }
 
-export function applyAppearance(map: LibreMap, trees: TreesLayer | undefined, appearance: Appearance) {
+export function applyAppearance(
+  map: LibreMap,
+  trees: TreesLayer | undefined,
+  appearance: Appearance,
+) {
   setTheme(map, appearance.theme, {sky: true})
   trees?.setSeason(appearance.season, {durationMs: 0})
   trees?.setSnow(appearance.weather === 'snow' || appearance.season === 'winter')

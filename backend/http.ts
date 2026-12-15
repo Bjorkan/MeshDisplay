@@ -90,7 +90,9 @@ export function createHttpHandler(deps: HttpDeps) {
     if (url.pathname === '/api/map/config' && req.method === 'GET')
       return Response.json(deps.mapConfig, {headers: NO_STORE})
     if (url.pathname.startsWith('/api/terrain/'))
-      return new Response('Legacy terrain API removed; use MapLibre TileJSON sources', {status: 410})
+      return new Response('Legacy terrain API removed; use MapLibre TileJSON sources', {
+        status: 410,
+      })
     if (url.pathname === '/live') {
       const origin = req.headers.get('origin')
       if (origin && !deps.apiOnly) {

@@ -27,7 +27,9 @@ const schema = z.object({
     .default('true')
     .transform((v) => !['', '0', 'false', 'no'].includes(v.toLowerCase())),
   MAP_WOODLAND_URL: z.union([z.literal(''), publicTileJsonUrl]).default(DEFAULT_WOODLAND_URL),
-  MAP_INFRASTRUCTURE_URL: z.union([z.literal(''), publicTileJsonUrl]).default(DEFAULT_INFRASTRUCTURE_URL),
+  MAP_INFRASTRUCTURE_URL: z
+    .union([z.literal(''), publicTileJsonUrl])
+    .default(DEFAULT_INFRASTRUCTURE_URL),
   MAP_LANDMARKS_URL: z.union([z.literal(''), publicTileJsonUrl]).default(DEFAULT_LANDMARKS_URL),
   MAP_DEM_URL: publicTileJsonUrl.default(DEFAULT_DEM_URL),
   MAP_VECTOR_URL: publicTileJsonUrl.default(DEFAULT_VECTOR_URL),
