@@ -71,6 +71,7 @@ export type HttpDeps = {
   sourceState: SourceState
   detailsState: DetailsState
   mapConfig: MapConfig
+  cachedSnapshot?: () => string
 }
 
 /**
@@ -85,8 +86,14 @@ export function createHttpHandler(deps: HttpDeps) {
   ): Promise<Response | undefined> {
     const url = new URL(req.url)
     if (url.pathname === '/healthz') return healthResponse(deps.detailsState)
-    if (url.pathname === '/api/snapshot' && req.method === 'GET')
+    if (url.pathname === '/api/snapshot' && req.method === 'GET') {
+      if (deps.cachedSnapshot) {
+        return new Response(deps.cachedSnapshot(), {
+          headers: {...NO_STORE, 'Content-Type': 'application/json'},
+        })
+      }
       return snapshotResponse(deps.sourceState)
+    }
     if (url.pathname === '/api/map/config' && req.method === 'GET')
       return Response.json(deps.mapConfig, {headers: NO_STORE})
     if (url.pathname.startsWith('/api/terrain/'))

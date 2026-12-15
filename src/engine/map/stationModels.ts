@@ -171,6 +171,7 @@ class StationLandmarksModule implements LayerModule {
     // frames never rewrite instances or the shared placement registry.
     map.on('move', this.invalidate)
     map.on('moveend', this.invalidate)
+    map.on('resize', this.invalidate)
     map.on('sourcedata', this.sourceChanged)
   }
 
@@ -218,6 +219,7 @@ class StationLandmarksModule implements LayerModule {
     this.attached = false
     this.map?.off('move', this.invalidate)
     this.map?.off('moveend', this.invalidate)
+    this.map?.off('resize', this.invalidate)
     this.map?.off('sourcedata', this.sourceChanged)
     this.elevationSamples.clear()
     this.retryAfter.clear()

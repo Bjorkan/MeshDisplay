@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,
 CREATE INDEX IF NOT EXISTS observations_time ON observations(time);
 CREATE INDEX IF NOT EXISTS observations_packet ON observations(packetHash);
 CREATE INDEX IF NOT EXISTS observations_observer ON observations(observerId,time);
+CREATE INDEX IF NOT EXISTS packets_last_heard ON packets(lastHeard DESC);
+CREATE INDEX IF NOT EXISTS observers_last_seen ON observers(lastSeen DESC);
 CREATE TABLE IF NOT EXISTS neighbors(observerId TEXT NOT NULL,peerId TEXT NOT NULL,time INTEGER NOT NULL,snr REAL,PRIMARY KEY(observerId,peerId));
 CREATE INDEX IF NOT EXISTS neighbors_time ON neighbors(time);
 CREATE TABLE IF NOT EXISTS observer_nodes(observerUuid TEXT PRIMARY KEY,nodeId TEXT NOT NULL,time INTEGER NOT NULL);
@@ -56,6 +58,9 @@ if (
 ) {
   db.exec('ALTER TABLE observations ADD COLUMN resolvedPath TEXT')
 }
+
+db.exec(`CREATE INDEX IF NOT EXISTS observations_conflicts ON observations(packetHash,time)
+WHERE resolvedConfidence IN ('ambiguous','conflict')`)
 
 const upNode = db.query(
   `INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET uuid=coalesce(excluded.uuid,nodes.uuid),name=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.name ELSE nodes.name END,kind=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.kind ELSE nodes.kind END,lat=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lat ELSE nodes.lat END,lon=CASE WHEN excluded.advertTs>=nodes.advertTs THEN excluded.lon ELSE nodes.lon END,lastSeen=max(nodes.lastSeen,excluded.lastSeen),advertTs=max(nodes.advertTs,excluded.advertTs)`,
@@ -396,6 +401,16 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     .all()
     .map((o) => ({...o, presence: presenceOf(o.status, o.lastSeen, now)}))
   const byId = new Map(all.map((n) => [n.id, n]))
+  const nodeByUuid = new Map(
+    db.query<{uuid: string; id: string}, []>('SELECT uuid,id FROM nodes WHERE uuid IS NOT NULL')
+      .all()
+      .map((node) => [node.uuid, node.id]),
+  )
+  const associatedNodes = new Map(
+    db.query<{observerUuid: string; nodeId: string}, []>('SELECT observerUuid,nodeId FROM observer_nodes')
+      .all()
+      .map((row) => [row.observerUuid, row.nodeId]),
+  )
   // Reverse observer association: primary node id -> associated observer keys.
   // Built from the same trustworthy Beacon association the observer anchoring
   // below uses, so the frontend places accessories without guessing.
@@ -420,7 +435,7 @@ export function snapshot(source: Snapshot['source']): Snapshot {
       // Same-radio observer: trustworthy association where the observer key
       // is the node itself. The primary keeps its data and gains the
       // accessory; no fictitious independent node is created.
-      if (n.kind !== 'observer' && resolveObserverNode(o.uuid) === o.id) {
+      if (n.kind !== 'observer' && associatedNodes.get(o.uuid) === o.id) {
         const list = observerForNode.get(o.id) ?? []
         if (!list.includes(o.id)) list.push(o.id)
         observerForNode.set(o.id, list)
@@ -429,7 +444,7 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     }
     // Beacon-associated observer radio: the observer software runs on (or
     // next to) this node, so the node position anchors the observer.
-    const nodeId = resolveObserverNode(o.uuid)
+    const nodeId = associatedNodes.get(o.uuid)
     if (nodeId && byId.has(nodeId)) {
       const n = byId.get(nodeId)!
       byId.set(o.id, {
@@ -472,15 +487,7 @@ export function snapshot(source: Snapshot['source']): Snapshot {
   // 1-byte relayed hashes never reach storage. Every arch fades out over
   // LINK_WINDOW_MS unless a new packet refreshes the pair.
   const FULL_KEY = /^[0-9a-f]{64}$/i
-  const uuidToId = new Map<string, string | null>()
-  const nodeIdFor = (uuid: string): string | null => {
-    let id = uuidToId.get(uuid)
-    if (id === undefined) {
-      id = resolveNodeUuid(uuid)
-      uuidToId.set(uuid, id)
-    }
-    return id
-  }
+  const nodeIdFor = (uuid: string): string | null => nodeByUuid.get(uuid) ?? null
   const parsePath = (raw: string | null): [string, string | null][] => {
     if (!raw) return []
     try {

@@ -43,3 +43,24 @@ test('buildings are a single OpenFreeMap wall system', () => {
   expect(style.layers.some((layer) => layer.id === 'detailed-walls')).toBe(false)
   expect('detailed-buildings' in (style.sources || {})).toBe(false)
 })
+
+test('performance profile retains terrain and native buildings without heavy source layers', () => {
+  const config = mapConfigSchema.parse({
+    quality: 'performance',
+    terrainEnabled: true,
+    vectorEnabled: true,
+    woodlandUrl: 'https://example.com/woodland.pmtiles',
+    infrastructureUrl: 'https://example.com/infrastructure.pmtiles',
+    demUrl: DEFAULT_DEM_URL,
+    vectorUrl: DEFAULT_VECTOR_URL,
+    demAttribution: 'DEM',
+    vectorAttribution: 'Vector',
+    exaggeration: 1,
+  })
+  const style = landscapeStyle(config)
+  expect(style.terrain).toBeDefined()
+  expect(style.sources.woodland).toBeUndefined()
+  expect(style.sources['environment-infrastructure']).toBeUndefined()
+  expect(style.sources['relief-elevation']).toBeUndefined()
+  expect(style.layers.some((layer) => layer.id === 'building-blocks')).toBe(true)
+})

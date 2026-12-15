@@ -102,3 +102,31 @@ export type SnapshotWire = z.infer<typeof snapshotSchema>
 export function parseSnapshot(payload: unknown): SnapshotWire {
   return snapshotSchema.parse(payload)
 }
+
+/** Section-level deltas preserve the existing versioned HTTP snapshot contract. */
+export const snapshotDeltaSchema = z.object({
+  type: z.literal('snapshot-delta'),
+  version: z.literal(SNAPSHOT_VERSION),
+  baseGeneratedAt: z.number(),
+  generatedAt: z.number(),
+  changes: snapshotSchema.omit({version: true, generatedAt: true}).partial(),
+})
+
+export type SnapshotDelta = z.infer<typeof snapshotDeltaSchema>
+
+export function applySnapshotDelta(
+  current: import('./types').Snapshot | undefined,
+  payload: unknown,
+): import('./types').Snapshot | null {
+  const result = snapshotDeltaSchema.safeParse(payload)
+  if (!result.success || !current) return null
+  const delta = result.data
+  if (
+    current.version !== delta.version ||
+    current.generatedAt !== delta.baseGeneratedAt ||
+    delta.generatedAt <= current.generatedAt
+  ) {
+    return null
+  }
+  return {...current, ...delta.changes, generatedAt: delta.generatedAt}
+}

@@ -5,7 +5,7 @@ import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapEl
 import type {Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {localFrame} from '../geo/mapFrame'
-import {getStationPlacement} from './stationPlacement'
+import {getStationPlacement, stationPlacementVersion} from './stationPlacement'
 import {trafficFrameDelay} from './performance'
 import {tipHeightM} from './stationModelCatalogue'
 import type {MapConfig} from '../../shared/mapConfig'
@@ -46,6 +46,7 @@ export function stationLayer(
   let lastSample = -Infinity
   let dirty = true
   let previous: StationView | undefined
+  let placementVersion = -1
   const lastGood = new Map<string, {coordinate: string; height: number}>()
   const invalidate = () => {
     dirty = true
@@ -168,13 +169,16 @@ export function stationLayer(
       root.scale.setScalar(frame.origin.scale / origin.scale)
       const now = performance.now()
       const view = read()
+      const currentVersion = stationPlacementVersion()
       if (
         previous?.data.links !== view.data.links ||
         previous?.data.nodes !== view.data.nodes ||
-        previous?.traffic !== view.traffic
+        previous?.traffic !== view.traffic ||
+        placementVersion !== currentVersion
       )
         dirty = true
       previous = view
+      placementVersion = currentVersion
       if (dirty && now - lastSample >= 100) {
         lastSample = now
         dirty = false

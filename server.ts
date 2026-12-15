@@ -1,6 +1,8 @@
 import {resolve} from 'node:path'
 import {config, mapConfig} from './backend/config'
-import {closeDatabase, prune} from './backend/database'
+import {closeDatabase, prune, snapshot} from './backend/database'
+import {createSnapshotCache, snapshotDelta} from './backend/snapshotCache'
+import type {Snapshot} from './src/shared/types'
 import {createHttpHandler} from './backend/http'
 import {startBeaconSync} from './backend/beacon/sync'
 
@@ -20,6 +22,9 @@ let dirty = true
 const beacon = startBeaconSync(() => {
   dirty = true
 })
+const snapshots = createSnapshotCache(() => snapshot(beacon.state()))
+let published: Snapshot | undefined
+let connections = 0
 const http = createHttpHandler({
   apiOnly,
   root,
@@ -27,6 +32,7 @@ const http = createHttpHandler({
   sourceState: () => beacon.state(),
   detailsState: () => beacon.details(),
   mapConfig,
+  cachedSnapshot: () => snapshots.get().body,
 })
 prune()
 const server = Bun.serve({
@@ -37,8 +43,13 @@ const server = Bun.serve({
   },
   websocket: {
     open(ws) {
+      connections++
       ws.subscribe('changes')
       ws.send('changed')
+    },
+    close() {
+      connections = Math.max(0, connections - 1)
+      if (!connections) published = undefined
     },
     message() {},
     maxPayloadLength: 1024,
@@ -47,11 +58,17 @@ const server = Bun.serve({
   },
 })
 const notify = setInterval(() => {
-  if (dirty) {
-    dirty = false
-    server.publish('changes', 'changed')
-  }
-}, 500)
+  if (!connections) return
+  const now = Date.now()
+  if (!dirty && published && now - published.generatedAt < 5000) return
+  dirty = false
+  const next = snapshots.get(true).snapshot
+  // Older clients treat every message as a notification; new clients can apply
+  // a delta only against the exact HTTP or previous websocket generation.
+  const message = published ? JSON.stringify(snapshotDelta(published, next)) : 'changed'
+  published = next
+  server.publish('changes', message.length < 60000 ? message : 'changed')
+}, 1000)
 const maintenance = setInterval(prune, 3600000)
 let stopping = false
 async function stop() {

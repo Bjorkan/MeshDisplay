@@ -3,7 +3,7 @@ import {ClientOnly, createFileRoute} from '@tanstack/react-router'
 import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
 import {z} from 'zod'
 import {FocusCard, resolveFocus} from '../components/FocusCard'
-import {parseSnapshot} from '../shared/api'
+import {applySnapshotDelta, parseSnapshot} from '../shared/api'
 import {mapConfigSchema} from '../shared/mapConfig'
 import {qualitySchema} from '../shared/quality'
 import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
@@ -79,7 +79,18 @@ function Display() {
         (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/live',
       )
       socket.onopen = () => setLive(true)
-      socket.onmessage = () => {
+      socket.onmessage = (event) => {
+        if (typeof event.data === 'string' && event.data !== 'changed') {
+          try {
+            const next = applySnapshotDelta(client.getQueryData<Snapshot>(key), JSON.parse(event.data))
+            if (next) {
+              client.setQueryData<Snapshot>(key, next)
+              return
+            }
+          } catch {
+            // Malformed or out-of-sequence messages recover via the full HTTP snapshot.
+          }
+        }
         if (refresh !== undefined) return
         refresh = setTimeout(() => {
           refresh = undefined
