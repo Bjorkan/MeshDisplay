@@ -36,7 +36,7 @@ export function updateRegionBoundary(iata: string, geometry: RegionBoundary['geo
 export function boundariesForScope(scope: string) {
   const codes = scope && scope !== 'all' ? scope.split(',') : []
   return {
-    boundaries: codes.flatMap(code => boundaries.has(code) ? [boundaries.get(code)!] : []),
-    missing: codes.filter(code => !boundaries.has(code)),
+    boundaries: codes.flatMap((code) => (boundaries.has(code) ? [boundaries.get(code)!] : [])),
+    missing: codes.filter((code) => !boundaries.has(code)),
   }
 }

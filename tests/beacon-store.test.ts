@@ -750,7 +750,9 @@ test('regional snapshots and live events use actual reception IATA, including a 
   const both = snapshot('connected', false, 'JKG,STO')
   expect(a.nodes.some((n) => n.id === east)).toBe(false)
   expect(a.qualityLinks?.find((link) => [link.from, link.to].includes(west))?.quality?.snr).toBe(8)
-  expect(b.qualityLinks?.find((link) => [link.from, link.to].includes(west))?.quality?.snr).toBe(-12)
+  expect(b.qualityLinks?.find((link) => [link.from, link.to].includes(west))?.quality?.snr).toBe(
+    -12,
+  )
   expect(a.directorSubjects).toBeUndefined()
   expect(b.nodes.some((n) => n.id === east)).toBe(true)
   expect(a.recent.some((r) => r.packetHash === jkg.packetHash)).toBe(true)
@@ -769,15 +771,24 @@ test('regional snapshots and live events use actual reception IATA, including a 
 
 test('MeshMapper enrichment is optional, persisted and filtered by its own IATA', () => {
   const id = 'ef'.repeat(32)
-  upsertNodes([nodeRow(beaconNode({
-    publicKey: id,
-    iatas: [{iata: 'JKG', lastHeard: NOW}, {iata: 'GOT', lastHeard: NOW}],
-    radio: '869.618,62.5,8',
-    meshmapper: {iata: 'JKG', scopes: [{scope: 'se-jkp'}]},
-  }))])
+  upsertNodes([
+    nodeRow(
+      beaconNode({
+        publicKey: id,
+        iatas: [
+          {iata: 'JKG', lastHeard: NOW},
+          {iata: 'GOT', lastHeard: NOW},
+        ],
+        radio: '869.618,62.5,8',
+        meshmapper: {iata: 'JKG', scopes: [{scope: 'se-jkp'}]},
+      }),
+    ),
+  ])
   upsertNodes([nodeRow(beaconNode({publicKey: id, iatas: [{iata: 'JKG', lastHeard: NOW}]}))])
-  expect(snapshot('connected', false, 'JKG').nodes.find((n) => n.id === id)?.details)
-    .toMatchObject({radio: '869.618,62.5,8', meshmapper: {iata: 'JKG', scopes: ['se-jkp']}})
-  expect(snapshot('connected', false, 'GOT').nodes.find((n) => n.id === id)?.details?.meshmapper)
-    .toBeUndefined()
+  expect(snapshot('connected', false, 'JKG').nodes.find((n) => n.id === id)?.details).toMatchObject(
+    {radio: '869.618,62.5,8', meshmapper: {iata: 'JKG', scopes: ['se-jkp']}},
+  )
+  expect(
+    snapshot('connected', false, 'GOT').nodes.find((n) => n.id === id)?.details?.meshmapper,
+  ).toBeUndefined()
 })

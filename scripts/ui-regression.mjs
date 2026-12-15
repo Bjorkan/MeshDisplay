@@ -681,7 +681,7 @@ try {
     await page.locator('.display.presenting').waitFor()
     await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
     assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
-    assert.ok(await page.locator('.miniature-label:not([hidden])').count() <= 8)
+    assert.ok((await page.locator('.miniature-label:not([hidden])').count()) <= 8)
     const bookmark = new URL(page.url()).hash
     await page.mouse.move(400, 300)
     await page.mouse.wheel(0, -180)

@@ -15,12 +15,13 @@ const COLOR = '#b7c8ff'
 export function replayParticipants(highlight: PacketHighlight, nodes: Node[]) {
   const owners = new Map(nodes.map((node) => [node.id, node.assoc ?? node.id]))
   const ids = new Set(highlight.route.flatMap((leg) => [leg.from, leg.to]))
-  if (highlight.kind === 'observers')
-    for (const id of highlight.observerIds) ids.add(id)
-  return new Set([...ids].flatMap((id) => {
-    const owner = owners.get(id)
-    return owner === undefined ? [] : [owner]
-  }))
+  if (highlight.kind === 'observers') for (const id of highlight.observerIds) ids.add(id)
+  return new Set(
+    [...ids].flatMap((id) => {
+      const owner = owners.get(id)
+      return owner === undefined ? [] : [owner]
+    }),
+  )
 }
 
 export function replayFrame(highlight: PacketHighlight, nodes: Node[], frame: Frame) {
@@ -62,7 +63,8 @@ export function replayRange(
   const horizontal = vertical * Math.max(0.01, aspect)
   return Math.max(
     600,
-    60 + Math.max((bounds.halfWidthM + 60) / horizontal, (bounds.halfHeightM + 60) / vertical) * 1.16,
+    60 +
+      Math.max((bounds.halfWidthM + 60) / horizontal, (bounds.halfHeightM + 60) / vertical) * 1.16,
   )
 }
 
@@ -222,7 +224,8 @@ export class HistoricalReplay {
     )
     const scale = size * (0.5 + 0.5 * Math.sin(Math.PI * sample.t))
     this.models.begin()
-    const modelled = sample.moving &&
+    const modelled =
+      sample.moving &&
       this.models.add(this.payloadType, this.point, sample.t, scale, camera.position)
     this.models.end()
     this.packet.scale.setScalar(scale)

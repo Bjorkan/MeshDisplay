@@ -263,7 +263,12 @@ export function startBeaconSync(
       lastPollAt: null,
       diagnostics: readDiagnostics(),
     })
-    return {state: () => 'unconfigured' as const, details, ensureBorders: (_scope: string) => {}, stop: async () => {}}
+    return {
+      state: () => 'unconfigured' as const,
+      details,
+      ensureBorders: (_scope: string) => {},
+      stop: async () => {},
+    }
   }
 
   const iatas =
@@ -303,12 +308,14 @@ export function startBeaconSync(
             borderDue.set(code, Date.now() + 86400000)
             onChange()
           } else if (error instanceof BeaconHttpError && error.status === 429) {
-            borderDue.set(code, Date.now() + Math.max(600,error.retryAfterSec ?? 0)*1000)
+            borderDue.set(code, Date.now() + Math.max(600, error.retryAfterSec ?? 0) * 1000)
             break
           }
         }
       }
-    } finally { fetchingBorders = false }
+    } finally {
+      fetchingBorders = false
+    }
   }
   function ensureBorders(scope: string) {
     if (!scope || scope === 'all' || stopping) return
@@ -391,7 +398,9 @@ export function startBeaconSync(
         const candidates = explicit
           ? [await client.getChannel(explicit)]
           : await client.listPublicChannels().then((page) => (page.hasMore ? [] : page.items))
-        const approved = candidates.filter((channel) => approvedPublicChannel(channel, explicit || channel.id))
+        const approved = candidates.filter((channel) =>
+          approvedPublicChannel(channel, explicit || channel.id),
+        )
         publicVerifiedAt = Date.now()
         publicChannel = approved.length === 1 ? approved[0] : undefined
         if (!publicChannel) {
@@ -595,8 +604,13 @@ export function startBeaconSync(
     neighborCursor %= Math.max(1, neighborNodes.length)
   }
   async function refreshNodeDetails() {
-    if (stopping || enrichingNodes || !detailNodes.length ||
-      Date.now() < Math.max(notBefore, nodeDetailNotBefore)) return
+    if (
+      stopping ||
+      enrichingNodes ||
+      !detailNodes.length ||
+      Date.now() < Math.max(notBefore, nodeDetailNotBefore)
+    )
+      return
     enrichingNodes = true
     try {
       // Bounded background directory enrichment, never an API call per frame.

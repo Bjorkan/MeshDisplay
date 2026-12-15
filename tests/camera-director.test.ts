@@ -214,9 +214,10 @@ test('active city holds while radio traffic continues, leaves after 30 seconds o
     const frames = continuing ? 3000 : 300
     for (let i = 0; i < frames - 1; i++) {
       const at = now + i * 100
-      const links = continuing && i % 100 === 0
-        ? snapshot.links.map((link) => ({...link, time: at}))
-        : snapshot.links
+      const links =
+        continuing && i % 100 === 0
+          ? snapshot.links.map((link) => ({...link, time: at}))
+          : snapshot.links
       stop = director.advance(100, {...snapshot, links}, undefined, false, at)
       expect(stop).toBeUndefined()
       if (continuing && i % 100 === 0) snapshot.links = links
@@ -316,9 +317,11 @@ test('automatic station visits exclude nodes unheard for 24 hours or more', () =
 test('stale radio neighbors are skipped even when old link evidence remains', () => {
   const director = new CameraDirector()
   const snapshot = {
-    ...data([node('a', 'repeater'),
+    ...data([
+      node('a', 'repeater'),
       {...node('b', 'repeater'), lon: 14.3, lastSeen: TEST_NOW - 86400000},
-      {...node('c', 'room'), lat: 57.8}]),
+      {...node('c', 'room'), lat: 57.8},
+    ]),
     links: [{id: 'ab', from: 'a', to: 'b', time: TEST_NOW, confidence: 'direct-advert' as const}],
   }
   expect(next(director, snapshot)).toMatchObject({kind: 'station', nodeId: 'a'})

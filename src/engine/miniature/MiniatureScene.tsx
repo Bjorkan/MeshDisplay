@@ -296,7 +296,7 @@ export function MiniatureScene(props: Props) {
           setStatus(config.terrainEnabled ? next : next === 'ready' ? 'disabled' : next)
       },
     )
-    const border = new RegionBorder(scene,frame,(x,z)=>chunks.height(x,z))
+    const border = new RegionBorder(scene, frame, (x, z) => chunks.height(x, z))
     const network = new MiniatureNetwork(
       frame,
       (x, z) => chunks.height(x, z),
@@ -480,7 +480,8 @@ export function MiniatureScene(props: Props) {
         const stop = director.advance(tourDt, view.data, packet, true)
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
-          const repeater = view.data.nodes.find((node) => node.id === stop.nodeId)?.kind === 'repeater'
+          const repeater =
+            view.data.nodes.find((node) => node.id === stop.nodeId)?.kind === 'repeater'
           startFlight(x, z, repeater ? REPEATER_FOCUS_RANGE : 650, 'tour', TOUR_PITCH.station)
           stationFocus = {id: stop.nodeId, keepBearing: false}
         } else if (stop?.kind === 'neighbor') {
@@ -665,8 +666,11 @@ export function MiniatureScene(props: Props) {
         sightCheckedAt = now
         const pose = readPose()
         const target = sightTarget(pose)
-        if (target && stationVisible(pose, target, sightHeight, sightBuildings) &&
-          Math.hypot(target.x - pose.x, target.z - pose.z) < 30) {
+        if (
+          target &&
+          stationVisible(pose, target, sightHeight, sightBuildings) &&
+          Math.hypot(target.x - pose.x, target.z - pose.z) < 30
+        ) {
           sightState = 'clear'
         } else {
           sightState = 'blocked'
@@ -675,8 +679,7 @@ export function MiniatureScene(props: Props) {
             if (motionPreference.matches) {
               applyPose(aim)
               sightState = 'clear'
-            }
-            else {
+            } else {
               // No new director stop: this is a local correction of the
               // current station shot, with the usual swept terrain gate.
               const focus = stationFocus
@@ -726,7 +729,10 @@ export function MiniatureScene(props: Props) {
           const pose = readPose()
           const target = stationFocus ? sightTarget(pose) : undefined
           const rotated = {...pose, bearing: pose.bearing + sample.radians}
-          if (stationFocus && (!target || !stationVisible(rotated, target, sightHeight, sightBuildings))) {
+          if (
+            stationFocus &&
+            (!target || !stationVisible(rotated, target, sightHeight, sightBuildings))
+          ) {
             cameraController.interrupt()
             orbiting = false
           } else {
@@ -812,7 +818,12 @@ export function MiniatureScene(props: Props) {
         view.textScale,
         touring ? director.neighborSubject : undefined,
         touring,
-        view.publicChat && !view.frozen && !flight && !following && !replay && (!touring || director.state === 'overview' || director.state === 'neighborhood'),
+        view.publicChat &&
+          !view.frozen &&
+          !flight &&
+          !following &&
+          !replay &&
+          (!touring || director.state === 'overview' || director.state === 'neighborhood'),
       )
       diagnostics()
       // Fixed city views still need a monotonic presentation clock.

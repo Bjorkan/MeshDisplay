@@ -35,13 +35,18 @@ export const beaconNodeSchema = z.object({
   supportsMultibytePaths: z.boolean().optional(),
   supportsMultibyteTraces: z.boolean().optional(),
   // MeshMapper metadata is an optional enrichment, never required for ingestion.
-  meshmapper: z.object({
-    iata: z.string().optional(),
-    fetchedAt: z.number().optional(),
-    carpeater: z.boolean().optional(),
-    defaultScope: z.object({name: z.string().optional(), state: z.string().optional()}).optional(),
-    scopes: z.array(z.object({scope: z.string()})).optional(),
-  }).nullish().catch(undefined),
+  meshmapper: z
+    .object({
+      iata: z.string().optional(),
+      fetchedAt: z.number().optional(),
+      carpeater: z.boolean().optional(),
+      defaultScope: z
+        .object({name: z.string().optional(), state: z.string().optional()})
+        .optional(),
+      scopes: z.array(z.object({scope: z.string()})).optional(),
+    })
+    .nullish()
+    .catch(undefined),
 })
 export type BeaconNode = z.infer<typeof beaconNodeSchema>
 

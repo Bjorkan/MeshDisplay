@@ -42,24 +42,39 @@ export function neighborSignal(data: Snapshot, subject: string, neighbor: string
     const to = owners.get(link.to)
     return (from === subject && to === neighbor) || (from === neighbor && to === subject)
   })
-  const best = matches.filter((link) => link.quality && (
-    link.quality.snr != null || link.quality.rssi != null
-  )).sort((a, b) =>
-    Number(b.quality?.source === 'receptions') - Number(a.quality?.source === 'receptions') ||
-    (b.quality?.lastSeen ?? 0) - (a.quality?.lastSeen ?? 0),
-  )[0]
+  const best = matches
+    .filter((link) => link.quality && (link.quality.snr != null || link.quality.rssi != null))
+    .sort(
+      (a, b) =>
+        Number(b.quality?.source === 'receptions') - Number(a.quality?.source === 'receptions') ||
+        (b.quality?.lastSeen ?? 0) - (a.quality?.lastSeen ?? 0),
+    )[0]
   if (!best?.quality) return {strength: 'Not measured'}
   const q = best.quality
-  const strength = q.snr == null ? 'SNR unknown' :
-    q.snr >= 5 ? 'Strong' : q.snr >= 0 ? 'Good' :
-    q.snr >= -5 ? 'Fair' : q.snr >= -10 ? 'Weak' : 'Very weak'
+  const strength =
+    q.snr == null
+      ? 'SNR unknown'
+      : q.snr >= 5
+        ? 'Strong'
+        : q.snr >= 0
+          ? 'Good'
+          : q.snr >= -5
+            ? 'Fair'
+            : q.snr >= -10
+              ? 'Weak'
+              : 'Very weak'
   return {
     strength,
     snr: q.snr,
     rssi: q.rssi,
     samples: q.samples,
     source: q.source,
-    direction: q.direction === 'directed' ? (owners.get(best.from) === subject ? 'To neighbor' : 'From neighbor') : 'Combined / unknown',
+    direction:
+      q.direction === 'directed'
+        ? owners.get(best.from) === subject
+          ? 'To neighbor'
+          : 'From neighbor'
+        : 'Combined / unknown',
     lastSeen: q.lastSeen,
   }
 }
@@ -67,10 +82,13 @@ export function neighborSignal(data: Snapshot, subject: string, neighbor: string
 function ageText(time: number, now: number) {
   if (!time || !Number.isFinite(time)) return 'Unknown'
   const seconds = Math.max(0, Math.floor((now - time) / 1000))
-  return seconds < 60 ? 'Just now' :
-    seconds < 3600 ? Math.floor(seconds / 60) + ' min ago' :
-    seconds < 86400 ? Math.floor(seconds / 3600) + ' h ago' :
-    Math.floor(seconds / 86400) + ' d ago'
+  return seconds < 60
+    ? 'Just now'
+    : seconds < 3600
+      ? Math.floor(seconds / 60) + ' min ago'
+      : seconds < 86400
+        ? Math.floor(seconds / 3600) + ' h ago'
+        : Math.floor(seconds / 86400) + ' d ago'
 }
 
 export function stationInfo(node: Node, data: Snapshot, now: number, neighborId?: string) {
@@ -91,8 +109,12 @@ export function stationInfo(node: Node, data: Snapshot, now: number, neighborId?
   let outgoing = 0
   const seen = new Set<string>()
   for (const event of data.trafficEvents ?? []) {
-    if (now - event.heardAt < 0 || now - event.heardAt > TRAFFIC_EVENT_WINDOW_MS ||
-      seen.has(event.id)) continue
+    if (
+      now - event.heardAt < 0 ||
+      now - event.heardAt > TRAFFIC_EVENT_WINDOW_MS ||
+      seen.has(event.id)
+    )
+      continue
     seen.add(event.id)
     if (members.has(event.to)) incoming++
     if (members.has(event.from)) outgoing++
@@ -107,9 +129,13 @@ export function stationInfo(node: Node, data: Snapshot, now: number, neighborId?
   ]
   if (observers[0]?.firmware) rows.push(['Observer firmware', observers[0].firmware])
   if (details?.radio) rows.push(['Radio', details.radio])
-  if (details?.minFirmwareVersion) rows.push(['Firmware evidence', details.minFirmwareVersion + ' minimum'])
+  if (details?.minFirmwareVersion)
+    rows.push(['Firmware evidence', details.minFirmwareVersion + ' minimum'])
   if (details?.supportsMultibytePaths !== undefined)
-    rows.push(['Multibyte paths', details.supportsMultibytePaths ? 'Supported' : 'Not reported supported'])
+    rows.push([
+      'Multibyte paths',
+      details.supportsMultibytePaths ? 'Supported' : 'Not reported supported',
+    ])
   const mesh: [string, string][] = []
   if (details?.meshmapper) {
     const m = details.meshmapper
@@ -121,18 +147,31 @@ export function stationInfo(node: Node, data: Snapshot, now: number, neighborId?
   const neighbor = neighborId && data.nodes.find((entry) => entry.id === neighborId)
   const signal = neighbor ? neighborSignal(data, owner, neighbor.id) : undefined
   const neighborRows: [string, string][] = []
-  if (neighbor && primary.lat != null && primary.lon != null &&
-    neighbor.lat != null && neighbor.lon != null) {
+  if (
+    neighbor &&
+    primary.lat != null &&
+    primary.lon != null &&
+    neighbor.lat != null &&
+    neighbor.lon != null
+  ) {
     const distance = offsetKm(neighbor, {lat: primary.lat, lon: primary.lon, radiusKm: 0})
-    neighborRows.push(['Distance (approx.)', Math.hypot(distance.eastKm, distance.northKm).toFixed(1) + ' km'])
+    neighborRows.push([
+      'Distance (approx.)',
+      Math.hypot(distance.eastKm, distance.northKm).toFixed(1) + ' km',
+    ])
   }
   if (signal) {
     neighborRows.push(['Link quality', signal.strength])
-    if ('snr' in signal && signal.snr != null) neighborRows.push(['SNR', signal.snr.toFixed(1) + ' dB'])
-    if ('rssi' in signal && signal.rssi != null) neighborRows.push(['RSSI', signal.rssi.toFixed(0) + ' dBm'])
+    if ('snr' in signal && signal.snr != null)
+      neighborRows.push(['SNR', signal.snr.toFixed(1) + ' dB'])
+    if ('rssi' in signal && signal.rssi != null)
+      neighborRows.push(['RSSI', signal.rssi.toFixed(0) + ' dBm'])
     if (signal.direction) neighborRows.push(['Direction', signal.direction])
     if (signal.source && signal.source !== 'unknown')
-      neighborRows.push(['Evidence', signal.source === 'receptions' ? 'Observed receptions' : 'Neighbor report'])
+      neighborRows.push([
+        'Evidence',
+        signal.source === 'receptions' ? 'Observed receptions' : 'Neighbor report',
+      ])
     if (signal.lastSeen) neighborRows.push(['Measured', ageText(signal.lastSeen, now)])
     if (signal.samples) neighborRows.push(['Samples', String(signal.samples)])
   }

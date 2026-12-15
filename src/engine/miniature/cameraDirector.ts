@@ -73,8 +73,7 @@ export class CameraDirector {
   private neighborhoodShown = false
   private lastNeighborhood: string[] = []
   private city:
-    | {ids: string[]; quietMs: number; latest: number | undefined; snapshot?: Snapshot}
-    | undefined
+    {ids: string[]; quietMs: number; latest: number | undefined; snapshot?: Snapshot} | undefined
   private replayShown = false
   private nextHighlight: PacketHighlight['kind'] = 'distance'
   private readonly replayed = new Map<string, number>()
@@ -187,7 +186,9 @@ export class CameraDirector {
       this.neighborsPlanned = true
       const node = data.nodes.find((entry) => entry.id === this.subject)
       if (positioned(node) && recentlyHeard(node, now) && node.kind === 'repeater') {
-        this.neighborQueue = repeaterNeighbors(data, node.id, (neighbor) => recentlyHeard(neighbor, now)).map((neighbor) => ({
+        this.neighborQueue = repeaterNeighbors(data, node.id, (neighbor) =>
+          recentlyHeard(neighbor, now),
+        ).map((neighbor) => ({
           kind: 'neighbor',
           nodeId: node.id,
           neighborId: neighbor.id,

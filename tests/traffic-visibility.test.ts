@@ -81,7 +81,12 @@ test('miniature shows one arc per pair in the most recent packet direction', () 
     ],
   } as Snapshot
   const candidates = visibleTrafficCandidates(
-    data, 102, (id) => id === 'a' ? a : b, () => true, 20, true,
+    data,
+    102,
+    (id) => (id === 'a' ? a : b),
+    () => true,
+    20,
+    true,
   )
   expect(candidates.map(({key}) => key)).toEqual(['b>a'])
   expect(candidates[0].curve.v0.equals(b)).toBe(true)

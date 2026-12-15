@@ -32,13 +32,15 @@ export const stationDetailsSchema = z.object({
   minFirmwareVersion: z.string().max(80).optional(),
   supportsMultibytePaths: z.boolean().optional(),
   supportsMultibyteTraces: z.boolean().optional(),
-  meshmapper: z.object({
-    iata: z.string().regex(/^[A-Z0-9]{3}$/),
-    fetchedAt: z.number().optional(),
-    carpeater: z.boolean().optional(),
-    defaultScope: z.string().max(80).optional(),
-    scopes: z.array(z.string().max(80)).max(12).optional(),
-  }).optional(),
+  meshmapper: z
+    .object({
+      iata: z.string().regex(/^[A-Z0-9]{3}$/),
+      fetchedAt: z.number().optional(),
+      carpeater: z.boolean().optional(),
+      defaultScope: z.string().max(80).optional(),
+      scopes: z.array(z.string().max(80)).max(12).optional(),
+    })
+    .optional(),
 })
 const nodeSchema = z.object({
   id: z.string(),
@@ -169,7 +171,17 @@ export const snapshotSchema = z.object({
   site: siteSchema,
   boundaries: z.array(regionBoundarySchema).max(256).optional(),
   boundaryFallbackIds: z.array(z.string()).max(500).optional(),
-  publicMessages: z.array(z.object({ref: z.string(), firstHeard: z.number(), sender: z.string().max(80).optional(), preview: z.string().max(120)})).max(100).optional(),
+  publicMessages: z
+    .array(
+      z.object({
+        ref: z.string(),
+        firstHeard: z.number(),
+        sender: z.string().max(80).optional(),
+        preview: z.string().max(120),
+      }),
+    )
+    .max(100)
+    .optional(),
   source: z.enum(['unconfigured', 'connecting', 'connected', 'offline']),
   nodes: z.array(nodeSchema),
   observers: z.array(observerSchema),

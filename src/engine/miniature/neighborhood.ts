@@ -75,7 +75,7 @@ function recentPairs(data: Snapshot, now: number): RadioPair[] {
   const pairs = new Map<string, RadioPair>()
   for (const link of [...(data.links ?? []), ...(data.trafficEvents ?? [])]) {
     const time =
-      'heardAt' in link ? link.heardAt : link.trafficAt ?? (link.persistent ? null : link.time)
+      'heardAt' in link ? link.heardAt : (link.trafficAt ?? (link.persistent ? null : link.time))
     if (time == null || time > now || now - time > LINK_WINDOW_MS) continue
     const from = nodes.get(link.from)
     const to = nodes.get(link.to)
@@ -85,8 +85,7 @@ function recentPairs(data: Snapshot, now: number): RadioPair[] {
     if (a === b || !nodes.has(a) || !nodes.has(b)) continue
     const [first, second] = [a, b].sort()
     const key = first + '>' + second
-    if ((pairs.get(key)?.time ?? -Infinity) < time)
-      pairs.set(key, {a: first, b: second, time})
+    if ((pairs.get(key)?.time ?? -Infinity) < time) pairs.set(key, {a: first, b: second, time})
   }
   return [...pairs.values()]
 }
@@ -166,8 +165,13 @@ export function chooseTourNeighborhood(
     group.nodeIds.filter((id) => previous.includes(id)).length < group.nodeIds.length / 2
   const preferred = active.find(novel) ?? active[0]
   if (preferred) return preferred
-  const recent = data.nodes.filter((node) => Number.isFinite(node.lastSeen) &&
-    node.lastSeen > 0 && node.lastSeen <= now && now - node.lastSeen < 86400000)
+  const recent = data.nodes.filter(
+    (node) =>
+      Number.isFinite(node.lastSeen) &&
+      node.lastSeen > 0 &&
+      node.lastSeen <= now &&
+      now - node.lastSeen < 86400000,
+  )
   const quiet = recent.flatMap((node) => {
     const cluster = chooseNeighborhood(recent, node.id, 5000)
     return cluster ? [cluster] : []

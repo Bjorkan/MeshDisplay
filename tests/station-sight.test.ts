@@ -1,5 +1,9 @@
 import {expect, test} from 'bun:test'
-import {cameraPosition, CameraFlight, type CameraPose} from '../src/engine/miniature/cameraController'
+import {
+  cameraPosition,
+  CameraFlight,
+  type CameraPose,
+} from '../src/engine/miniature/cameraController'
 import {chooseStationView, stationVisible} from '../src/engine/miniature/stationSight'
 
 const pose: CameraPose = {x: 0, y: 0, z: 0, range: 900, bearing: 0, pitch: Math.PI * 0.4}
@@ -17,7 +21,8 @@ test('clear eye position does not imply a clear view across a ridge', () => {
 })
 
 test('surrounding ridge forces a higher view and neighbor bearing is preserved', () => {
-  const hill = (x: number, z: number) => (Math.hypot(x, z) > 180 && Math.hypot(x, z) < 320 ? 250 : 0)
+  const hill = (x: number, z: number) =>
+    Math.hypot(x, z) > 180 && Math.hypot(x, z) < 320 ? 250 : 0
   const view = chooseStationView(pose, target, hill, undefined, true)!
   expect(view.pitch).toBeLessThan(pose.pitch)
   expect(view.bearing).toBe(pose.bearing)

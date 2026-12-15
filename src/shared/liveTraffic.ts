@@ -48,13 +48,17 @@ export function trafficView(
   const links = mode === 'quality' ? (snapshot.qualityLinks ?? snapshot.links) : snapshot.links
   const byPair = new Map(links.map((link) => [link.from + '>' + link.to, link]))
   const ids = new Set(snapshot.nodes.map((node) => node.id))
-  const allowedLeg = boundaryLegFilter(snapshot.boundaries ?? [],snapshot.nodes,snapshot.boundaryFallbackIds)
+  const allowedLeg = boundaryLegFilter(
+    snapshot.boundaries ?? [],
+    snapshot.nodes,
+    snapshot.boundaryFallbackIds,
+  )
   const qualityByPair = new Map(
     (snapshot.qualityLinks ?? []).map((link) => [link.from + '>' + link.to, link.quality]),
   )
   if (mode === 'traffic') {
     for (const event of batch.events) {
-      if (!allowedLeg(event.from,event.to)) continue
+      if (!allowedLeg(event.from, event.to)) continue
       const key = event.from + '>' + event.to
       const old = byPair.get(key)
       if (old && old.time >= event.heardAt) continue
@@ -73,7 +77,7 @@ export function trafficView(
   return {
     ...snapshot,
     trafficGeneratedAt: batch.generatedAt,
-    trafficEvents: batch.events.filter((event) => allowedLeg(event.from,event.to)),
+    trafficEvents: batch.events.filter((event) => allowedLeg(event.from, event.to)),
     links:
       mode === 'quality'
         ? links
@@ -82,7 +86,7 @@ export function trafficView(
               (link) =>
                 ids.has(link.from) &&
                 ids.has(link.to) &&
-                allowedLeg(link.from,link.to) &&
+                allowedLeg(link.from, link.to) &&
                 (link.persistent || batch.generatedAt - link.time < LINK_WINDOW_MS),
             )
             .sort((a, b) => b.time - a.time),

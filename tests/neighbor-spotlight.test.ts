@@ -1,5 +1,9 @@
 import {expect, test} from 'bun:test'
-import {approachOpacity, neighborHop, SPOTLIGHT_HOP_MS} from '../src/engine/miniature/neighborSpotlight'
+import {
+  approachOpacity,
+  neighborHop,
+  SPOTLIGHT_HOP_MS,
+} from '../src/engine/miniature/neighborSpotlight'
 
 test('neighbor hop ends exactly at original ground and orientation', () => {
   expect(neighborHop(0).lift).toBe(0)

@@ -149,8 +149,7 @@ export function horizonLayers(tiles: Tile[], metres: number): Tile[][] {
       (a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2,
     )
   }
-  const inner =
-    centre.z - outerLevel >= 3 ? rectangle(centre.z - 2, tileExtent(tiles)) : undefined
+  const inner = centre.z - outerLevel >= 3 ? rectangle(centre.z - 2, tileExtent(tiles)) : undefined
   const outer = rectangle(outerLevel, tileExtent(inner ?? tiles))
   return inner ? [outer, inner] : [outer]
 }

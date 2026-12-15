@@ -171,16 +171,26 @@ export function createBeaconClient(config: BeaconClientConfig) {
   return {
     getInfo: (): Promise<BeaconInfo> => get('/info', {}, beaconInfoSchema),
     listIatas: () => get('/iatas', {}, z.array(regionSchema).max(256)),
-    getIataBorder: (iata: string) => get('/iatas/' + encodeURIComponent(iata) + '/border', {}, z.object({type: z.literal('Feature'), geometry: boundaryGeometrySchema}).nullable()),
+    getIataBorder: (iata: string) =>
+      get(
+        '/iatas/' + encodeURIComponent(iata) + '/border',
+        {},
+        z.object({type: z.literal('Feature'), geometry: boundaryGeometrySchema}).nullable(),
+      ),
     listPublicChannels: () =>
       get(
         '/channels',
         {hash: '11', keyKnown: 'true', limit: 50},
-        z.object({
-          items: z.array(beaconChannelSchema).max(50),
-          hasMore: z.boolean().optional(),
-          pagination: z.object({hasMore: z.boolean()}).optional(),
-        }).transform((page) => ({items: page.items, hasMore: page.pagination?.hasMore ?? page.hasMore ?? false})),
+        z
+          .object({
+            items: z.array(beaconChannelSchema).max(50),
+            hasMore: z.boolean().optional(),
+            pagination: z.object({hasMore: z.boolean()}).optional(),
+          })
+          .transform((page) => ({
+            items: page.items,
+            hasMore: page.pagination?.hasMore ?? page.hasMore ?? false,
+          })),
       ),
 
     listNodes: (opts: {
