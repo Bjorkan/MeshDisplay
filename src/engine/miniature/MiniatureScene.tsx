@@ -10,6 +10,7 @@ import {stationGeometrySignature} from '../map/performance'
 import {StationPresentation} from './stationPresentation'
 import {CameraController, CameraFlight, cameraPosition, type CameraPose} from './cameraController'
 import {CameraDirector} from './cameraDirector'
+import {chooseFollow, PacketFollow} from './packetFollow'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
@@ -26,6 +27,7 @@ type Props = PacketPresentation & {
   traffic: boolean
   orbit: boolean
   tour: boolean
+  packetFollow: boolean
   selectedId?: string
   onSelect: (id: string | null) => void
   onOrbitInterrupt: () => void
@@ -164,6 +166,7 @@ export function MiniatureScene(props: Props) {
     let orbitBlocked = false
     let orbiting = false
     let flight: CameraFlight | undefined
+    let following: PacketFollow | undefined
     let flightKind: 'manual' | 'tour' = 'manual'
     let lastFlightRequest = -Infinity
     let lastPresentationFrame = -Infinity
@@ -279,6 +282,7 @@ export function MiniatureScene(props: Props) {
       d.labelMode = latest.current.labels ? 'names' : 'dots'
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
+      d.cameraFollowing = String(!!following)
       d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
@@ -375,16 +379,48 @@ export function MiniatureScene(props: Props) {
         !latest.current.selectedId &&
         !motionPreference.matches &&
         !document.hidden
-      if (touring && !flight && !moving && !gesture) {
-        const stop = director.advance(tourDt, latest.current.data)
+      if (following && (!touring || !latest.current.packetFollow || !latest.current.traffic || latest.current.packetDisplay === 'off' || moving || gesture)) finishFollow()
+      if (touring && !flight && !following && !moving && !gesture) {
+        const view = latest.current
+        const packet =
+          view.packetFollow && view.traffic && view.packetDisplay !== 'off' &&
+          now - network.followSampledAt <= 250
+            ? chooseFollow(network.followSamples, view.data.trafficEvents ?? [], readPose())
+            : undefined
+        const stop = director.advance(tourDt, view.data, packet)
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
           startFlight(x, z, 650, 'tour')
+        } else if (stop?.kind === 'packet') {
+          targetHeight = undefined
+          cameraController.interrupt()
+          following = new PacketFollow(stop.subject, now)
         } else if (stop?.kind === 'overview') {
           const level = clamp(Math.log2(32000 / Math.max(1, radiusKm)), 5, 15)
           startFlight(0, 0, rangeFor(level), 'tour')
         }
         // The same render clock drives both shots and their hold periods.
+        invalidate()
+      }
+      if (following) {
+        const previous = readPose()
+        const next = following.advance(now, tourDt, previous, network.followSamples, network.followSampledAt)
+        // Follow only within the committed terrain cover. Do not request
+        // new tiles or descend towards an unverified surface for a short shot.
+        if (!next || !chunks.cameraReady(next.x, next.z, zoom(next.range))) finishFollow()
+        else {
+          const ground = chunks.cameraHeight(next.x, next.z)
+          const position = cameraPosition(next)
+          const prior = cameraPosition(previous)
+          let safe = ground !== null && next.y >= ground - 10
+          for (let i = 1; safe && i <= 4; i++) {
+            const t = i / 4
+            const altitude = chunks.cameraHeight(prior.x + (position.x - prior.x) * t, prior.z + (position.z - prior.z) * t)
+            safe = altitude !== null && prior.y + (position.y - prior.y) * t >= altitude + 220
+          }
+          if (safe) applyPose(next)
+          else finishFollow()
+        }
         invalidate()
       }
       if (flight && !document.hidden) {
@@ -447,6 +483,7 @@ export function MiniatureScene(props: Props) {
       // not route this programmatic update through the manual gesture handler.
       if (
         flight ||
+        following ||
         moving ||
         gesture ||
         wheelGoal !== undefined ||
@@ -612,6 +649,12 @@ export function MiniatureScene(props: Props) {
       if (!gesture && wheelGoal === undefined) settle = setTimeout(settled, 180)
       invalidate()
     }
+    function finishFollow() {
+      if (!following) return
+      following = undefined
+      director.complete(true)
+      invalidate()
+    }
     function cancelFlight() {
       if (!flight) return
       if (flightKind === 'tour') director.complete(false)
@@ -643,6 +686,7 @@ export function MiniatureScene(props: Props) {
       invalidate()
     }
     function interruptOrbit() {
+      finishFollow()
       cancelFlight()
       cameraController.interrupt()
       orbiting = false
@@ -655,6 +699,7 @@ export function MiniatureScene(props: Props) {
       invalidate()
     }
     function resetMotionClock() {
+      finishFollow()
       flight?.suspend()
       lastFrame = 0
       if (motionPreference.matches) cancelFlight()
@@ -715,6 +760,7 @@ export function MiniatureScene(props: Props) {
     const lost = (event: Event) => {
       event.preventDefault()
       contextLost = true
+      finishFollow()
       flight?.suspend()
       cameraController.interrupt()
       orbiting = false
@@ -733,6 +779,7 @@ export function MiniatureScene(props: Props) {
     function sync() {
       const p = latest.current
       if (lastTour !== p.tour) {
+        finishFollow()
         lastTour = p.tour
         tourBlocked = false
         if (!p.tour && flightKind === 'tour') cancelFlight()
@@ -842,6 +889,7 @@ export function MiniatureScene(props: Props) {
     props.nodeReactions,
     props.orbit,
     props.tour,
+    props.packetFollow,
   ])
   return (
     <div className="world" data-terrain={status}>

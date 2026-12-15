@@ -1,4 +1,5 @@
 import type {Node, Snapshot} from '../../shared/types'
+import type {FollowSubject} from './packetFollow'
 
 const KINDS = ['repeater', 'room', 'observer', 'companion'] as const
 const INTRO_MS = 12000
@@ -7,9 +8,11 @@ const SHOWCASE_MS = 25000
 const REST_MS = 8000
 
 export type TourStop =
-  {kind: 'overview'} | {kind: 'station'; nodeId: string; lon: number; lat: number}
+  | {kind: 'overview'}
+  | {kind: 'station'; nodeId: string; lon: number; lat: number}
+  | {kind: 'packet'; subject: FollowSubject}
 
-export type DirectorState = 'overview' | 'flight' | 'showcase' | 'rest'
+export type DirectorState = 'overview' | 'flight' | 'showcase' | 'rest' | 'packet-follow'
 
 function family(node: Node) {
   return node.kind === 'room_server' ? 'room' : node.kind
@@ -35,6 +38,7 @@ export class CameraDirector {
   private remaining = INTRO_MS
   private pending: TourStop | undefined
   private visits = 0
+  private followed = false
   private kindIndex = 0
   private order = 0
   private readonly visited = new Map<string, number>()
@@ -45,19 +49,24 @@ export class CameraDirector {
     this.remaining = INTRO_MS
     this.pending = undefined
     this.visits = 0
+    this.followed = false
     this.kindIndex = 0
     this.order = 0
     this.visited.clear()
   }
 
-  advance(dt: number, data: Snapshot): TourStop | undefined {
+  advance(dt: number, data: Snapshot, packet?: FollowSubject): TourStop | undefined {
     if (this.pending) return undefined
     this.remaining -= Math.min(100, Math.max(0, dt))
     if (this.remaining > 0) return undefined
     let stop: TourStop | undefined
     if (this.visits >= 3) {
       this.visits = 0
+      this.followed = false
       stop = {kind: 'overview'}
+    } else if (packet && !this.followed) {
+      this.followed = true
+      stop = {kind: 'packet', subject: packet}
     } else {
       stop = this.choose(data)
     }
@@ -67,7 +76,7 @@ export class CameraDirector {
       this.remaining = REST_MS
       return undefined
     }
-    this.state = 'flight'
+    this.state = stop.kind === 'packet' ? 'packet-follow' : 'flight'
     this.subject = undefined
     this.pending = stop
     return stop
@@ -77,6 +86,11 @@ export class CameraDirector {
     const stop = this.pending
     if (!stop) return
     this.pending = undefined
+    if (stop.kind === 'packet') {
+      this.state = 'rest'
+      this.remaining = REST_MS
+      return
+    }
     if (!arrived) {
       // A failed destination is also rotated out of the immediate schedule.
       if (stop.kind === 'station') this.visited.set(stop.nodeId, ++this.order)

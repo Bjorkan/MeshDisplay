@@ -72,3 +72,20 @@ test('empty or invalid networks rest instead of producing fictional destinations
   expect(next(d, data([{...node('a', 'room'), lat: null}]))).toBeUndefined()
   expect(d.state).toBe('rest')
 })
+
+
+test('a packet shot is opportunistic, bounded to once per tour cycle, and returns to rest', () => {
+  const d = new CameraDirector()
+  const snapshot = data([node('a', 'repeater')])
+  const subject = {ref: '1234567890abcdef@1', legId: 'hop'}
+  let stop: TourStop | undefined
+  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject)
+  expect(stop).toEqual({kind: 'packet', subject})
+  expect(d.state).toBe('packet-follow')
+  expect(d.advance(100, snapshot, subject)).toBeUndefined()
+  d.complete(true)
+  expect(d.state).toBe('rest')
+  stop = undefined
+  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject)
+  expect(stop).toMatchObject({kind: 'station', nodeId: 'a'})
+})

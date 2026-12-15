@@ -3,6 +3,7 @@ import type {Node, Snapshot} from '../../shared/types'
 import {stationBubbleContent} from './stationBubble'
 import {PacketLabels, type ScreenBox} from './packetLabels'
 import {NodeReactions} from './nodeReactions'
+import type {FollowSample} from './packetFollow'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {
@@ -93,6 +94,8 @@ export class MiniatureNetwork {
   private readonly growth = new LinkGrowth()
   private readonly labels = new Map<string, HTMLDivElement>()
   private readonly packetLabels: PacketLabels
+  readonly followSamples: FollowSample[] = []
+  followSampledAt = -Infinity
   private bubbleBox: ScreenBox | undefined
   private bubble: HTMLDivElement | undefined
   private bubbleKey = ''
@@ -502,6 +505,8 @@ export class MiniatureNetwork {
     )
       this.updateLinks(data, enabled)
     this.packets.ingest(data, enabled)
+    this.followSamples.length = 0
+    this.followSampledAt = performance.now()
     this.packetLabels.begin(
       data.nodes,
       enabled && settings.packetNames !== false,
@@ -531,7 +536,10 @@ export class MiniatureNetwork {
         return (size * focal) / depth
       },
       this.pathsDirty,
-      (event, position, t, extent) => this.packetLabels.sample(event, position, t, extent),
+      (event, position, t, extent) => {
+        this.packetLabels.sample(event, position, t, extent)
+        if (event.packetRef) this.followSamples.push({event, x: position.x, y: position.y, z: position.z, t})
+      },
       (event, phase, at) => this.reactions.record(event, phase, at),
     )
     this.pathsDirty = false

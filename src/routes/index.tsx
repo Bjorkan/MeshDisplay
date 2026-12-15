@@ -26,6 +26,7 @@ const search = z.object({
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
+  packetFollow: z.boolean().catch(true),
   autoResume: z.boolean().catch(true),
   bubbles: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
@@ -155,7 +156,8 @@ function Display() {
       | 'bubbles'
       | 'packetNames'
       | 'publicChat'
-      | 'nodeReactions',
+      | 'nodeReactions'
+      | 'packetFollow',
   ) =>
     void navigate({
       search: (old) => ({
@@ -267,6 +269,7 @@ function Display() {
               publicChat={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
               orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
               tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
+              packetFollow={prefs.packetFollow}
               selectedId={presenting ? undefined : prefs.selected}
               onSelect={select}
               onOrbitInterrupt={interruptOrbit}
@@ -371,6 +374,14 @@ function Display() {
                     onChange={() => toggle('bubbles')}
                   />
                   Station bubbles
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={prefs.packetFollow}
+                    onChange={() => toggle('packetFollow')}
+                  />
+                  Follow live packets during tours
                 </label>
                 <label>Link display</label>
                 <select
