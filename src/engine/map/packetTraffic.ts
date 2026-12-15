@@ -9,7 +9,7 @@ import {
 import type {Quality} from '../../shared/quality'
 import type {Snapshot, TrafficEvent} from '../../shared/types'
 import {PacketInstances} from './packetInstances'
-import {TrafficTimeline} from './trafficTimeline'
+import {TrafficTimeline, type HopReaction} from './trafficTimeline'
 
 export function packetCurve(a: THREE.Vector3 | undefined, b: THREE.Vector3 | undefined) {
   if (!a || !b || a.equals(b)) return undefined
@@ -113,13 +113,14 @@ export class PacketTraffic {
     extentPx: (point: THREE.Vector3, size: number) => number,
     refreshPaths = false,
     onVisible?: (event: TrafficEvent, point: THREE.Vector3, t: number, extent: number) => void,
+    onReaction?: HopReaction,
   ) {
     if (!this.hasWork && this.pulseCount === 0 && this.models.count === 0) return
     const budget = quality === 'performance' ? 8 : quality === 'balanced' ? 16 : 24
     this.points.material.size = packetPeakPx(settings.packetSize)
     this.models.begin()
     let pulses = 0
-    for (const {event, path, t} of this.timeline.sample(performance.now(), resolve, refreshPaths)) {
+    for (const {event, path, t} of this.timeline.sample(performance.now(), resolve, refreshPaths, settings.packetDisplay !== 'off' ? onReaction : undefined)) {
       if (settings.packetDisplay === 'off') continue
       path.getPointAt(t, this.point)
       const presentation = packetModelPresentation(settings.packetSize, extentPx(this.point, 1), t)

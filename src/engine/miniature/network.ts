@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type {Node, Snapshot} from '../../shared/types'
 import {stationBubbleContent} from './stationBubble'
 import {PacketLabels, type ScreenBox} from './packetLabels'
+import {NodeReactions} from './nodeReactions'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {
@@ -68,6 +69,8 @@ export class MiniatureNetwork {
   )
   private readonly viewportHeight = {value: 1}
   private readonly packets = new PacketTraffic(this.group, () => this.invalidate())
+  private readonly reactions = new NodeReactions(this.group)
+  private readonly observerAnchors = new Map<string, THREE.Vector3>()
   private readonly assets = new Map<string, StationAsset>()
   private readonly requested = new Set<string>()
   private readonly batches = new Map<string, THREE.InstancedMesh[]>()
@@ -159,6 +162,7 @@ export class MiniatureNetwork {
       return
     }
     this.placements.clear()
+    this.observerAnchors.clear()
     this.pathsDirty = true
     this.closeCount = 0
     const markerPositions: number[] = []
@@ -262,6 +266,8 @@ export class MiniatureNetwork {
           const observer = new THREE.Vector3(ax, altitude, az)
           if (assign(node.id + '#acc', 'observer', observer, yaw, factor)) {
             this.accessoryCount++
+            const anchor = observer.clone().add(new THREE.Vector3(0, tipHeightM('observer') * factor, 0))
+            for (const id of node.observerIds ?? []) this.observerAnchors.set(id, anchor)
             const cable = cableTransform(family, ground, observer, yaw, factor)
             if (cable) cables.push(cable)
           }
@@ -524,6 +530,7 @@ export class MiniatureNetwork {
       },
       this.pathsDirty,
       (event, position, t, extent) => this.packetLabels.sample(event, position, t, extent),
+      (event, phase, at) => this.reactions.record(event, phase, at),
     )
     this.pathsDirty = false
     const now = performance.now()
@@ -532,7 +539,15 @@ export class MiniatureNetwork {
       visual.reveal.value = advanceGrowth(visual.growth, this.packets.linkProgress(key), now)
       growing ||= visual.reveal.value < 1
     }
-    if (this.packets.hasWork || growing) this.invalidate()
+    const reacting = this.reactions.render(
+      now,
+      enabled && settings.packetDisplay !== 'off' && settings.nodeReactions !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      quality,
+      this.camera,
+      height,
+      (id) => this.observerAnchors.get(id) ?? this.placements.get(id)?.tip,
+    )
+    if (this.packets.hasWork || growing || reacting) this.invalidate()
   }
 
   positionLabels(width: number, height: number, data: Snapshot, subject?: string) {
@@ -676,6 +691,7 @@ export class MiniatureNetwork {
       linkReveal: Math.min(1, ...[...this.visuals.values()].map((visual) => visual.reveal.value)),
       packetModels: this.packets.count,
       packetLabels: this.packetLabels.count,
+      nodeReactions: this.reactions.count,
       packetAssetNames: this.packets.activeNames,
       packetPulses: this.packets.pulseCount,
       linkTriangles: this.visuals.size * RETRO_LINK_TRIANGLES,
@@ -696,6 +712,8 @@ export class MiniatureNetwork {
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
     this.packetLabels.dispose()
+    this.observerAnchors.clear()
+    this.reactions.dispose()
     this.packets.dispose()
     this.markers.geometry.dispose()
     this.markers.material.dispose()

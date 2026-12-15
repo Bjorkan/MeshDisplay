@@ -314,6 +314,7 @@ export function MiniatureScene(props: Props) {
       d.linkReveal = String(n.linkReveal)
       d.packetModels = String(n.packetModels)
       d.packetLabels = String(n.packetLabels)
+      d.nodeReactions = String(n.nodeReactions)
       d.packetAssetNames = n.packetAssetNames
       d.packetPulses = String(n.packetPulses)
       d.linkTriangles = String(n.linkTriangles)
@@ -804,6 +805,7 @@ export function MiniatureScene(props: Props) {
     props.packetSize,
     props.packetNames,
     props.publicChat,
+    props.nodeReactions,
     props.orbit,
     props.tour,
   ])

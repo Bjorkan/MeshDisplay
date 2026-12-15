@@ -30,6 +30,7 @@ export type PacketPresentation = {
   packetSize?: number
   packetNames?: boolean
   publicChat?: boolean
+  nodeReactions?: boolean
 }
 export function packetSizeM(value: number | undefined): number {
   return value != null && Number.isFinite(value) ? Math.min(12, Math.max(3, value)) : 6

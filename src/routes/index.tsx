@@ -22,6 +22,7 @@ const search = z.object({
   packetSize: z.number().min(3).max(12).catch(6),
   packetNames: z.boolean().catch(true),
   publicChat: z.boolean().catch(false),
+  nodeReactions: z.boolean().catch(true),
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
@@ -152,7 +153,8 @@ function Display() {
       | 'autoResume'
       | 'bubbles'
       | 'packetNames'
-      | 'publicChat',
+      | 'publicChat'
+    | 'nodeReactions',
   ) =>
     void navigate({
       search: (old) => ({
@@ -260,6 +262,7 @@ function Display() {
               packetDisplay={prefs.packetDisplay}
               packetSize={prefs.packetSize}
               packetNames={prefs.packetNames}
+              nodeReactions={prefs.nodeReactions}
               publicChat={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
               orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
               tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
@@ -419,6 +422,14 @@ function Display() {
                     onChange={() => toggle('publicChat')}
                   />
                   Public channel text (reported sender)
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={prefs.nodeReactions}
+                    onChange={() => toggle('nodeReactions')}
+                  />
+                  Station activity lights
                 </label>
                 <label>Packet size</label>
                 <select

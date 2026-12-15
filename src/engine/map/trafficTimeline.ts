@@ -9,9 +9,15 @@ const MIN_PACKET_SPACING_MS = 120
 const MAX_CHAIN_WAIT_MS = 60000
 const SEEN_TTL_MS = 60000
 
+export type HopPhase = 'departure' | 'arrival'
+export type HopReaction = (event: TrafficEvent, phase: HopPhase, at: number) => void
+
+const MAX_REACTION_LATENESS_MS = 400
+
 type Pending<T> = {
   event: TrafficEvent
   queuedAt: number
+  observed: boolean
   eligibleAt?: number
   startedAt?: number
   path?: T
@@ -91,11 +97,17 @@ export class TrafficTimeline<T> {
           ? {...event, metadata: newerPacketMetadata(event.metadata, metadata.get(event.packetRef))}
           : event,
         queuedAt: now,
+        observed: data.trafficEvents !== undefined,
       })
     }
   }
 
-  sample(now: number, resolve: (event: TrafficEvent) => T | undefined, refreshPaths = false) {
+  sample(
+    now: number,
+    resolve: (event: TrafficEvent) => T | undefined,
+    refreshPaths = false,
+    onReaction?: HopReaction,
+  ) {
     const active: {event: TrafficEvent; path: T; t: number}[] = []
     this.progress.clear()
     // Complete old hops first so their successor can start in this very frame.
@@ -104,6 +116,11 @@ export class TrafficTimeline<T> {
         (entry.startedAt !== undefined && now - entry.startedAt >= PACKET_DURATION_MS) ||
         now - entry.queuedAt > MAX_CHAIN_WAIT_MS
       ) {
+        if (entry.observed && entry.startedAt !== undefined) {
+          const arrival = entry.startedAt + PACKET_DURATION_MS
+          if (now >= arrival && now - arrival <= MAX_REACTION_LATENESS_MS)
+            onReaction?.(entry.event, 'arrival', arrival)
+        }
         this.pending.delete(id)
       }
     }
@@ -131,6 +148,7 @@ export class TrafficTimeline<T> {
         entry.path = path
         entry.startedAt = now
         this.lastStartByLink.set(link, now)
+        if (entry.observed) onReaction?.(entry.event, 'departure', now)
       }
       if (refreshPaths) entry.path = resolve(entry.event) ?? entry.path
       const t = (now - entry.startedAt) / PACKET_DURATION_MS
