@@ -14,6 +14,12 @@ const INTRO_MS = 12000
 const OVERVIEW_MS = 35000
 const SHOWCASE_MS = 25000
 const REST_MS = 8000
+export const STATION_VISIT_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+export function recentlyHeard(node: Node | undefined, now: number): node is Node {
+  return !!node && Number.isFinite(node.lastSeen) && node.lastSeen > 0 &&
+    node.lastSeen <= now && now - node.lastSeen < STATION_VISIT_MAX_AGE_MS
+}
 export const CITY_HOLD_MS = 180000
 export const CITY_QUIET_MS = 30000
 
@@ -175,8 +181,8 @@ export class CameraDirector {
     if (this.state === 'showcase' && this.subject && !this.neighborsPlanned) {
       this.neighborsPlanned = true
       const node = data.nodes.find((entry) => entry.id === this.subject)
-      if (positioned(node) && node.kind === 'repeater') {
-        this.neighborQueue = repeaterNeighbors(data, node.id).map((neighbor) => ({
+      if (positioned(node) && recentlyHeard(node, now) && node.kind === 'repeater') {
+        this.neighborQueue = repeaterNeighbors(data, node.id).filter((neighbor) => recentlyHeard(neighbor, now)).map((neighbor) => ({
           kind: 'neighbor',
           nodeId: node.id,
           neighborId: neighbor.id,
@@ -207,8 +213,8 @@ export class CameraDirector {
     const neighbor = this.neighborQueue.shift()
     if (
       neighbor &&
-      data.nodes.some((node) => node.id === neighbor.nodeId) &&
-      data.nodes.some((node) => node.id === neighbor.neighborId)
+      data.nodes.some((node) => node.id === neighbor.nodeId && recentlyHeard(node, now)) &&
+      data.nodes.some((node) => node.id === neighbor.neighborId && recentlyHeard(node, now))
     ) {
       this.pending = neighbor
       this.state = 'flight'
@@ -230,9 +236,9 @@ export class CameraDirector {
       const node = data.nodes.find((entry) => entry.id === this.deferredStation)
       const target = node?.assoc ? data.nodes.find((entry) => entry.id === node.assoc) : node
       this.deferredStation = undefined
-      if (node && positioned(target))
+      if (recentlyHeard(node, now) && positioned(target) && recentlyHeard(target, now))
         stop = {kind: 'station', nodeId: node.id, lon: target.lon, lat: target.lat}
-      else stop = this.choose(data)
+      else stop = this.choose(data, now)
     } else if (this.visits >= 3) {
       this.visits = 0
       this.followed = false
@@ -253,7 +259,7 @@ export class CameraDirector {
         const cluster = chooseTourNeighborhood(data, this.lastStation, this.lastNeighborhood, now)
         if (cluster) stop = {kind: 'neighborhood', ...cluster}
       }
-      stop ??= this.choose(data)
+      stop ??= this.choose(data, now)
     }
     if (!stop) {
       this.state = 'rest'
@@ -337,7 +343,7 @@ export class CameraDirector {
     return chosen
   }
 
-  private choose(data: Snapshot): TourStop | undefined {
+  private choose(data: Snapshot, now: number): TourStop | undefined {
     const nodes = new Map(data.nodes.map((node) => [node.id, node]))
     for (const id of this.visited.keys()) if (!nodes.has(id)) this.visited.delete(id)
     const activity = new Map<string, number>()
@@ -354,7 +360,7 @@ export class CameraDirector {
       // Associated observers use their verified primary position, not a
       // fabricated independent geographical location.
       const target = node.assoc ? nodes.get(node.assoc) : node
-      if (!positioned(target)) return []
+      if (!positioned(target) || !recentlyHeard(node, now) || !recentlyHeard(target, now)) return []
       return [{node, target}]
     })
     for (let offset = 0; offset < KINDS.length; offset++) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type {Node, PacketHighlight, Snapshot} from '../../shared/types'
-import {HistoricalReplay} from './historicalReplay'
+import {HistoricalReplay, replayParticipants} from './historicalReplay'
 import {stationInfo} from './stationBubble'
 import {InstanceSpotlight} from '../map/instanceSpotlight'
 import {approachOpacity, neighborHop} from './neighborSpotlight'
@@ -96,6 +96,7 @@ export class MiniatureNetwork {
   private readonly markerOwners = new Set<string>()
   private readonly spotlights = new Map<THREE.InstancedMesh, InstanceSpotlight>()
   private spotlightPair: {subject: string; neighbor: string; at: number} | undefined
+  private replayKeep: Set<string> | undefined
   private spotlightOpacity = 1
   private spotlightAt = 0
   private markerSpotKey = ''
@@ -151,7 +152,7 @@ export class MiniatureNetwork {
     private readonly assetReady: () => void,
   ) {
     this.packetLabels = new PacketLabels(host, camera, height)
-    this.replay = new HistoricalReplay(this.group, host)
+    this.replay = new HistoricalReplay(this.group, host, this.invalidate)
     this.group.add(this.markers)
     scene.add(this.group)
     this.markers.frustumCulled = false
@@ -587,6 +588,8 @@ export class MiniatureNetwork {
   }
 
   private linkSpotlight(from: string, to: string) {
+    // Even a live link between replay participants is not historical evidence.
+    if (this.replayKeep) return this.spotlightOpacity
     const pair = this.spotlightPair
     if (!pair) return 1
     const a = this.spotlightOwners.get(from) ?? from
@@ -644,25 +647,38 @@ export class MiniatureNetwork {
     this.spotlightEvidence!.material.opacity = 0.8 * (1 - this.spotlightOpacity)
   }
 
-  private applySpotlight(data: Snapshot, subject?: string, neighbor?: string) {
+  private applySpotlight(
+    data: Snapshot,
+    subject?: string,
+    neighbor?: string,
+    replay?: PacketHighlight,
+  ) {
     const now = performance.now()
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (this.spotlightData !== data) {
       this.spotlightData = data
       this.spotlightOwners = new Map(data.nodes.map((node) => [node.id, node.assoc ?? node.id]))
     }
+    if (replay) {
+      this.replayKeep = replayParticipants(replay, data.nodes)
+      this.spotlightPair = undefined
+    }
     const a = subject && this.spotlightOwners.get(subject)
     const b = neighbor && this.spotlightOwners.get(neighbor)
-    const active = !!a && !!b && a !== b
+    const active = !replay && !!a && !!b && a !== b
     if (active && (this.spotlightPair?.subject !== a || this.spotlightPair?.neighbor !== b))
       this.spotlightPair = {subject: a, neighbor: b, at: now}
-    const target = active ? 0 : 1
-    this.spotlightOpacity = reduced ? target :
+    const target = active || replay ? 0 : 1
+    // The historical route starts in isolation, not overlaid on live traffic.
+    this.spotlightOpacity = reduced || replay ? target :
       approachOpacity(this.spotlightOpacity, target, now - this.spotlightAt)
     this.spotlightAt = now
-    if (!active && this.spotlightOpacity === 1) this.spotlightPair = undefined
+    if (!active && !replay && this.spotlightOpacity === 1) {
+      this.spotlightPair = undefined
+      this.replayKeep = undefined
+    }
     const pair = this.spotlightPair
-    const keep = new Set(pair ? [pair.subject, pair.neighbor] : [])
+    const keep = this.replayKeep ?? new Set(pair ? [pair.subject, pair.neighbor] : [])
     const pose = active && pair && !reduced ? neighborHop(now - pair.at) : undefined
     const placement = pair && this.placements.get(pair.neighbor)
     let jump: {id: string; matrix: THREE.Matrix4} | undefined
@@ -707,8 +723,9 @@ export class MiniatureNetwork {
     subject?: string,
     textScale = 1,
     neighborId?: string,
+    replay?: PacketHighlight,
   ) {
-    this.applySpotlight(data, subject, neighborId)
+    this.applySpotlight(data, subject, neighborId, replay)
     this.viewportHeight.value = Math.max(1, height)
     if (
       enabled &&
@@ -722,7 +739,7 @@ export class MiniatureNetwork {
     this.followSampledAt = performance.now()
     this.packetLabels.begin(
       data.nodes,
-      enabled && settings.packetNames !== false,
+      enabled && !replay && settings.packetNames !== false,
       quality,
       subject,
       settings.publicChat === true,
@@ -756,7 +773,7 @@ export class MiniatureNetwork {
           this.followSamples.push({event, x: position.x, y: position.y, z: position.z, t})
       },
       (event, phase, at) => this.reactions.record(event, phase, at),
-      (event) => this.linkSpotlight(event.from, event.to) > 0.5,
+      (event) => !replay && this.linkSpotlight(event.from, event.to) > 0.5,
     )
     this.pathsDirty = false
     this.updateSpotlightEvidence(data)
@@ -780,6 +797,7 @@ export class MiniatureNetwork {
     const reacting = this.reactions.render(
       now,
       enabled &&
+        !replay &&
         settings.packetDisplay !== 'off' &&
         settings.nodeReactions !== false &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -827,12 +845,13 @@ export class MiniatureNetwork {
     )
     const point = new THREE.Vector3()
     const ray = new THREE.Vector3()
-    const budget = neighborId ? 1 : presenting ? (subject ? 3 : 8) : 20
+    const budget = this.replayKeep ? 20 : neighborId ? 1 : presenting ? (subject ? 3 : 8) : 20
     let count = 0
     for (const [id, label] of candidates) {
       const placement = this.placements.get(id)
       if (!placement || count >= budget || id === bubbleId ||
-        (neighborId && id !== neighborId)) {
+        (neighborId && id !== neighborId) ||
+        (this.replayKeep && !this.replayKeep.has(placement.node.assoc ?? id))) {
         label.hidden = true
         continue
       }

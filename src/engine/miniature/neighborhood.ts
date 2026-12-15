@@ -166,11 +166,13 @@ export function chooseTourNeighborhood(
     group.nodeIds.filter((id) => previous.includes(id)).length < group.nodeIds.length / 2
   const preferred = active.find(novel) ?? active[0]
   if (preferred) return preferred
-  const quiet = data.nodes.flatMap((node) => {
-    const cluster = chooseNeighborhood(data.nodes, node.id, 5000)
+  const recent = data.nodes.filter((node) => Number.isFinite(node.lastSeen) &&
+    node.lastSeen > 0 && node.lastSeen <= now && now - node.lastSeen < 86400000)
+  const quiet = recent.flatMap((node) => {
+    const cluster = chooseNeighborhood(recent, node.id, 5000)
     return cluster ? [cluster] : []
   })
-  return quiet.find(novel) ?? chooseNeighborhood(data.nodes, seedId) ?? quiet[0]
+  return quiet.find(novel) ?? chooseNeighborhood(recent, seedId) ?? quiet[0]
 }
 
 /** Timestamp of the latest observed internal radio leg, not a node heartbeat. */

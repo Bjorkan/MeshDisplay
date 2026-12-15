@@ -797,6 +797,7 @@ export function MiniatureScene(props: Props) {
         view.selectedId ?? director.subject,
         view.textScale,
         touring ? director.neighborSubject : undefined,
+        replayReady ? replay : undefined,
       )
       renderer.render(scene, camera)
       renderedFrames++

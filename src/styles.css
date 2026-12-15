@@ -943,3 +943,10 @@ select:focus-visible {
     padding: 9px;
   }
 }
+
+/* Pixel typography for every station name; numeric readings remain Rubik. */
+.miniature-label,
+.station-info-panel strong,
+.station-info-panel h3 {
+  font-family: var(--font-display);
+}

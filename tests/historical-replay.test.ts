@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {ReplayClock, replayFrame, replayRange} from '../src/engine/miniature/historicalReplay'
+import {ReplayClock, replayFrame, replayRange, replayParticipants} from '../src/engine/miniature/historicalReplay'
 import {frameAt} from '../src/engine/miniature/geometry'
 import type {Node, PacketHighlight} from '../src/shared/types'
 test('historical playback is sequential and does not catch up after stalls', () => {
@@ -35,4 +35,18 @@ test('overhead replay fits wide routes tightly without cropping portrait views',
   expect(wide).toBeLessThan(tall / 2)
   expect(wide * Math.tan(Math.PI / 9) * (16 / 9)).toBeGreaterThan(bounds.halfWidthM)
   expect(replayFrame(highlight, nodes.slice(0, 1), frameAt(14.2, 57.7))).toBeUndefined()
+})
+
+test('replay isolation retains only resolved participants and their real owner assemblies', () => {
+  const nodes: Node[] = ['a', 'b', 'c', 'd'].map((id) => ({
+    id, name: id, kind: 'repeater', lat: 57, lon: 14, lastSeen: 1,
+  }))
+  nodes.push({...nodes[0], id: 'observer', kind: 'observer', assoc: 'b'})
+  const highlight: PacketHighlight = {
+    kind: 'distance', packetRef: 'fixture', heardAt: 1, payloadType: 4,
+    distanceKm: 1, observerCount: 2, observerIds: ['observer', 'c'],
+    route: [{from: 'a', to: 'observer'}], sampled: false,
+  }
+  expect([...replayParticipants(highlight, nodes)].sort()).toEqual(['a', 'b'])
+  expect([...replayParticipants({...highlight, kind: 'observers'}, nodes)].sort()).toEqual(['a', 'b', 'c'])
 })

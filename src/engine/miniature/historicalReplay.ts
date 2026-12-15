@@ -2,12 +2,26 @@ import * as THREE from 'three'
 import type {Node, PacketHighlight} from '../../shared/types'
 import {packetAssetName} from '../../shared/packetModels'
 import {packetCurve} from '../map/packetTraffic'
+import {PacketInstances} from '../map/packetInstances'
 import {local, type Frame} from './geometry'
 
 const INTRO_MS = 1200
 const OUTRO_MS = 1800
 const MAX_ROUTE_MS = 15000
 const COLOR = '#b7c8ff'
+
+/** Keep the route endpoints and, for receiver highlights, the actual mapped
+ * receivers. An associated observer is rendered with its owning assembly. */
+export function replayParticipants(highlight: PacketHighlight, nodes: Node[]) {
+  const owners = new Map(nodes.map((node) => [node.id, node.assoc ?? node.id]))
+  const ids = new Set(highlight.route.flatMap((leg) => [leg.from, leg.to]))
+  if (highlight.kind === 'observers')
+    for (const id of highlight.observerIds) ids.add(id)
+  return new Set([...ids].flatMap((id) => {
+    const owner = owners.get(id)
+    return owner === undefined ? [] : [owner]
+  }))
+}
 
 export function replayFrame(highlight: PacketHighlight, nodes: Node[], frame: Frame) {
   const ids = new Set(highlight.route.flatMap((leg) => [leg.from, leg.to]))
@@ -95,12 +109,15 @@ export class HistoricalReplay {
     new THREE.BufferGeometry(),
     new THREE.PointsMaterial({color: COLOR, size: 12, sizeAttenuation: false, fog: false}),
   )
+  private readonly models: PacketInstances
+  private payloadType: number | null = null
   private readonly caption: HTMLDivElement
   private curves: THREE.QuadraticBezierCurve3[] = []
   private clock: ReplayClock | undefined
   private readonly point = new THREE.Vector3()
 
-  constructor(root: THREE.Group, host: HTMLElement) {
+  constructor(root: THREE.Group, host: HTMLElement, invalidate: () => void = () => {}) {
+    this.models = new PacketInstances(this.group, invalidate)
     this.group.add(this.route, this.packet, this.observers)
     root.add(this.group)
     this.group.visible = false
@@ -175,6 +192,12 @@ export class HistoricalReplay {
     this.caption.replaceChildren(title, info, note)
     this.caption.hidden = false
     this.clock = new ReplayClock(curves.length)
+    this.payloadType = highlight.payloadType
+    // Request the same payload-specific GLB used by live traffic during the intro.
+    this.models.begin()
+    this.models.add(this.payloadType, curves[0].v0, 0, 1, undefined)
+    this.models.begin()
+    this.models.end()
     this.group.visible = true
     this.packet.visible = false
     return true
@@ -197,13 +220,21 @@ export class HistoricalReplay {
           Math.max(1, height),
       ),
     )
-    this.packet.scale.setScalar(size * (0.5 + 0.5 * Math.sin(Math.PI * sample.t)))
-    this.packet.visible = sample.moving
+    const scale = size * (0.5 + 0.5 * Math.sin(Math.PI * sample.t))
+    this.models.begin()
+    const modelled = sample.moving &&
+      this.models.add(this.payloadType, this.point, sample.t, scale, camera.position)
+    this.models.end()
+    this.packet.scale.setScalar(scale)
+    this.packet.visible = sample.moving && !modelled
     return true
   }
 
   stop() {
     this.clock = undefined
+    this.models.begin()
+    this.models.end()
+    this.payloadType = null
     this.curves = []
     this.group.visible = false
     this.caption.hidden = true
@@ -211,6 +242,7 @@ export class HistoricalReplay {
 
   dispose() {
     this.stop()
+    this.models.dispose()
     this.group.removeFromParent()
     for (const item of [this.route, this.packet, this.observers]) {
       item.geometry.dispose()

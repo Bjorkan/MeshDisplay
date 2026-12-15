@@ -2,13 +2,14 @@ import {expect, test} from 'bun:test'
 import type {Node, Snapshot} from '../src/shared/types'
 import {CameraDirector, type TourStop} from '../src/engine/miniature/cameraDirector'
 
+const TEST_NOW = 100000000
 const node = (id: string, kind: string): Node => ({
   id,
   kind,
   name: id,
   lat: 57.7,
   lon: 14.2,
-  lastSeen: 1000,
+  lastSeen: TEST_NOW,
 })
 
 function data(nodes: Node[]) {
@@ -17,7 +18,7 @@ function data(nodes: Node[]) {
 
 function next(director: CameraDirector, snapshot: Snapshot): TourStop | undefined {
   for (let i = 0; i < 500; i++) {
-    const stop = director.advance(100, snapshot)
+    const stop = director.advance(100, snapshot, undefined, false, TEST_NOW)
     if (stop) return stop
   }
 }
@@ -28,7 +29,7 @@ test('the director alternates actual infrastructure types and returns to overvie
   for (const id of ['a', 'b', 'c']) {
     expect(next(d, snapshot)).toMatchObject({kind: 'station', nodeId: id})
     expect(d.subject).toBeUndefined()
-    expect(d.advance(100, snapshot)).toBeUndefined()
+    expect(d.advance(100, snapshot, undefined, false, TEST_NOW)).toBeUndefined()
     d.complete(true)
     expect(d.subject).toBe(id)
     expect(d.state).toBe('showcase')
@@ -63,7 +64,7 @@ test('failed terrain stops do not claim a subject or immediately retry the same 
   expect(d.subject).toBeUndefined()
   expect(next(d, snapshot)).toMatchObject({nodeId: 'b'})
   d.reset()
-  expect(d.advance(60000, snapshot)).toBeUndefined()
+  expect(d.advance(60000, snapshot, undefined, false, TEST_NOW)).toBeUndefined()
   expect(d.state).toBe('overview')
 })
 
@@ -78,14 +79,14 @@ test('a packet shot is opportunistic, bounded to once per tour cycle, and return
   const snapshot = data([node('a', 'repeater')])
   const subject = {ref: '1234567890abcdef@1', legId: 'hop'}
   let stop: TourStop | undefined
-  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject)
+  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject, false, TEST_NOW)
   expect(stop).toEqual({kind: 'packet', subject})
   expect(d.state).toBe('packet-follow')
-  expect(d.advance(100, snapshot, subject)).toBeUndefined()
+  expect(d.advance(100, snapshot, subject, false, TEST_NOW)).toBeUndefined()
   d.complete(true)
   expect(d.state).toBe('rest')
   stop = undefined
-  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject)
+  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject, false, TEST_NOW)
   expect(stop).toMatchObject({kind: 'station', nodeId: 'a'})
 })
 
@@ -189,7 +190,7 @@ test('a repeater shows real radio neighbors inside its own visit, without extra 
 })
 
 test('active city holds while radio traffic continues, leaves after 30 seconds of silence', () => {
-  const now = Date.now()
+  const now = TEST_NOW
   const snapshot = {
     ...data([
       node('a', 'repeater'),
@@ -298,4 +299,29 @@ test('busy diffuse traffic stays in overview even when a replay or packet is off
   }
   expect(overviews).toBe(1)
   expect(director.state).toBe('overview')
+})
+
+test('automatic station visits exclude nodes unheard for 24 hours or more', () => {
+  const director = new CameraDirector()
+  const snapshot = data([
+    {...node('a', 'repeater'), lastSeen: TEST_NOW - 86400000},
+    {...node('b', 'repeater'), lastSeen: 0},
+    {...node('c', 'repeater'), lastSeen: TEST_NOW + 1000},
+    {...node('d', 'repeater'), lastSeen: TEST_NOW - 86399999},
+  ])
+  expect(next(director, snapshot)).toMatchObject({kind: 'station', nodeId: 'd'})
+  expect(next(new CameraDirector(), data(snapshot.nodes.slice(0, 3)))).toBeUndefined()
+})
+
+test('stale radio neighbors are skipped even when old link evidence remains', () => {
+  const director = new CameraDirector()
+  const snapshot = {
+    ...data([node('a', 'repeater'),
+      {...node('b', 'repeater'), lon: 14.3, lastSeen: TEST_NOW - 86400000},
+      {...node('c', 'room'), lat: 57.8}]),
+    links: [{id: 'ab', from: 'a', to: 'b', time: TEST_NOW, confidence: 'direct-advert' as const}],
+  }
+  expect(next(director, snapshot)).toMatchObject({kind: 'station', nodeId: 'a'})
+  director.complete(true)
+  expect(next(director, snapshot)).toMatchObject({kind: 'station', nodeId: 'c'})
 })
