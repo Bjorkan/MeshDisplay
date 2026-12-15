@@ -85,3 +85,11 @@ test('direct event time does not change the snapshot generation clock', () => {
   timeline.ingest({...batch([event('a', 15000)], 14000), trafficGeneratedAt: 15100}, 0, true)
   expect(timeline.sample(0, () => 'path')).toHaveLength(1)
 })
+
+
+test('active packet paths follow moved station anchors without restarting time', () => {
+  const timeline = new TrafficTimeline<string>()
+  timeline.ingest(batch([event('a')]), 0, true)
+  expect(timeline.sample(0, () => 'old')[0].path).toBe('old')
+  expect(timeline.sample(1100, () => 'new', true)[0]).toMatchObject({path: 'new', t: 0.5})
+})

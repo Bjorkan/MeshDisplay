@@ -24,6 +24,7 @@ import {
 import {local, type Frame} from './geometry'
 import {cableTransform, RetroCableBatch} from '../map/retroAttachments'
 import {stationLayout} from '../map/stationLayout'
+import type {PresentedStation} from './stationPresentation'
 import {packetCurve, PacketTraffic} from '../map/packetTraffic'
 import {advanceGrowth, installLinkGrowth, LinkGrowth, type GrowthState} from '../map/linkGrowth'
 import type {PacketPresentation} from '../../shared/packetModels'
@@ -67,6 +68,10 @@ export class MiniatureNetwork {
   private displaced = 0
   private lodSummary = ''
   private readonly placements = new Map<string, Placement>()
+  private presented: Map<string, PresentedStation> | undefined
+  private transitioning = false
+  private pathsDirty = false
+  private closeCount = 0
   private readonly visuals = new Map<string, LinkVisual>()
   private readonly growth = new LinkGrowth()
   private readonly labels = new Map<string, HTMLDivElement>()
@@ -109,6 +114,11 @@ export class MiniatureNetwork {
     )
   }
 
+  setPresentation(layout: Map<string, PresentedStation>, transitioning: boolean) {
+    this.presented = layout
+    this.transitioning = transitioning
+  }
+
   update(
     data: Snapshot,
     selectedId: string | undefined,
@@ -123,26 +133,41 @@ export class MiniatureNetwork {
       return
     }
     this.placements.clear()
+    this.pathsDirty = true
+    this.closeCount = 0
     const markerPositions: number[] = []
     const markerColors: number[] = []
-    const assignments = new Map<string, {ground: THREE.Vector3; yaw: number}[]>()
-    const layout = stationLayout(data.nodes)
+    const assignments = new Map<string, {ground: THREE.Vector3; yaw: number; factor: number}[]>()
+    const layout = this.presented ?? stationLayout(data.nodes)
     this.displaced = 0
     const cables: THREE.Matrix4[] = []
     const seen = new Set<string>()
     const camera = this.camera
     const focal = this.host.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
     const direction = camera.getWorldDirection(new THREE.Vector3())
-    const assign = (id: string, family: StationModelFamily, ground: THREE.Vector3, yaw: number) => {
+    const assign = (
+      id: string,
+      family: StationModelFamily,
+      ground: THREE.Vector3,
+      yaw: number,
+      factor: number,
+    ) => {
       seen.add(id)
       const depth = ground.clone().sub(camera.position).dot(direction)
       const projected = ground.clone().project(camera)
       const extent =
         depth > 1 && Math.abs(projected.x) <= 1.2 && Math.abs(projected.y) <= 1.2
-          ? (STATION_WORLD_HEIGHT_M[family] * focal) / depth
+          ? (STATION_WORLD_HEIGHT_M[family] * factor * focal) / depth
           : 0
       const previous = this.representations.get(id)
-      const lod = previous === undefined ? nominalLod(extent) : nextRepresentation(previous, extent)
+      // Keep the existing GLB representation during the transform. Re-evaluate
+      // visual detail only after the presentation has settled.
+      const lod =
+        this.transitioning && previous !== undefined && previous !== 'marker'
+          ? previous
+          : previous === undefined
+            ? nominalLod(extent)
+            : nextRepresentation(previous, extent)
       this.representations.set(id, lod)
       if (lod === 'marker') return false
       const asset = this.asset(family, lod)
@@ -150,7 +175,7 @@ export class MiniatureNetwork {
       const key = family + '#' + asset.lod
       const points = assignments.get(key) ?? []
       if (points.length >= MAX) return false
-      points.push({ground, yaw})
+      points.push({ground, yaw, factor})
       assignments.set(key, points)
       return true
     }
@@ -165,6 +190,8 @@ export class MiniatureNetwork {
       )
         continue
       const position = layout.get(node.id)
+      const factor = this.presented?.get(node.id)?.factor ?? 1
+      if (factor < 0.99 && familyForKind(node.kind)) this.closeCount++
       const [x, z] = local(this.frame, ...(position?.coord ?? [node.lon, node.lat]))
       const yaw = position?.yaw ?? 0
       if (position?.offsetM && !node.assoc) this.displaced++
@@ -174,13 +201,13 @@ export class MiniatureNetwork {
       const ground = new THREE.Vector3(x, y, z)
       const associated = node.kind === 'observer' && !!node.assoc
       const modelled =
-        !associated && !!family && !position?.markerOnly && assign(node.id, family, ground, yaw)
+        !associated && !!family && !position?.markerOnly && assign(node.id, family, ground, yaw, factor)
       if (modelled) this.count++
       this.placements.set(node.id, {
         node,
         ground,
-        tip: ground.clone().add(new THREE.Vector3(0, tipHeightM(family), 0)),
-        label: ground.clone().add(new THREE.Vector3(0, labelHeightM(modelled ? family : null), 0)),
+        tip: ground.clone().add(new THREE.Vector3(0, tipHeightM(family) * (family ? factor : 1), 0)),
+        label: ground.clone().add(new THREE.Vector3(0, labelHeightM(modelled ? family : null) * (modelled ? factor : 1), 0)),
       })
       if (!associated && (!modelled || !names)) {
         markerPositions.push(x, y + 3, z)
@@ -194,9 +221,9 @@ export class MiniatureNetwork {
         const altitude = this.height(ax, az)
         if (altitude !== null) {
           const observer = new THREE.Vector3(ax, altitude, az)
-          if (assign(node.id + '#acc', 'observer', observer, yaw)) {
+          if (assign(node.id + '#acc', 'observer', observer, yaw, factor)) {
             this.accessoryCount++
-            const cable = cableTransform(family, ground, observer, yaw)
+            const cable = cableTransform(family, ground, observer, yaw, factor)
             if (cable) cables.push(cable)
           }
         }
@@ -225,12 +252,12 @@ export class MiniatureNetwork {
         this.group.add(...meshes)
       }
       for (const [i, mesh] of meshes.entries()) {
-        for (const [index, {ground, yaw}] of positions.entries())
+        for (const [index, {ground, yaw, factor}] of positions.entries())
           writeInstanceTransform(
             mesh,
             index,
             ground,
-            stationScale(asset.family),
+            stationScale(asset.family) * factor,
             asset.primitives[i].matrix,
             yaw,
           )
@@ -382,7 +409,9 @@ export class MiniatureNetwork {
         const depth = offset.copy(point).sub(this.camera.position).dot(direction)
         return depth > 1 ? (size * focal) / depth : 0
       },
+      this.pathsDirty,
     )
+    this.pathsDirty = false
     const now = performance.now()
     let growing = false
     for (const [key, visual] of this.visuals) {
@@ -443,6 +472,7 @@ export class MiniatureNetwork {
       stationCount: this.count,
       stationAccessory: this.accessoryCount,
       stationDisplaced: this.displaced,
+      stationCloseCount: this.closeCount,
       stationCables: this.cables.count,
       stationLod: this.lodSummary,
       stationMarkers: this.markers.geometry.getAttribute('position')?.count ?? 0,

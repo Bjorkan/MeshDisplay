@@ -7,7 +7,7 @@ import type {Appearance} from '../../shared/appearance'
 import type {Snapshot} from '../../shared/types'
 import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
-import {stationLayout} from '../map/stationLayout'
+import {StationPresentation} from './stationPresentation'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
@@ -142,6 +142,8 @@ export function MiniatureScene(props: Props) {
     let lastPacketSettings = ''
     let lastTheme: Appearance['theme'] | undefined
     let needsNetwork = true
+    const presentation = new StationPresentation()
+    let lastPresentationFrame = -Infinity
 
     function rangeFor(zoom: number) {
       return (
@@ -258,6 +260,9 @@ export function MiniatureScene(props: Props) {
       d.stationAssetSet = 'retro-v2'
       d.stationWorldHeight = String(STATION_WORLD_HEIGHT_M.repeater)
       d.stationDisplaced = String(n.stationDisplaced)
+      d.stationCloseCount = String(n.stationCloseCount)
+      d.stationScaleMode = presentation.close ? 'close' : 'regional'
+      d.stationScaleTransition = String(presentation.active)
       d.stationMarkers = String(n.stationMarkers)
       d.linkCount = String(n.linkCount)
       d.linkGrowing = String(n.linkGrowing)
@@ -316,6 +321,25 @@ export function MiniatureScene(props: Props) {
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
       const view = latest.current
+      // Update instance matrices during a short mode transition, at most
+      // 30 Hz. The collision layout is only solved when membership changes.
+      if (now - lastPresentationFrame >= 33) {
+        const layout = presentation.update(
+          view.data.nodes,
+          frame,
+          controls.target.x,
+          controls.target.z,
+          range,
+          now,
+          matchMedia('(prefers-reduced-motion: reduce)').matches,
+        )
+        if (layout) {
+          network.setPresentation(layout, presentation.active)
+          network.update(view.data, view.selectedId, view.labels, view.traffic, true)
+          lastPresentationFrame = now
+        }
+      }
+      if (presentation.active) invalidate()
       network.prepareFrame(element!.clientHeight, view.data, view.traffic, view, config.quality)
       renderer.render(scene, camera)
       network.positionLabels(element!.clientWidth, element!.clientHeight)
@@ -482,10 +506,7 @@ export function MiniatureScene(props: Props) {
         needsNetwork = true
         const node = p.data.nodes.find((n) => n.id === selected)
         if (node?.lon != null && node.lat != null) {
-          const [x, z] = local(
-            frame,
-            ...(stationLayout(p.data.nodes).get(node.id)?.coord ?? [node.lon, node.lat]),
-          )
+          const [x, z] = local(frame, node.lon, node.lat)
           wheelGoal = undefined
           targetHeight = undefined
           placeCamera(

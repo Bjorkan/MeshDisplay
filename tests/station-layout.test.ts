@@ -77,3 +77,24 @@ test('larger footprints remain separate across spatial hash boundaries', () => {
     }
   }
 })
+
+
+test('close footprint restores real coordinates without moving distant regional stations', () => {
+  const east = (m: number) => 14.16 + m / (111319.49 * Math.cos((57.78 * Math.PI) / 180))
+  const nodes = [node('a', east(0)), node('b', east(130)), node('far', east(2000))]
+  const regional = stationLayout(nodes)
+  const close = stationLayout(nodes, new Set(['a', 'b']))
+  expect(regional.get('b')!.offsetM).toBeGreaterThan(0)
+  expect(close.get('a')!.offsetM).toBe(0)
+  expect(close.get('b')!.offsetM).toBe(0)
+  expect(close.get('far')).toEqual(regional.get('far'))
+  expect(nodes[1].lon).toBe(east(130))
+})
+
+test('coincident close models still separate, but with their smaller footprint', () => {
+  const nodes = [node('a'), node('b')]
+  const regional = stationLayout(nodes)
+  const close = stationLayout(nodes, new Set(['a', 'b']))
+  expect(close.get('b')!.offsetM).toBeLessThan(regional.get('b')!.offsetM)
+  expect(metres(close.get('a')!.coord, close.get('b')!.coord)).toBeGreaterThan(101)
+})

@@ -65,7 +65,8 @@ export class TrafficTimeline<T> {
             ]
       })
     for (const event of events) {
-      const age = (data.trafficGeneratedAt ?? data.generatedAt) - (event.receivedAt ?? event.heardAt)
+      const age =
+        (data.trafficGeneratedAt ?? data.generatedAt) - (event.receivedAt ?? event.heardAt)
       if (age < 0 || age > TRAFFIC_EVENT_WINDOW_MS || this.seen.has(event.id)) continue
       this.seen.set(event.id, now)
       if (!enabled || this.pending.size >= MAX_TRAFFIC_EVENTS) continue
@@ -73,7 +74,7 @@ export class TrafficTimeline<T> {
     }
   }
 
-  sample(now: number, resolve: (event: TrafficEvent) => T | undefined) {
+  sample(now: number, resolve: (event: TrafficEvent) => T | undefined, refreshPaths = false) {
     const active: {event: TrafficEvent; path: T; t: number}[] = []
     this.progress.clear()
     // Complete old hops first so their successor can start in this very frame.
@@ -110,6 +111,7 @@ export class TrafficTimeline<T> {
         entry.startedAt = now
         this.lastStartByLink.set(link, now)
       }
+      if (refreshPaths) entry.path = resolve(entry.event) ?? entry.path
       const t = (now - entry.startedAt) / PACKET_DURATION_MS
       if (t >= 1) {
         this.pending.delete(id)

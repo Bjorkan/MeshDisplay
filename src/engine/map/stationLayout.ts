@@ -32,9 +32,15 @@ export function stationYaw(id: string): number {
  * Disks enclose the largest authored footprint in each family, including
  * all LODs. A bounded spatial hash avoids testing every pair every frame. */
 let cached: {signature: string; layout: Map<string, StationLayout>} | undefined
-export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
+export const CLOSE_STATION_SCALE = 0.5
+
+export function stationLayout(
+  nodes: Node[],
+  closeIds?: ReadonlySet<string>,
+): Map<string, StationLayout> {
+  const regional = closeIds?.size ? stationLayout(nodes) : undefined
   const signature = stationGeometrySignature(nodes)
-  if (cached?.signature === signature) return cached.layout
+  if (!regional && cached?.signature === signature) return cached.layout
   const valid = nodes
     .slice(0, 500)
     .filter(
@@ -46,7 +52,11 @@ export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
         Math.abs(n.lat) < 85 &&
         Math.abs(n.lon) <= 180,
     )
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        Number(!!closeIds?.has(a.id)) - Number(!!closeIds?.has(b.id)) ||
+        a.id.localeCompare(b.id),
+    )
   const origin = valid[0]
   const layout = new Map<string, StationLayout>()
   if (!origin) return layout
@@ -87,18 +97,37 @@ export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
     }
     const x = wrap(original[0] - lon0) * eastScale
     const z = (lat0 - original[1]) * METRES_PER_DEGREE
-    const scale = stationScale(family)
+    const factor = closeIds?.has(node.id) ? CLOSE_STATION_SCALE : 1
+    const scale = stationScale(family) * factor
     const radius = (family === 'companion' ? 0.83 : 1.06) * scale + 3
     const paired = hasObserverAccessory(node)
     const separation = accessoryOffsetM(family) * scale
     const accessoryX = -Math.sin(yaw) * separation
     const accessoryZ = -Math.cos(yaw) * separation
+    const fixed = regional && !closeIds?.has(node.id) ? regional.get(node.id) : undefined
+    if (fixed) {
+      // Preserve distant regional positions and reserve their full footprints.
+      layout.set(node.id, fixed)
+      if (!fixed.markerOnly) {
+        const px = wrap(fixed.coord[0] - lon0) * eastScale
+        const pz = (lat0 - fixed.coord[1]) * METRES_PER_DEGREE
+        reserve({x: px, z: pz, radius})
+        if (paired)
+          reserve({x: px + accessoryX, z: pz + accessoryZ, radius: 0.91 * scale + 3})
+      }
+      continue
+    }
     function* candidates(): Generator<[number, number, number]> {
       yield [x, z, 0]
       // Allocate no candidate list for isolated stations. Search rings only
       // when the current footprint intersects an existing reservation.
-      for (let distance = 15; distance <= MAX_STATION_DISPLACEMENT_M; distance += 15) {
-        const steps = Math.ceil((2 * Math.PI * distance) / 15)
+      const step = 15 * factor
+      for (
+        let distance = step;
+        distance <= MAX_STATION_DISPLACEMENT_M * factor;
+        distance += step
+      ) {
+        const steps = Math.ceil((2 * Math.PI * distance) / step)
         for (let i = 0; i < steps; i++) {
           const angle = yaw + (i * Math.PI * 2) / steps
           yield [x + Math.cos(angle) * distance, z + Math.sin(angle) * distance, distance]
@@ -130,6 +159,6 @@ export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
     const primary = node.kind === 'observer' && node.assoc ? layout.get(node.assoc) : undefined
     if (primary) layout.set(node.id, {...primary, markerOnly: true, accessory: undefined})
   }
-  cached = {signature, layout}
+  if (!regional) cached = {signature, layout}
   return layout
 }

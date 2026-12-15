@@ -73,6 +73,7 @@ export class PacketTraffic {
     cameraPosition: THREE.Vector3 | undefined,
     resolve: (event: TrafficEvent) => THREE.QuadraticBezierCurve3 | undefined,
     extentPx: (point: THREE.Vector3, size: number) => number,
+    refreshPaths = false,
   ) {
     if (!this.hasWork && this.pulseCount === 0 && this.models.count === 0) return
     const size = packetSizeM(settings.packetSize)
@@ -80,7 +81,7 @@ export class PacketTraffic {
     this.points.material.size = Math.max(8, Math.min(20, size * 2))
     this.models.begin()
     let pulses = 0
-    for (const {event, path, t} of this.timeline.sample(performance.now(), resolve)) {
+    for (const {event, path, t} of this.timeline.sample(performance.now(), resolve, refreshPaths)) {
       if (settings.packetDisplay === 'off') continue
       path.getPointAt(t, this.point)
       // Native links have a 4 m radius. Shift along the sightline so the
