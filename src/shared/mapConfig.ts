@@ -2,6 +2,9 @@ import {z} from 'zod'
 import {qualitySchema} from './quality'
 import {validTimeZone} from './appearance'
 
+/** Fixed artistic relief; not a user or deployment setting. */
+export const TERRAIN_RELIEF = 2
+
 export const DEFAULT_DEM_URL = 'https://tiles.mapterhorn.com/tilejson.json'
 export const DEFAULT_VECTOR_URL = 'https://tiles.openfreemap.org/planet'
 export const DEFAULT_DEM_ATTRIBUTION =

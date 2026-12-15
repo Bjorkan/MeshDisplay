@@ -77,3 +77,5 @@ For local screenshots, run the production container normally against Beacon, ins
 ## Typography
 
 MeshDisplay uses exactly two project typefaces: **Pixelify Sans** (400–700, display headings and prominent labels) and **Rubik** (300–900, UI, body text and ordinary labels). The original variable fonts and SIL Open Font License 1.1 texts are vendored in `public/fonts/` and served from the same origin. Vite copies them into the production client output, including the Docker image. No runtime font service, new package dependency or CDN is needed. Both support Swedish Å, Ä and Ö. See [font provenance](public/fonts/README.md) and [design rules](docs/DESIGN.md).
+
+Visual relief is fixed at twice the real elevation to make hills and valleys legible. The former `MAP_TERRAIN_EXAGGERATION` environment variable is no longer used. Station and packet anchors and camera clearance use the rendered terrain, not a second unscaled surface.

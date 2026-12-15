@@ -4,6 +4,7 @@ import {HistoricalReplay} from './historicalReplay'
 import {stationBubbleContent} from './stationBubble'
 import {PacketLabels, type ScreenBox} from './packetLabels'
 import {NodeReactions} from './nodeReactions'
+import {createStationMarkerMaterial, MARKER_SIZE_PX, markerColor, markerSize} from './stationMarkers'
 import type {FollowSample} from './packetFollow'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
@@ -60,14 +61,13 @@ type LinkVisual = {
   reveal: {value: number}
 }
 const MAX = 500
-const colors = {observer: '#66efff', room: '#ffc471', repeater: '#a8ffae'} as Record<string, string>
 
 /** Shared fixed-size retro station catalogue with projected-size LOD. */
 export class MiniatureNetwork {
   private readonly group = new THREE.Group()
   private readonly markers = new THREE.Points(
     new THREE.BufferGeometry(),
-    new THREE.PointsMaterial({size: 8, sizeAttenuation: false, vertexColors: true}),
+    createStationMarkerMaterial(),
   )
   private readonly viewportHeight = {value: 1}
   private readonly packets = new PacketTraffic(this.group, () => this.invalidate())
@@ -175,6 +175,7 @@ export class MiniatureNetwork {
     this.closeCount = 0
     const markerPositions: number[] = []
     const markerColors: number[] = []
+    const markerSizes: number[] = []
     const assignments = new Map<string, {ground: THREE.Vector3; yaw: number; factor: number}[]>()
     const layout = this.presented ?? stationLayout(data.nodes)
     this.displaced = 0
@@ -255,17 +256,19 @@ export class MiniatureNetwork {
           .add(
             new THREE.Vector3(
               0,
-              labelHeightM(modelled ? family : null) * (modelled ? factor : 1),
+              modelled ? labelHeightM(family) * factor : tipHeightM(family) * factor + 18,
               0,
             ),
           ),
       })
-      if (!associated && (!modelled || !names)) {
-        markerPositions.push(x, y + 3, z)
-        const color = new THREE.Color(
-          node.id === selectedId ? '#fff5a8' : (colors[node.kind] ?? '#b8e3cc'),
-        )
+      if (!associated && !modelled) {
+        // Use the logical antenna anchor, not a dot half buried in the ground.
+        // Full station models are already their own visual representation.
+        const tip = this.placements.get(node.id)!.tip
+        markerPositions.push(tip.x, tip.y, tip.z)
+        const color = new THREE.Color(markerColor(node.kind, node.id === selectedId))
         markerColors.push(color.r, color.g, color.b)
+        markerSizes.push(markerSize(node.id === selectedId))
       }
       if (modelled && family && position?.accessory) {
         const [ax, az] = local(this.frame, ...position.accessory)
@@ -328,6 +331,7 @@ export class MiniatureNetwork {
       new THREE.Float32BufferAttribute(markerPositions, 3),
     )
     this.markers.geometry.setAttribute('color', new THREE.Float32BufferAttribute(markerColors, 3))
+    this.markers.geometry.setAttribute('markerSize', new THREE.Float32BufferAttribute(markerSizes, 1))
     const nearest = [...this.placements.values()]
       .filter(({node}) => !node.assoc || node.id === selectedId)
       .sort(
@@ -719,7 +723,7 @@ export class MiniatureNetwork {
     const point = new THREE.Vector3()
     for (const [id, placement] of this.placements) {
       if (placement.node.assoc) continue
-      for (const anchor of [placement.ground, placement.label]) {
+      for (const anchor of [placement.ground, placement.tip, placement.label]) {
         point.copy(anchor).project(this.camera)
         if (point.z < -1 || point.z > 1) continue
         const d = (((point.x + 1) * width) / 2 - x) ** 2 + (((1 - point.y) * height) / 2 - y) ** 2
@@ -741,6 +745,7 @@ export class MiniatureNetwork {
       stationCables: this.cables.count,
       stationLod: this.lodSummary,
       stationMarkers: this.markers.geometry.getAttribute('position')?.count ?? 0,
+      stationMarkerSize: MARKER_SIZE_PX,
       linkCount: this.visuals.size,
       linkGrowing: [...this.visuals.values()].filter((visual) => visual.reveal.value < 1).length,
       linkReveal: Math.min(1, ...[...this.visuals.values()].map((visual) => visual.reveal.value)),

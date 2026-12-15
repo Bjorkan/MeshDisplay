@@ -6,6 +6,7 @@ import {
   DEFAULT_DEM_ATTRIBUTION,
   DEFAULT_VECTOR_ATTRIBUTION,
   mapConfigSchema,
+  TERRAIN_RELIEF,
   publicTileJsonUrl,
 } from '../src/shared/mapConfig'
 
@@ -30,7 +31,6 @@ const schema = z.object({
   MAP_VECTOR_URL: publicTileJsonUrl.default(DEFAULT_VECTOR_URL),
   MAP_DEM_ATTRIBUTION: z.string().max(512).default(''),
   MAP_VECTOR_ATTRIBUTION: z.string().max(512).default(''),
-  MAP_TERRAIN_EXAGGERATION: num(1, 0.5, 4),
   TERRAIN_ENABLED: z
     .string()
     .default('true')
@@ -61,7 +61,7 @@ export const mapConfig = mapConfigSchema.parse({
   vectorAttribution:
     config.MAP_VECTOR_ATTRIBUTION ||
     (config.MAP_VECTOR_URL === DEFAULT_VECTOR_URL ? DEFAULT_VECTOR_ATTRIBUTION : ''),
-  exaggeration: config.MAP_TERRAIN_EXAGGERATION,
+  exaggeration: TERRAIN_RELIEF,
 })
 export const site = {
   name: config.SITE_NAME,

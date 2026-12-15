@@ -16,3 +16,5 @@ Explore uses simple matte, angular controls, ordinary legible text, a restrained
 See [Living Mesh](LIVING_MESH_SPEC.md) for the full design and technical contract.
 
 City rendering must not generate overlapping boxes from irregular footprints or duplicate building parts. Keep conservative footprints and tile boundaries, anchor buildings above the terrain patch, and retain bounded instancing. City terrain uses a 256px categorical drape (128px regionally) for clearer streets and shorelines without smoothing away the voxel style.
+
+Distant stations use 14 CSS-pixel chamfered markers (18 when selected), with a contrasting rim and dark outline, role colours and a logical antenna anchor. Keep terrain depth testing; never synthesize activity. Do not duplicate a full model with a ground dot. Visual terrain relief is fixed at 2× real elevation, without a UI or environment control.

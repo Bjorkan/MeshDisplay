@@ -646,6 +646,8 @@ try {
           document.querySelector('[data-station-markers]')?.getAttribute('data-station-markers'),
         ) > 0,
     )
+    assert.equal(await page.locator('.map-host').getAttribute('data-station-marker-size'), '14')
+    assert.equal(await page.locator('.map-host').getAttribute('data-terrain-exaggeration'), '2')
     await page.waitForFunction(
       () =>
         Number(document.querySelector('[data-link-count]')?.getAttribute('data-link-count')) > 0,
@@ -694,18 +696,28 @@ try {
     await page.locator('.display.presenting').waitFor()
   })
   await scenario('low-camera-angle', desktop, fixture, async (page) => {
-    await ready(page, '/?kiosk=false&orbit=false&tour=false&terrain=false#map=16/57.782/14.162/-28/78', fixture.site.name)
+    await ready(
+      page,
+      '/?kiosk=false&orbit=false&tour=false&terrain=false#map=16/57.782/14.162/-28/78',
+      fixture.site.name,
+    )
     const host = page.locator('.map-host')
-    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 77.9)
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 77.9,
+    )
     await page.mouse.move(960, 540)
     await page.mouse.down({button: 'right'})
     await page.mouse.move(960, 420, {steps: 12})
     await page.mouse.up({button: 'right'})
-    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 81.9)
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 81.9,
+    )
     assert.ok(Number(await host.getAttribute('data-camera-pitch')) <= 82.1)
     await page.waitForFunction(() => Number(location.hash.split('/').at(-1)) >= 81.9)
     await page.reload({waitUntil: 'domcontentloaded'})
-    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 81.9)
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 81.9,
+    )
   })
   await scenario('continuous-orbit', desktop, fixture, async (page) => {
     await ready(page, '/?orbit=true#map=14/57.782/14.162/-28/40', fixture.site.name)

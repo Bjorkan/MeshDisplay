@@ -320,6 +320,7 @@ export function MiniatureScene(props: Props) {
       d.centerElevation = String(
         chunks.height(controls.target.x, controls.target.z) ?? 'unavailable',
       )
+      d.terrainExaggeration = String(config.terrainEnabled ? config.exaggeration : 0)
       d.terrainMeshSize = String(GRID)
       d.terrainDrapeSize = String(terrainDrapeSize(s.level))
       d.pixelRatio = String(renderer.getPixelRatio())
@@ -348,6 +349,7 @@ export function MiniatureScene(props: Props) {
       d.stationScaleMode = presentation.close ? 'close' : 'regional'
       d.stationScaleTransition = String(presentation.active)
       d.stationMarkers = String(n.stationMarkers)
+      d.stationMarkerSize = String(n.stationMarkerSize)
       d.linkCount = String(n.linkCount)
       d.linkGrowing = String(n.linkGrowing)
       d.linkReveal = String(n.linkReveal)
@@ -452,7 +454,13 @@ export function MiniatureScene(props: Props) {
           startFlight(x, z, 650, 'tour', TOUR_PITCH.station)
         } else if (stop?.kind === 'neighborhood') {
           const [x, z] = local(frame, stop.lon, stop.lat)
-          startFlight(x, z, neighborhoodRange(stop.radiusM, camera.fov, camera.aspect), 'tour', TOUR_PITCH.neighborhood)
+          startFlight(
+            x,
+            z,
+            neighborhoodRange(stop.radiusM, camera.fov, camera.aspect),
+            'tour',
+            TOUR_PITCH.neighborhood,
+          )
         } else if (stop?.kind === 'replay') {
           const bounds = replayFrame(stop.highlight, view.data.nodes, frame)
           const range = bounds && neighborhoodRange(bounds.radiusM, camera.fov, camera.aspect)
@@ -531,11 +539,18 @@ export function MiniatureScene(props: Props) {
           const priorGround = chunks.cameraHeight(priorPosition.x, priorPosition.z)
           const clearance = flightClearance(
             phase,
-            priorGround === null ? previous.range * Math.cos(previous.pitch) : priorPosition.y - priorGround,
+            priorGround === null
+              ? previous.range * Math.cos(previous.pitch)
+              : priorPosition.y - priorGround,
           )
           const next = {...candidate, y}
           if (phase === 'approach') {
-            const pitch = terrainSafePitch(next, (x, z) => chunks.cameraHeight(x, z), clearance, true)
+            const pitch = terrainSafePitch(
+              next,
+              (x, z) => chunks.cameraHeight(x, z),
+              clearance,
+              true,
+            )
             if (pitch === null) return null
             next.pitch = pitch
           }
@@ -762,7 +777,11 @@ export function MiniatureScene(props: Props) {
       controls.target.x = x
       controls.target.z = z
       const pose = readPose()
-      const pitch = terrainSafePitch(pose, (px, pz) => chunks.cameraHeight(px, pz), Math.min(pose.range * 0.2, Math.max(2, pose.range / 200)))
+      const pitch = terrainSafePitch(
+        pose,
+        (px, pz) => chunks.cameraHeight(px, pz),
+        Math.min(pose.range * 0.2, Math.max(2, pose.range / 200)),
+      )
       if (pitch !== null && pitch < pose.pitch - 1e-5) applyPose({...pose, pitch})
       chunks.setMoving(false)
       chunks.request(controls.target.x, controls.target.z, zoom())
