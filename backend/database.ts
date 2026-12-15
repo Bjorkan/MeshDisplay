@@ -681,7 +681,8 @@ function localPacketHighlights(
   const region = iataSql(scope)
   const key =
     scope +
-    '|' + boundaryKey +
+    '|' +
+    boundaryKey +
     '|' +
     nodes
       .map((n) => n.id + ':' + n.lat + ':' + n.lon)
@@ -703,7 +704,9 @@ function localPacketHighlights(
     nodes,
     (row) =>
       row.hops === 0 || [2, 3].includes(row.hashSize)
-        ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope).filter((leg) => allowedLeg(leg.from, leg.to))
+        ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope).filter((leg) =>
+            allowedLeg(leg.from, leg.to),
+          )
         : [],
     now,
     sampled,
@@ -732,7 +735,8 @@ function packetHighlights(
   const batch = highlightProvider.get(now)
   const key =
     scope +
-    '|' + boundaryKey +
+    '|' +
+    boundaryKey +
     '|' +
     nodes
       .map((node) => node.id + ':' + node.lat + ':' + node.lon)
@@ -752,7 +756,11 @@ function packetHighlights(
         scope ? batch.rows.filter((row) => row.iata && matchesIata(scope, row.iata)) : batch.rows,
         nodes,
         (row) =>
-          row.hops >= 0 ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope).filter((leg) => allowedLeg(leg.from, leg.to)) : [],
+          row.hops >= 0
+            ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope).filter(
+                (leg) => allowedLeg(leg.from, leg.to),
+              )
+            : [],
         now,
         true,
       )
@@ -761,7 +769,9 @@ function packetHighlights(
     primary = primary.filter((item) => now - item.heardAt <= HIGHLIGHT_WINDOW_MS)
   }
   const fallback =
-    primary.length === 2 ? [] : (localPacketHighlights(nodes, nodeByUuid, now, scope, allowedLeg, boundaryKey) ?? [])
+    primary.length === 2
+      ? []
+      : (localPacketHighlights(nodes, nodeByUuid, now, scope, allowedLeg, boundaryKey) ?? [])
   return preferBeaconHighlights(primary, fallback).filter(
     (item) => now - item.heardAt <= HIGHLIGHT_WINDOW_MS,
   )
@@ -1091,7 +1101,14 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
         : recent,
     links: presentation.links.filter((l) => allowedLeg(l.from, l.to)),
     trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
-    highlights: packetHighlights(nodes, nodeByUuid, now, scope, allowedLeg, JSON.stringify(geographic.boundaries)),
+    highlights: packetHighlights(
+      nodes,
+      nodeByUuid,
+      now,
+      scope,
+      allowedLeg,
+      JSON.stringify(geographic.boundaries),
+    ),
     directorSubjects:
       scope && scope !== 'all'
         ? undefined

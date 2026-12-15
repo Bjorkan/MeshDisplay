@@ -22,7 +22,9 @@ export function replayPaths(highlight: PacketHighlight) {
  * receivers. An associated observer is rendered with its owning assembly. */
 export function replayParticipants(highlight: PacketHighlight, nodes: Node[]) {
   const owners = new Map(nodes.map((node) => [node.id, node.assoc ?? node.id]))
-  const ids = new Set(replayPaths(highlight).flatMap((route) => route.flatMap((leg) => [leg.from, leg.to])))
+  const ids = new Set(
+    replayPaths(highlight).flatMap((route) => route.flatMap((leg) => [leg.from, leg.to])),
+  )
   if (highlight.kind === 'observers') for (const id of highlight.observerIds) ids.add(id)
   return new Set(
     [...ids].flatMap((id) => {
@@ -33,7 +35,9 @@ export function replayParticipants(highlight: PacketHighlight, nodes: Node[]) {
 }
 
 export function replayFrame(highlight: PacketHighlight, nodes: Node[], frame: Frame) {
-  const ids = new Set(replayPaths(highlight).flatMap((route) => route.flatMap((leg) => [leg.from, leg.to])))
+  const ids = new Set(
+    replayPaths(highlight).flatMap((route) => route.flatMap((leg) => [leg.from, leg.to])),
+  )
   const observers = new Set(highlight.kind === 'observers' ? highlight.observerIds : [])
   const points = nodes
     .filter(
@@ -208,7 +212,10 @@ export class HistoricalReplay {
     const note = document.createElement('span')
     note.textContent =
       highlight.kind === 'observers'
-        ? allCurves.size + ' resolved radio legs · ' + receivers.length / 3 + ' mapped receivers · unresolved paths shown as receiver dots'
+        ? allCurves.size +
+          ' resolved radio legs · ' +
+          receivers.length / 3 +
+          ' mapped receivers · unresolved paths shown as receiver dots'
         : 'Observed contiguous route segment; distance estimated from coordinates'
     this.caption.replaceChildren(title, info, note)
     this.caption.hidden = false
@@ -240,8 +247,11 @@ export class HistoricalReplay {
         curve.getPointAt(sample.t, this.point)
         const size = Math.max(
           5,
-          (camera.position.distanceTo(this.point) * 64 * 2 *
-            Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, height),
+          (camera.position.distanceTo(this.point) *
+            64 *
+            2 *
+            Math.tan((camera.fov * Math.PI) / 360)) /
+            Math.max(1, height),
         )
         const scale = size * (0.5 + 0.5 * Math.sin(Math.PI * sample.t))
         if (!this.models.add(this.payloadType, this.point, sample.t, scale, camera.position))

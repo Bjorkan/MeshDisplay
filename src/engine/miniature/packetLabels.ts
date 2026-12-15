@@ -44,13 +44,7 @@ export class PacketLabels {
     private readonly ground: (x: number, z: number) => number | null,
   ) {}
 
-  begin(
-    nodes: Node[],
-    enabled: boolean,
-    quality: Quality,
-    subject?: string,
-    textScale = 1,
-  ) {
+  begin(nodes: Node[], enabled: boolean, quality: Quality, subject?: string, textScale = 1) {
     this.candidates.length = 0
     this.width = this.host.clientWidth
     this.height = this.host.clientHeight

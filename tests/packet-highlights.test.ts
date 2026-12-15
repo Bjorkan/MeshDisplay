@@ -70,8 +70,12 @@ test('reject conflicts, old and current observations; never stitch independent h
   expect(result[0].sampled).toBe(true)
 })
 
- test('receiver replay includes each distinct observed route and every mapped receiver', () => {
-  const many = Array.from({length: 30}, (_, i) => ({...nodes[0], id: 'rx' + i, lon: 14.4 + i * 0.01}))
+test('receiver replay includes each distinct observed route and every mapped receiver', () => {
+  const many = Array.from({length: 30}, (_, i) => ({
+    ...nodes[0],
+    id: 'rx' + i,
+    lon: 14.4 + i * 0.01,
+  }))
   const result = selectPacketHighlights(
     many.map((node, i) => row(a, node.id, i)),
     [...nodes, ...many],
@@ -82,5 +86,7 @@ test('reject conflicts, old and current observations; never stitch independent h
   expect(result.observerCount).toBe(30)
   expect(result.observerIds).toHaveLength(30)
   expect(result.observationRoutes).toHaveLength(30)
-  expect(result.observationRoutes?.map((r) => r.route.at(-1)?.to).sort()).toEqual(many.map((n) => n.id).sort())
+  expect(result.observationRoutes?.map((r) => r.route.at(-1)?.to).sort()).toEqual(
+    many.map((n) => n.id).sort(),
+  )
 })
