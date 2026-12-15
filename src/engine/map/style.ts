@@ -1,5 +1,4 @@
-import {buildingHeight, buildingBase} from 'maplibre-landmarks'
-import type {StyleSpecification, ExpressionSpecification} from 'maplibre-gl'
+import type {StyleSpecification} from 'maplibre-gl'
 import type {MapConfig} from '../../shared/mapConfig'
 import {WOODLAND} from './vegetation'
 import {INFRASTRUCTURE} from './environment'
@@ -7,8 +6,6 @@ import {INFRASTRUCTURE} from './environment'
 export const DEM = 'elevation'
 export const RELIEF = 'relief-elevation'
 export const VECTOR = 'landscape'
-export const BUILDINGS = 'detailed-buildings'
-export const DETAIL_WALLS = ['detailed-walls', 'detailed-parts'] as const
 
 export const archiveSource = (url: string) => (url.endsWith('.pmtiles') ? 'pmtiles://' + url : url)
 
@@ -243,48 +240,6 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
       minzoom: 14,
       paint: {'line-opacity': 0},
     })
-  }
-  if (config.vectorEnabled && config.buildingsUrl) {
-    style.sources[BUILDINGS] = {
-      type: 'vector',
-      url: archiveSource(config.buildingsUrl),
-      attribution: '© OpenStreetMap contributors · Overture Maps Foundation',
-    }
-    for (const [i, sourceLayer] of ['building', 'building_part'].entries()) {
-      style.layers.push({
-        id: DETAIL_WALLS[i]!,
-        type: 'fill-extrusion',
-        source: BUILDINGS,
-        'source-layer': sourceLayer,
-        minzoom: 14,
-        ...(i === 0
-          ? {filter: ['!=', ['get', 'has_parts'], true] as ['!=', ['get', string], boolean]}
-          : {}),
-        paint: {
-          // Untagged buildings still need a visible wall; use an explicitly illustrative minimum.
-          'fill-extrusion-height': [
-            'max',
-            buildingHeight() as ExpressionSpecification,
-            ['+', buildingBase() as ExpressionSpecification, 3],
-          ],
-          'fill-extrusion-base': buildingBase() as ExpressionSpecification,
-          'fill-extrusion-color': [
-            'interpolate',
-            ['linear'],
-            ['coalesce', ['get', 'height'], 6],
-            4,
-            '#dfc4a4',
-            12,
-            '#b99179',
-            30,
-            '#c2c9c4',
-          ],
-          'fill-extrusion-opacity': 1,
-          'fill-extrusion-color-transition': {duration: 500, delay: 0},
-          'fill-extrusion-opacity-transition': {duration: 300, delay: 0},
-        },
-      })
-    }
   }
   return style
 }

@@ -4,8 +4,6 @@ export const DEFAULT_LANDMARKS_URL = 'https://open-landmarks.benmaps.fr'
 export const DEFAULT_WOODLAND_URL = 'https://tiles.jasontally.com/basemap.pmtiles'
 export const DEFAULT_INFRASTRUCTURE_URL =
   'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/base.pmtiles'
-export const DEFAULT_BUILDINGS_URL =
-  'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles'
 export const DEFAULT_DEM_URL = 'https://tiles.mapterhorn.com/tilejson.json'
 export const DEFAULT_VECTOR_URL = 'https://tiles.openfreemap.org/planet'
 export const DEFAULT_DEM_ATTRIBUTION =
@@ -35,7 +33,6 @@ export const mapConfigSchema = z.object({
   landmarksUrl: publicTileJsonUrl.nullable().default(DEFAULT_LANDMARKS_URL),
   woodlandUrl: publicTileJsonUrl.nullable().default(null),
   infrastructureUrl: publicTileJsonUrl.nullable().default(null),
-  buildingsUrl: publicTileJsonUrl.nullable().optional(),
   demUrl: publicTileJsonUrl,
   vectorUrl: publicTileJsonUrl,
   demAttribution: z.string().min(1).max(512),

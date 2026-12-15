@@ -15,6 +15,7 @@ import {
   AttributionControl,
   FullscreenControl,
   NavigationControl,
+  type ExpressionSpecification,
   type RasterDEMTileSource,
   type VectorTileSource,
   setWorkerUrl,
@@ -24,7 +25,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {useEffect, useRef, useState} from 'react'
 import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
-import {BUILDINGS, DETAIL_WALLS, DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
+import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
 import {addStationModels} from './map/stationModels'
 import {cameraRangeAtZoom} from './geo/mapFrame'
@@ -213,19 +214,6 @@ export function Scene(props: Props) {
           event.error.message.replace(/https?:\/\/\S+/g, '[provider URL]').slice(0, 240),
         )
       }
-      if (source === BUILDINGS && map.getLayer('building-blocks')) {
-        // Keep ordinary buildings when the optional detailed archive is unavailable.
-        for (const id of DETAIL_WALLS)
-          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
-        setWallsVisible('building-blocks', true)
-        if (map.getLayer('building-roofs')) {
-          map.removeLayer('building-roofs')
-          const index = customLayers.findIndex((layer) => layer.id === 'building-roofs')
-          if (index >= 0) customLayers.splice(index, 1)
-          roofsLayer = undefined
-        }
-        map.getContainer().dataset.buildingsFallback = 'true'
-      }
       if (source === DEM || source === RELIEF || source === VECTOR) {
         if (tile) {
           let tiles = failedTiles.get(source)
@@ -267,71 +255,60 @@ export function Scene(props: Props) {
         .length.toString()
       diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
     })
-    // Crossfade the ordinary walls instead of flipping visibility: hiding waits
-    // for the 300ms opacity transition so zooming across 14 never pops.
-    let buildingsFade: number | undefined
-    const setWallsVisible = (id: string, show: boolean) => {
-      if (disposed || contextLost || !map.style || !map.getLayer(id)) return
-      if (show) {
-        window.clearTimeout(buildingsFade)
-        if (map.getLayoutProperty(id, 'visibility') !== 'visible')
-          map.setLayoutProperty(id, 'visibility', 'visible')
-        map.setPaintProperty(id, 'fill-extrusion-opacity', 1)
-      } else {
-        if (map.getLayoutProperty(id, 'visibility') !== 'visible') return
-        map.setPaintProperty(id, 'fill-extrusion-opacity', 0)
-        window.clearTimeout(buildingsFade)
-        buildingsFade = window.setTimeout(() => {
-          if (
-            !disposed &&
-            map.style &&
-            map.getLayer(id) &&
-            map.getPaintProperty(id, 'fill-extrusion-opacity') === 0
-          )
-            map.setLayoutProperty(id, 'visibility', 'none')
-        }, 320)
+    // Single building system: the ordinary OpenFreeMap walls are the only
+    // extruded buildings. Houses grow out of the ground like trees when their
+    // pixels first render. The growth base is captured per style lifetime so a
+    // RoofsLayer wall wrapper keeps working underneath the animation.
+    let wallsGrow: number | undefined
+    let blockBase: {height: ExpressionSpecification; base: ExpressionSpecification} | null = null
+    let blocksGrown = false
+    const growBlocks = () => {
+      if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
+      if (!blockBase) {
+        blockBase = {
+          height: map.getPaintProperty(
+            'building-blocks',
+            'fill-extrusion-height',
+          ) as unknown as ExpressionSpecification,
+          base: map.getPaintProperty(
+            'building-blocks',
+            'fill-extrusion-base',
+          ) as unknown as ExpressionSpecification,
+        }
       }
+      const {height, base} = blockBase
+      if (wallsGrow !== undefined) window.cancelAnimationFrame(wallsGrow)
+      const start = performance.now()
+      const duration = 600
+      const step = (now: number) => {
+        if (disposed || !map.style || !map.getLayer('building-blocks')) return
+        const t = Math.min(1, (now - start) / duration)
+        const eased = t * t * (3 - 2 * t)
+        map.setPaintProperty('building-blocks', 'fill-extrusion-height', [
+          'max',
+          0,
+          ['*', eased, height],
+        ] as unknown as ExpressionSpecification)
+        map.setPaintProperty('building-blocks', 'fill-extrusion-base', [
+          '*',
+          eased,
+          base,
+        ] as unknown as ExpressionSpecification)
+        if (t < 1) wallsGrow = window.requestAnimationFrame(step)
+      }
+      wallsGrow = window.requestAnimationFrame(step)
     }
     const updateBuildings = () => {
       if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
       const host = map.getContainer()
-      if (map.getZoom() < 14) {
-        setWallsVisible('building-blocks', true)
-        host.dataset.buildingsSource = 'openfreemap'
-        delete host.dataset.nearbyBuildings
-        delete host.dataset.detailedBuildingCount
-        delete host.dataset.taggedRoofFeatures
-        return
-      }
-      // At zoom 14+ the detailed archive replaces the ordinary walls; never
-      // draw both systems at once. Readiness is the loaded source, not the
-      // current viewport count, so a sparse tile cannot leave both visible.
-      const detailed = DETAIL_WALLS.filter((id) => !!map.getLayer(id))
-      const detailedCount = detailed.length
-        ? map.queryRenderedFeatures({layers: detailed}).length
-        : 0
-      const ready =
-        !!map.getSource(BUILDINGS) &&
-        map.isSourceLoaded(BUILDINGS) &&
-        host.dataset.buildingsFallback !== 'true'
-      const visibility = ready ? 'none' : 'visible'
-      setWallsVisible('building-blocks', visibility === 'visible')
-      host.dataset.buildingsSource = ready ? 'overture' : 'openfreemap'
       host.dataset.nearbyBuildings = String(
-        ready || !detailed.length
-          ? detailedCount
-          : map.queryRenderedFeatures({layers: ['building-blocks']}).length,
+        map.queryRenderedFeatures({layers: ['building-blocks']}).length,
       )
-      host.dataset.detailedBuildingCount = String(detailedCount)
-      if (map.getSource(BUILDINGS) && map.isSourceLoaded(BUILDINGS)) {
-        const tagged = ['building', 'building_part'].flatMap((sourceLayer) =>
-          map.querySourceFeatures(BUILDINGS, {sourceLayer}),
-        )
-        host.dataset.taggedRoofFeatures = String(
-          tagged.filter(
-            (feature) => feature.properties.roof_shape && feature.properties.roof_shape !== 'flat',
-          ).length,
-        )
+      // Grow once real wall pixels arrive; re-arm below the layer minzoom.
+      if (map.getZoom() < 13) blocksGrown = false
+      else if (!blocksGrown && Number(host.dataset.nearbyBuildings) > 0) {
+        blocksGrown = true
+        growBlocks()
       }
     }
     let lastBuildingUpdate = -Infinity
@@ -370,11 +347,9 @@ export function Scene(props: Props) {
         addCustom(waterLayer, 'roads')
         roofsLayer = new RoofsLayer({
           id: 'building-roofs',
-          source: mapConfig.buildingsUrl ? BUILDINGS : VECTOR,
-          extrusionLayer: mapConfig.buildingsUrl ? [...DETAIL_WALLS] : 'building-blocks',
-          ...(mapConfig.buildingsUrl
-            ? {wallColors: true}
-            : {fields: {height: 'render_height', min_height: 'render_min_height'}}),
+          source: VECTOR,
+          extrusionLayer: 'building-blocks',
+          fields: {height: 'render_height', min_height: 'render_min_height'},
           minZoom: 15,
           maxBuildings: 500,
         })
@@ -409,7 +384,7 @@ export function Scene(props: Props) {
           id: 'open-landmarks',
           baseUrl: mapConfig.landmarksUrl,
           channel: 'latest',
-          replaceBuildings: ['building-blocks', ...DETAIL_WALLS].filter((id) => !!map.getLayer(id)),
+          replaceBuildings: ['building-blocks'],
           showFrom: 'catalogue',
           maxResident: 4,
           maxCached: 6,
@@ -442,22 +417,9 @@ export function Scene(props: Props) {
         latest.current.selectedId,
         latest.current.labels,
       )
-      // A fresh style reloads fresh wall layers as visible; never inherit a
-      // sticky fallback flag or a double-wall flash from the previous style.
-      // At zoom 14+ with a detailed archive, hide the ordinary walls
-      // optimistically so only one building system ever draws.
-      delete map.getContainer().dataset.buildingsFallback
-      if (
-        mapConfig.vectorEnabled &&
-        mapConfig.buildingsUrl &&
-        map.getLayer('building-blocks') &&
-        map.getZoom() >= 14
-      ) {
-        for (const id of DETAIL_WALLS)
-          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible')
-        map.setLayoutProperty('building-blocks', 'visibility', 'none')
-        map.getContainer().dataset.buildingsSource = 'overture'
-      }
+      // A fresh style starts flat walls again; the first rendered pixels grow.
+      blockBase = null
+      blocksGrown = false
       setLoaded(true)
       updateStatus()
       updateBuildings()
@@ -512,7 +474,7 @@ export function Scene(props: Props) {
     return () => {
       disposed = true
       window.clearTimeout(timer)
-      window.clearTimeout(buildingsFade)
+      if (wallsGrow !== undefined) window.cancelAnimationFrame(wallsGrow)
       window.clearInterval(retry)
       map.getCanvas().removeEventListener('webglcontextlost', beforeContextLoss, true)
       if (map.style) disposeLayers()

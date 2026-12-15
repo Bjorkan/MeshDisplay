@@ -78,4 +78,9 @@ browser test is an original fixture.
 - Woodland: `https://tiles.jasontally.com/basemap.pmtiles`, public Protomaps schema archive. The provider explicitly offers keyless range access and no quota at https://tiles.jasontally.com/en/. OSM-derived data is ODbL. This is an independently operated service without verified SLA; actual Swedish data, CORS and availability still require live testing. Override `MAP_WOODLAND_URL` with compatible Protomaps TileJSON or PMTiles, or empty to disable.
 - Infrastructure: Overture prebuilt base PMTiles, documented by Landmarks at https://am2222.github.io/maplibre-landmarks/guide/power. Source version 2026-11-18.0, OSM and Overture attribution; https://docs.overturemaps.org/attribution/. These prebuilt tiles are intended for exploration, not a production-ready basemap. Used only for optional environmental props; override or disable with `MAP_INFRASTRUCTURE_URL`. No keys or extra server required. Actual coverage and performance require validation. Both services receive browser IP and geographic range requests; no Beacon payloads.
 
-Detailed roofs and building parts use the same release's buildings.pmtiles with Landmarks buildingHeight/buildingBase and RoofsLayer. At zoom 14+ the detailed source replaces OpenFreeMap walls; archive failure restores the original walls. MAP_BUILDINGS_URL='' retains OpenFreeMap only. Release URLs are documented at https://docs.overturemaps.org/examples/overture-tiles/; actual range access and Swedish tagged coverage need CI verification.
+Buildings are a single OpenFreeMap wall system (`building-blocks` extrusions
+with `render_height`). The Overture `buildings.pmtiles` experiment was removed:
+their tiles are documented for exploration, not production use, Swedish tagged
+roof coverage is negligible, and two overlapping wall systems caused visible
+glitches while panning. Pitched roofs still render through RoofsLayer wherever
+the source carries roof tags (covered by the deterministic fixture).
