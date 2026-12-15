@@ -39,6 +39,10 @@ Presentation defaults to `theme=auto`; Explore retains its daylight default. Exp
 
 Automatic tours may follow a visible live packet with a known consecutive hop, at most once per regional tour cycle and for at most 6.6 seconds. No new terrain requests are made for these short shots; the camera stays at its current range and returns to a normal tour if the route ends or the view becomes unsafe. Disable with `packetFollow=false`. World text defaults to 150% in Presentation and 100% in Explore; set `textScale=1`, `1.5` or `2` to lock it. Larger labels share the same bounded overlay layout and do not reload the scene.
 
+## Continuous-operation measurement
+
+Run `bun run ui:soak` against a running production server (default `http://127.0.0.1:3000`, or `UI_BASE_URL`). It opens the ordinary UI-free Presentation for eight hours, samples actual render frames, heap, DOM, GPU resource counts and bounded terrain/traffic budgets, and exercises client-only WebSocket reconnections. Set `UI_SOAK_DURATION_MS=60000` for a short smoke run; `UI_SOAK_SOFTWARE=true` selects SwiftShader for CI rather than a representative GPU. Output is `ui-soak-artifacts/samples.ndjson` and `summary.json` (or `UI_ARTIFACT_DIR`). Public text is off and the script never transmits radio data. Inspect the time series and repeat on target hardware; a passing short run is not an eight-hour stability result.
+
 ## Product roadmap
 
 See [the Living Mesh specification](docs/LIVING_MESH_SPEC.md) for the current product and acceptance criteria, [product boundaries](docs/PRODUCT.md), [design rules](docs/DESIGN.md) and [the longer-term roadmap](docs/ROADMAP.md).

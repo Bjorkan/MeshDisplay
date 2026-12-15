@@ -99,6 +99,7 @@ async function scenario(name, viewport, snapshot, run) {
       name === 'continuous-orbit' ||
       name === 'smooth-focus' ||
       name === 'camera-tour' ||
+      name === 'packet-follow-live' ||
       name.startsWith('retro-assets-')
         ? 'no-preference'
         : 'reduce',
@@ -723,6 +724,70 @@ try {
     )
     await page.waitForFunction(() => new URL(location.href).searchParams.get('tour') === 'false')
   })
+  const followNodes = [
+    {id: ids[0], kind: 'repeater', name: 'West', lat: 57.7826, lon: 14.1598, lastSeen: now},
+    {id: ids[1], kind: 'repeater', name: 'Centre', lat: 57.7826, lon: 14.1618, lastSeen: now},
+    {id: ids[2], kind: 'room', name: 'East', lat: 57.7834, lon: 14.1638, lastSeen: now},
+  ]
+  await scenario(
+    'packet-follow-live',
+    {width: 1024, height: 768},
+    {...fixture, nodes: followNodes, links: [], observers: [], trafficEvents: []},
+    async (page) => {
+      let socket
+      await page.routeWebSocket('**/live', (ws) => {
+        socket = ws
+      })
+      await ready(
+        page,
+        '/?tour=false&terrain=false&quality=performance#map=15.7/57.7826/14.1618/-28/40',
+        fixture.site.name,
+      )
+      await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 30000})
+      await page.getByRole('button', {name: 'Autopilot', exact: true}).click()
+      await page.locator('.map-host[data-camera-tour="overview"]').waitFor()
+      let sequence = 0
+      const emit = () => {
+        if (!socket) return
+        const timestamp = Date.now()
+        const hash = (++sequence).toString(16).padStart(16, '0')
+        const packetRef = hash + '@' + Math.floor(timestamp / 30000)
+        const first = {
+          id: packetRef + ':first',
+          packetRef,
+          from: ids[0],
+          to: ids[1],
+          heardAt: timestamp,
+          receivedAt: timestamp,
+          payloadType: 4,
+          confidence: 'inferred',
+          metadata: {updatedAt: timestamp, sender: {id: ids[0], name: 'West', evidence: 'origin'}},
+        }
+        socket.send(JSON.stringify({
+          type: 'traffic-events',
+          generatedAt: timestamp,
+          events: [first, {...first, id: packetRef + ':second', previousId: first.id, from: ids[1], to: ids[2]}],
+        }))
+      }
+      emit()
+      const timer = setInterval(emit, 1400)
+      try {
+        await page.locator('.map-host[data-camera-following="true"]').waitFor({timeout: 90000})
+        assert.equal(new URL(page.url()).searchParams.get('selected'), null)
+        const host = page.locator('.map-host')
+        const range = Number(await host.getAttribute('data-camera-range'))
+        const bookmark = new URL(page.url()).hash
+        await page.waitForTimeout(300)
+        assert.ok(Math.abs(Number(await host.getAttribute('data-camera-range')) - range) < 0.1)
+        assert.equal(new URL(page.url()).hash, bookmark)
+        await page.mouse.move(512, 384)
+        await page.mouse.wheel(0, -100)
+        await page.locator('.map-host[data-camera-following="false"][data-camera-tour="off"]').waitFor()
+      } finally {
+        clearInterval(timer)
+      }
+    },
+  )
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(
       page,
@@ -749,6 +814,12 @@ try {
       {timeout: 30000},
     )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+  })
+  await scenario('presentation-4k', {width: 3840, height: 2160}, fixture, async (page) => {
+    await ready(page, '/?kiosk=true&tour=false&terrain=false&quality=performance&textScale=2&theme=day', fixture.site.name)
+    await page.locator('.map-host[data-text-scale="2"]').waitFor()
+    assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
+    await page.screenshot({path: resolve(output, 'presentation-4k.png')})
   })
   await scenario('mobile', {width: 390, height: 844}, fixture, async (page) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)

@@ -139,6 +139,7 @@ export function MiniatureScene(props: Props) {
     let adjusting = false
     let wheelGoal: number | undefined
     let lastFrame = 0
+    let renderedFrames = 0
     let lastPrefetch = -Infinity
     let targetHeight: number | undefined
     let pointer = {x: 0, y: 0}
@@ -332,6 +333,9 @@ export function MiniatureScene(props: Props) {
       d.linkTriangles = String(n.linkTriangles)
       d.linkStyle = 'retro-beam'
       d.drawCalls = String(renderer.info.render.calls)
+      d.renderedFrames = String(renderedFrames)
+      d.gpuGeometries = String(renderer.info.memory.geometries)
+      d.gpuTextures = String(renderer.info.memory.textures)
     }
     function render(now: number) {
       raf = 0
@@ -579,6 +583,7 @@ export function MiniatureScene(props: Props) {
         view.textScale,
       )
       renderer.render(scene, camera)
+      renderedFrames++
       network.positionLabels(
         element!.clientWidth,
         element!.clientHeight,

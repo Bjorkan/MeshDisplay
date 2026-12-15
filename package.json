@@ -14,7 +14,8 @@
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "ui:screenshots": "node scripts/live-screenshots.mjs",
-    "ui:regression": "node scripts/ui-regression.mjs"
+    "ui:regression": "node scripts/ui-regression.mjs",
+    "ui:soak": "node scripts/ui-soak.mjs"
   },
   "dependencies": {
     "@mapbox/vector-tile": "3.0.0",
