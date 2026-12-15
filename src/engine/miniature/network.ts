@@ -823,6 +823,45 @@ export class MiniatureNetwork {
     return placement.ground.clone().lerp(placement.tip, 0.3)
   }
 
+  private chatPanel: HTMLDivElement | undefined
+  private chatKey = ''
+
+  private positionChat(data: Snapshot, enabled: boolean, avoid: ScreenBox[]) {
+    const messages = enabled ? (data.publicMessages ?? []).filter((m) => Date.now() - m.firstHeard >= 0 && Date.now() - m.firstHeard < 60000).sort((a,b) => a.firstHeard-b.firstHeard) : []
+    if (!messages.length) {
+      if (this.chatPanel) this.chatPanel.hidden = true
+      return
+    }
+    if (!this.chatPanel) {
+      this.chatPanel = document.createElement('div')
+      this.chatPanel.className = 'public-chat-panel'
+      this.chatPanel.setAttribute('aria-label', 'Public chat, last 60 seconds')
+      this.host.append(this.chatPanel)
+    }
+    const key = JSON.stringify(messages)
+    if (key !== this.chatKey) {
+      this.chatKey = key
+      const title = document.createElement('h3')
+      title.textContent = '#Public · Last 60s'
+      const list = document.createElement('div')
+      list.className = 'public-chat-list'
+      for (const message of messages) {
+        const row = document.createElement('article')
+        const header = document.createElement('strong')
+        header.textContent = (message.sender ?? 'Unknown sender') + ' · ' + new Date(message.firstHeard).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})
+        const body = document.createElement('p')
+        body.textContent = message.preview
+        row.append(header, body)
+        list.append(row)
+      }
+      this.chatPanel.replaceChildren(title, list)
+      list.scrollTop = list.scrollHeight
+    }
+    this.chatPanel.hidden = false
+    const r = this.chatPanel.getBoundingClientRect(), h = this.host.getBoundingClientRect()
+    avoid.push({left:r.left-h.left,right:r.right-h.left,top:r.top-h.top,bottom:r.bottom-h.top})
+  }
+
   positionLabels(
     width: number,
     height: number,
@@ -831,9 +870,11 @@ export class MiniatureNetwork {
     textScale = 1,
     neighborId?: string,
     presenting = false,
+    chatEnabled = false,
   ) {
     const bubbleId = this.positionBubble(width, data, subject, textScale, neighborId)
     const avoid: ScreenBox[] = this.bubbleBox ? [this.bubbleBox] : []
+    this.positionChat(data, chatEnabled && !subject && !neighborId && !this.replayKeep, avoid)
     const overlaps = (a: ScreenBox, b: ScreenBox) =>
       a.left < b.right + 8 && a.right + 8 > b.left &&
       a.top < b.bottom + 5 && a.bottom + 5 > b.top
@@ -846,7 +887,7 @@ export class MiniatureNetwork {
     )
     const point = new THREE.Vector3()
     const ray = new THREE.Vector3()
-    const budget = this.replayKeep ? 20 : neighborId ? 1 : presenting ? (subject ? 3 : 8) : 20
+    const budget = this.replayKeep ? 12 : neighborId ? 1 : presenting ? (subject ? 2 : 5) : 12
     let count = 0
     for (const [id, label] of candidates) {
       const placement = this.placements.get(id)
@@ -859,8 +900,8 @@ export class MiniatureNetwork {
       point.copy(placement.label).project(this.camera)
       const x = ((point.x + 1) * width) / 2
       const y = ((1 - point.y) * height) / 2
-      const half = Math.min(124, Math.max(24, (label.textContent?.length ?? 0) * 4.2 + 8)) * textScale
-      const box = {left: x - half, right: x + half, top: y - 22 * textScale, bottom: y}
+      const half = Math.min(100, Math.max(18, (label.textContent?.length ?? 0) * 3.6 + 4)) * textScale
+      const box = {left: x - half, right: x + half, top: y - 17 * textScale, bottom: y}
       let visible = point.z >= -1 && point.z <= 1 &&
         box.left >= 8 && box.right <= width - 8 &&
         box.top >= (presenting ? 8 : 64) && box.bottom <= height - (presenting ? 8 : 68) &&
@@ -1039,6 +1080,7 @@ export class MiniatureNetwork {
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
     this.replay.dispose()
+    this.chatPanel?.remove()
     this.packetLabels.dispose()
     this.observerAnchors.clear()
     this.reactions.dispose()

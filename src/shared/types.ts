@@ -140,6 +140,7 @@ export type DirectorSubject = {nodeId: string; kind: 'node' | 'observer'; observ
 export type Snapshot = {
   version: number
   site: Site
+  publicMessages?: {ref: string; firstHeard: number; sender?: string; preview: string}[]
   source: 'unconfigured' | 'connecting' | 'connected' | 'offline'
   nodes: Node[]
   observers: Observer[]

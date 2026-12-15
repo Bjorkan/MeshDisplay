@@ -175,8 +175,9 @@ export function createBeaconClient(config: BeaconClientConfig) {
         {hash: '11', keyKnown: 'true', limit: 50},
         z.object({
           items: z.array(beaconChannelSchema).max(50),
-          hasMore: z.boolean().default(false),
-        }),
+          hasMore: z.boolean().optional(),
+          pagination: z.object({hasMore: z.boolean()}).optional(),
+        }).transform((page) => ({items: page.items, hasMore: page.pagination?.hasMore ?? page.hasMore ?? false})),
       ),
 
     listNodes: (opts: {

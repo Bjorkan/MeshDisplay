@@ -122,15 +122,15 @@ export class PacketMetadataCache {
         now,
       ),
     )
-    if (ref && event.packet.payloadType === 5 && Math.abs(now - event.observation.heardAt) <= 15000)
+    if (ref && event.packet.payloadType === 5 && Math.abs(now - event.observation.heardAt) <= 60000)
       this.groups.set(ref, {
         hash: event.packetHash.toLowerCase(),
-        heardAt: event.observation.heardAt,
+        heardAt: Math.min(this.groups.get(ref)?.heardAt ?? Infinity, event.observation.heardAt),
       })
   }
 
   hasRecentGroups(now = Date.now()) {
-    return [...this.groups.values()].some((group) => Math.abs(now - group.heardAt) <= 15000)
+    return [...this.groups.values()].some((group) => Math.abs(now - group.heardAt) <= 60000)
   }
 
   /** Called only with the channel-ID-specific endpoint response, never a

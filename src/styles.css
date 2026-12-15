@@ -950,3 +950,38 @@ select:focus-visible {
 .station-info-panel h3 {
   font-family: var(--font-display);
 }
+
+/* Unobtrusive pixel names, no opaque boxes over stations. */
+.miniature-label, .presenting .miniature-label {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 2px;
+  font-size: calc(12px * var(--world-text-scale, 1));
+  max-width: 200px;
+  color: #fff;
+  text-shadow: -1px -1px 0 #172522, 1px -1px 0 #172522, -1px 1px 0 #172522, 1px 1px 0 #172522, 0 2px 3px #14211e;
+}
+.public-chat-panel {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(300px, 30vw);
+  max-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  z-index: 4;
+  padding: 12px;
+  border-left: 2px solid #9de0c2;
+  background: #101f1ee8;
+  color: #eef5f1;
+  font: calc(13px * var(--world-text-scale, 1))/1.4 var(--font-text);
+  pointer-events: none;
+}
+.public-chat-panel[hidden] { display: none; }
+.public-chat-panel h3 { margin: 0 0 8px; font-family: var(--font-display); color: #9de0c2; }
+.public-chat-list { overflow: hidden; min-height: 0; }
+.public-chat-panel article { border-top: 1px solid #536a64; padding: 6px 0; }
+.public-chat-panel strong { font-family: var(--font-display); color: #a7dfc8; }
+.public-chat-panel p { margin: 3px 0 0; overflow-wrap: anywhere; }

@@ -35,7 +35,6 @@ export class PacketLabels {
   private height = 0
   private budget = 0
   private subject: string | undefined
-  private publicChat = false
   private textScale = 1
   count = 0
 
@@ -50,7 +49,7 @@ export class PacketLabels {
     enabled: boolean,
     quality: Quality,
     subject?: string,
-    publicChat = false,
+    _publicChat = false,
     textScale = 1,
   ) {
     this.candidates.length = 0
@@ -59,7 +58,6 @@ export class PacketLabels {
     this.budget = !enabled ? 0 : quality === 'performance' ? 3 : quality === 'balanced' ? 5 : 8
     if (textScale >= 2) this.budget = Math.min(this.budget, 3)
     this.subject = subject
-    this.publicChat = publicChat
     this.textScale = textScale
     if (nodes !== this.nodes) {
       this.nodes = nodes
@@ -72,10 +70,7 @@ export class PacketLabels {
     const p = this.projected.copy(position).project(this.camera)
     if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return
     const text = packetLabel(event, (id) => this.names.get(id))
-    const preview =
-      this.publicChat && event.payloadType === 5
-        ? event.metadata?.publicMessage?.preview
-        : undefined
+    const preview = undefined
     const priority =
       Number(!!event.metadata?.sender || !!event.metadata?.recipient) * 2 +
       Number(event.from === this.subject || event.to === this.subject) * 4 +

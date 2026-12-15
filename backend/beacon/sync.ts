@@ -344,14 +344,14 @@ export function startBeaconSync(
     )
       return
     enriching = true
-    publicNotBefore = now + 3000
+    publicNotBefore = now + 1500
     try {
       if (!publicChannel || now - publicVerifiedAt > 60000) {
         const explicit = config.PUBLIC_CHAT_CHANNEL_ID
         const candidates = explicit
           ? [await client.getChannel(explicit)]
           : await client.listPublicChannels().then((page) => (page.hasMore ? [] : page.items))
-        const approved = candidates.filter((channel) => approvedPublicChannel(channel, channel.id))
+        const approved = candidates.filter((channel) => approvedPublicChannel(channel, explicit || channel.id))
         publicVerifiedAt = Date.now()
         publicChannel = approved.length === 1 ? approved[0] : undefined
         if (!publicChannel) {

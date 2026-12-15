@@ -166,6 +166,7 @@ export const packetHighlightSchema = z.object({
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
   site: siteSchema,
+  publicMessages: z.array(z.object({ref: z.string(), firstHeard: z.number(), sender: z.string().max(80).optional(), preview: z.string().max(120)})).max(100).optional(),
   source: z.enum(['unconfigured', 'connecting', 'connected', 'offline']),
   nodes: z.array(nodeSchema),
   observers: z.array(observerSchema),

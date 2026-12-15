@@ -496,3 +496,5 @@ Historical playback isolates its resolved route endpoints and, for receiver high
 ### Deliberate pacing and regional packet glyphs
 
 Director introduction 24 s, overview 70 s, station showcase 50 s (25 s before neighbor turns), each neighbor hold 20 s, rest 16 s, flyover 16–32 s, active city maximum 5 min with the existing 30 s local silence exit. Automatic flight duration is multiplied by 1.65; manual flight and live packet animation timing remain unchanged. Historical replay holds for 5 s before playback, takes 6 s per recorded hop and holds for 7 s afterwards. Auto packet models retain camera-relative pixel size even at regional scale, subject to the existing model-count budget and asset availability.
+
+Public chat previews are displayed only in a compact overview sidebar, in first scoped reception order, for 60 seconds. The sidebar is hidden when empty, frozen, or focused on a station, neighbor, flight or replay. It uses only verified canonical Public channel messages matched to actual observed packet occurrences. Flying glyphs carry no message bodies. Node labels use unobtrusive outlined pixel typography rather than opaque boxes.

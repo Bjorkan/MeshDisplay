@@ -574,7 +574,7 @@ function observationLegs(
             recipient:
               rawMetadata.recipient && ids.has(rawMetadata.recipient.id) ? rawMetadata.recipient : null,
             publicMessage:
-              rawMetadata.sender && ids.has(rawMetadata.sender.id) ? rawMetadata.publicMessage : null,
+              (!rawMetadata.sender || ids.has(rawMetadata.sender.id)) ? rawMetadata.publicMessage : null,
           }
         : rawMetadata
     events.push({
@@ -747,6 +747,31 @@ function packetHighlights(
   )
 }
 
+/** Read only verified Public previews from the in-memory cache, with
+ * first reception evidence in the displayed scope; no route resolution is
+ * required for a chat message to appear. */
+function recentPublicMessages(ids: Set<string>, scope: string, now: number): NonNullable<Snapshot['publicMessages']> {
+  if (!ids.size) return []
+  const region = iataSql(scope)
+  const rows = db.query<{packetHash: string; time: number; observerId: string; senderId: string | null}, (string | number)[]>(
+    'SELECT packetHash,time,observerId,senderId FROM observations WHERE kind=5 AND time>=? AND time<=?' +
+    region.sql + ' ORDER BY time ASC LIMIT 5000',
+  ).all(now - 60000, now, ...region.args)
+  const result = new Map<string, NonNullable<Snapshot['publicMessages']>[number]>()
+  for (const row of rows) {
+    if (!ids.has(row.observerId)) continue
+    const ref = packetReference(row.packetHash, row.time)
+    if (!ref || result.has(ref)) continue
+    const metadata = packetMetadata.get(ref, now)
+    if (!metadata?.publicMessage) continue
+    if (scope && scope !== 'all' && metadata.sender && !ids.has(metadata.sender.id)) continue
+    // A verified local reception is sufficient for a public message whose
+    // original sender is unresolved. Known out-of-scope senders are rejected.
+    if (scope && scope !== 'all' && row.senderId && !ids.has(row.senderId)) continue
+    result.set(ref, {ref, firstHeard: row.time, sender: metadata.publicMessage.sender, preview: metadata.publicMessage.preview})
+  }
+  return [...result.values()].sort((a,b) => a.firstHeard-b.firstHeard).slice(-100)
+}
 export function snapshot(source: Snapshot['source'], cacheQuality = false, scope = ''): Snapshot {
   const displaySite = siteForScope(scope)
   const memberIds = new Set<string>()
@@ -982,6 +1007,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     version: SNAPSHOT_VERSION,
     site: displaySite,
     source,
+    publicMessages: recentPublicMessages(ids, scope, now),
     nodes,
     observers,
     recent:

@@ -20,6 +20,7 @@ export function snapshotDelta(previous: Snapshot, next: Snapshot): SnapshotDelta
   const changed = <T>(a: T, b: T): boolean => JSON.stringify(a) !== JSON.stringify(b)
   const changes: SnapshotDelta['changes'] = {}
   if (changed(previous.site, next.site)) changes.site = next.site
+  if (changed(previous.publicMessages, next.publicMessages)) changes.publicMessages = next.publicMessages ?? []
   if (previous.source !== next.source) changes.source = next.source
   if (changed(previous.nodes, next.nodes)) changes.nodes = next.nodes
   if (changed(previous.observers, next.observers)) changes.observers = next.observers

@@ -809,6 +809,7 @@ export function MiniatureScene(props: Props) {
         view.textScale,
         touring ? director.neighborSubject : undefined,
         touring,
+        view.publicChat && !view.frozen && !flight && !following && !replay && (!touring || director.state === 'overview' || director.state === 'neighborhood'),
       )
       diagnostics()
       // Fixed city views still need a monotonic presentation clock.
