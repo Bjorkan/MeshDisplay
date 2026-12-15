@@ -1,17 +1,28 @@
 import type {Node} from '../../shared/types'
 import {stationGeometrySignature} from './performance'
-import {accessoryOffsetM, familyForKind, hasObserverAccessory, stationScale} from './stationModelCatalogue'
+import {
+  accessoryOffsetM,
+  familyForKind,
+  hasObserverAccessory,
+  stationScale,
+} from './stationModelCatalogue'
 
 const METRES_PER_DEGREE = 40075016.686 / 360
 export const MAX_STATION_DISPLACEMENT_M = 180
 const CELL = 90
 type Point = {x: number; z: number; radius: number}
-export type StationLayout = {coord: [number, number]; yaw: number; offsetM: number; markerOnly: boolean; accessory?: [number, number]}
+export type StationLayout = {
+  coord: [number, number]
+  yaw: number
+  offsetM: number
+  markerOnly: boolean
+  accessory?: [number, number]
+}
 
 export function stationYaw(id: string): number {
   let hash = 2166136261
   for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619)
-  return ((hash >>> 24) % 8) * Math.PI / 4
+  return (((hash >>> 24) % 8) * Math.PI) / 4
 }
 
 /** Stable, camera-independent layout. Reserve both footprints of a station
@@ -22,25 +33,40 @@ let cached: {signature: string; layout: Map<string, StationLayout>} | undefined
 export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
   const signature = stationGeometrySignature(nodes)
   if (cached?.signature === signature) return cached.layout
-  const valid = nodes.slice(0, 500).filter((n) => n.lon != null && n.lat != null && Number.isFinite(n.lon) && Number.isFinite(n.lat) && Math.abs(n.lat) < 85 && Math.abs(n.lon) <= 180).sort((a, b) => a.id.localeCompare(b.id))
+  const valid = nodes
+    .slice(0, 500)
+    .filter(
+      (n) =>
+        n.lon != null &&
+        n.lat != null &&
+        Number.isFinite(n.lon) &&
+        Number.isFinite(n.lat) &&
+        Math.abs(n.lat) < 85 &&
+        Math.abs(n.lon) <= 180,
+    )
+    .sort((a, b) => a.id.localeCompare(b.id))
   const origin = valid[0]
   const layout = new Map<string, StationLayout>()
   if (!origin) return layout
   const lon0 = origin.lon!
   const lat0 = origin.lat!
-  const eastScale = METRES_PER_DEGREE * Math.cos(lat0 * Math.PI / 180)
+  const eastScale = METRES_PER_DEGREE * Math.cos((lat0 * Math.PI) / 180)
   const wrap = (lon: number) => ((lon + 540) % 360) - 180
-  const coord = (x: number, z: number): [number, number] => [wrap(lon0 + x / eastScale), lat0 - z / METRES_PER_DEGREE]
+  const coord = (x: number, z: number): [number, number] => [
+    wrap(lon0 + x / eastScale),
+    lat0 - z / METRES_PER_DEGREE,
+  ]
   const cells = new Map<string, Point[]>()
   const key = (x: number, z: number) => Math.floor(x / CELL) + ':' + Math.floor(z / CELL)
   const free = (p: Point) => {
     const cx = Math.floor(p.x / CELL)
     const cz = Math.floor(p.z / CELL)
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      for (const q of cells.get((cx + dx) + ':' + (cz + dz)) ?? []) {
-        if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 < (p.radius + q.radius) ** 2) return false
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        for (const q of cells.get(cx + dx + ':' + (cz + dz)) ?? []) {
+          if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 < (p.radius + q.radius) ** 2) return false
+        }
       }
-    }
     return true
   }
   const reserve = (p: Point) => {
@@ -70,9 +96,9 @@ export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
       // Allocate no candidate list for isolated stations. Search rings only
       // when the current footprint intersects an existing reservation.
       for (let distance = 15; distance <= MAX_STATION_DISPLACEMENT_M; distance += 15) {
-        const steps = Math.ceil(2 * Math.PI * distance / 15)
+        const steps = Math.ceil((2 * Math.PI * distance) / 15)
         for (let i = 0; i < steps; i++) {
-          const angle = yaw + i * Math.PI * 2 / steps
+          const angle = yaw + (i * Math.PI * 2) / steps
           yield [x + Math.cos(angle) * distance, z + Math.sin(angle) * distance, distance]
         }
       }
@@ -84,7 +110,13 @@ export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
       if (!free(main) || (paired && !free(terminal))) continue
       reserve(main)
       if (paired) reserve(terminal)
-      layout.set(node.id, {coord: offsetM ? coord(px, pz) : original, yaw, offsetM, markerOnly: false, ...(paired ? {accessory: coord(terminal.x, terminal.z)} : {})})
+      layout.set(node.id, {
+        coord: offsetM ? coord(px, pz) : original,
+        yaw,
+        offsetM,
+        markerOnly: false,
+        ...(paired ? {accessory: coord(terminal.x, terminal.z)} : {}),
+      })
       placed = true
       break
     }

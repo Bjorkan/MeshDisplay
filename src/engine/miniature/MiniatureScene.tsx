@@ -471,7 +471,10 @@ export function MiniatureScene(props: Props) {
         needsNetwork = true
         const node = p.data.nodes.find((n) => n.id === selected)
         if (node?.lon != null && node.lat != null) {
-          const [x, z] = local(frame, ...(stationLayout(p.data.nodes).get(node.id)?.coord ?? [node.lon, node.lat]))
+          const [x, z] = local(
+            frame,
+            ...(stationLayout(p.data.nodes).get(node.id)?.coord ?? [node.lon, node.lat]),
+          )
           wheelGoal = undefined
           targetHeight = undefined
           placeCamera(x, z, 17.5, start.bearing, 40, chunks.height(x, z) ?? 0)

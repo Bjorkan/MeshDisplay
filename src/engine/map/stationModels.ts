@@ -473,9 +473,10 @@ class StationLandmarksModule implements LayerModule {
       if (!anchor) continue
       const ground = this.siteFrame.point(...coord, anchor.modelBaseMeters)
       const worldHeightM = family ? STATION_WORLD_HEIGHT_M[family] : tipHeightM(null)
-      const desired = family && !position?.markerOnly
-        ? this.evaluate(node.id, worldHeightM, ground, coord, camera, map)
-        : 'marker'
+      const desired =
+        family && !position?.markerOnly
+          ? this.evaluate(node.id, worldHeightM, ground, coord, camera, map)
+          : 'marker'
       let representation: StationRepresentation = desired
       if (family && desired !== 'marker') {
         this.ensureAsset(family, desired)
@@ -519,7 +520,9 @@ class StationLandmarksModule implements LayerModule {
       ]),
     )
     this.writeDiagnostics(map, nodes)
-    map.getContainer().dataset.stationDisplaced = String(nodes.filter((n) => (layout.get(n.id)?.offsetM ?? 0) > 0 && !n.assoc).length)
+    map.getContainer().dataset.stationDisplaced = String(
+      nodes.filter((n) => (layout.get(n.id)?.offsetM ?? 0) > 0 && !n.assoc).length,
+    )
     if (placementSig === this.placementSignature) return
     this.placementSignature = placementSig
     setStationPlacements(placements)
@@ -534,7 +537,13 @@ class StationLandmarksModule implements LayerModule {
     node: Node,
     camera: PinholeCamera,
     map: LibreMap,
-    assignments: {key: string; family: StationModelFamily; lod: LodIndex; ground: THREE.Vector3; yaw: number}[],
+    assignments: {
+      key: string
+      family: StationModelFamily
+      lod: LodIndex
+      ground: THREE.Vector3
+      yaw: number
+    }[],
     primary: THREE.Vector3,
     position: StationLayout,
   ) {
@@ -580,7 +589,13 @@ class StationLandmarksModule implements LayerModule {
   }
 
   private commitAssignments(
-    assignments: {key: string; family: StationModelFamily; lod: LodIndex; ground: THREE.Vector3; yaw: number}[],
+    assignments: {
+      key: string
+      family: StationModelFamily
+      lod: LodIndex
+      ground: THREE.Vector3
+      yaw: number
+    }[],
   ) {
     const next = JSON.stringify(
       assignments.map((a) => [a.key, a.family, a.lod, a.ground.toArray(), a.yaw]),

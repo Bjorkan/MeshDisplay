@@ -21,14 +21,24 @@ test('approved cable attaches exactly to both ports even on gentle slopes', () =
         new THREE.Vector3(...CABLE_START)
           .applyMatrix4(matrix)
           .distanceTo(
-            primary.clone().addScaledVector(new THREE.Vector3(...STATION_CABLE_PORT[family]), stationScale(family)),
+            primary
+              .clone()
+              .addScaledVector(
+                new THREE.Vector3(...STATION_CABLE_PORT[family]),
+                stationScale(family),
+              ),
           ),
       ).toBeLessThan(1e-6)
       expect(
         new THREE.Vector3(...CABLE_END)
           .applyMatrix4(matrix)
           .distanceTo(
-            observer.clone().addScaledVector(new THREE.Vector3(...STATION_CABLE_PORT.observer), stationScale('observer')),
+            observer
+              .clone()
+              .addScaledVector(
+                new THREE.Vector3(...STATION_CABLE_PORT.observer),
+                stationScale('observer'),
+              ),
           ),
       ).toBeLessThan(1e-6)
     }
@@ -43,12 +53,22 @@ test('rotated terminal and cable preserve exact attachment points', () => {
   const up = new THREE.Vector3(0, 1, 0)
   const primary = new THREE.Vector3(100, 150, 200)
   const scale = stationScale(family)
-  for (const yaw of [0, Math.PI / 4, Math.PI / 2, Math.PI, 3 * Math.PI / 2]) {
-    const observer = new THREE.Vector3(0, 1, -accessoryOffsetM(family) * scale).applyAxisAngle(up, yaw).add(primary)
+  for (const yaw of [0, Math.PI / 4, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+    const observer = new THREE.Vector3(0, 1, -accessoryOffsetM(family) * scale)
+      .applyAxisAngle(up, yaw)
+      .add(primary)
     const matrix = cableTransform(family, primary, observer, yaw)!
-    const start = new THREE.Vector3(...STATION_CABLE_PORT[family]).multiplyScalar(scale).applyAxisAngle(up, yaw).add(primary)
-    const end = new THREE.Vector3(...STATION_CABLE_PORT.observer).multiplyScalar(scale).applyAxisAngle(up, yaw).add(observer)
-    expect(new THREE.Vector3(...CABLE_START).applyMatrix4(matrix).distanceTo(start)).toBeLessThan(1e-6)
+    const start = new THREE.Vector3(...STATION_CABLE_PORT[family])
+      .multiplyScalar(scale)
+      .applyAxisAngle(up, yaw)
+      .add(primary)
+    const end = new THREE.Vector3(...STATION_CABLE_PORT.observer)
+      .multiplyScalar(scale)
+      .applyAxisAngle(up, yaw)
+      .add(observer)
+    expect(new THREE.Vector3(...CABLE_START).applyMatrix4(matrix).distanceTo(start)).toBeLessThan(
+      1e-6,
+    )
     expect(new THREE.Vector3(...CABLE_END).applyMatrix4(matrix).distanceTo(end)).toBeLessThan(1e-6)
   }
 })

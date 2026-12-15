@@ -195,7 +195,8 @@ export class MiniatureNetwork {
       const family = familyForKind(node.kind)
       const ground = new THREE.Vector3(x, y, z)
       const associated = node.kind === 'observer' && !!node.assoc
-      const modelled = !associated && !!family && !position?.markerOnly && assign(node.id, family, ground, yaw)
+      const modelled =
+        !associated && !!family && !position?.markerOnly && assign(node.id, family, ground, yaw)
       if (modelled) this.count++
       this.placements.set(node.id, {
         node,

@@ -40,7 +40,10 @@ export function stationFeatures(
           {
             type: 'Feature' as const,
             id: node.id,
-            geometry: {type: 'Point' as const, coordinates: layout.get(node.id)?.coord ?? [node.lon, node.lat]},
+            geometry: {
+              type: 'Point' as const,
+              coordinates: layout.get(node.id)?.coord ?? [node.lon, node.lat],
+            },
             properties: {
               nodeId: node.id,
               name: node.name,
