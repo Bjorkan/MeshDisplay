@@ -4,7 +4,7 @@ import {resolve} from 'node:path'
 import {PNG} from 'pngjs'
 import {chromium} from 'playwright'
 
-const output = resolve(process.env.UI_ARTIFACT_DIR || 'ui-artifacts')
+const output = resolve(process.env.UI_ARTIFACT_DIR || 'ui-regression-artifacts')
 const base = process.env.UI_BASE_URL || 'http://127.0.0.1:3000'
 await mkdir(output, {recursive: true})
 const now = Date.now()
@@ -73,7 +73,7 @@ const browser = await chromium.launch({
   headless: true,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
-const manifest = []
+const results = []
 const fixtureOrigin = 'http://127.0.0.1:3001'
 let failures = 0
 async function scenario(name, viewport, snapshot, run) {
@@ -96,21 +96,14 @@ async function scenario(name, viewport, snapshot, run) {
       : route.abort()
   })
   if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
-  const capture = async (filename, locator = page) => {
-    const pixels = await locator.screenshot({
-      path: resolve(output, filename + '.png'),
-      animations: 'disabled',
-      timeout: 45000,
-    })
-    manifest.push(filename + '.png')
-    return pixels
-  }
   try {
-    await run(page, capture)
+    await run(page)
     assert.deepEqual(errors, [], 'Browser page errors')
+    results.push({name, status: 'success'})
     console.log('PASS:', name)
   } catch (e) {
     failures++
+    results.push({name, status: 'failure', error: String(e)})
     console.error(
       'FAIL:',
       name,
@@ -126,11 +119,6 @@ async function scenario(name, viewport, snapshot, run) {
       await writeFile(resolve(output, 'failed-' + name + '.html'), await page.content())
     } catch {
       // Best-effort failure artifact; the original error is already recorded.
-    }
-    try {
-      await capture('failed-' + name)
-    } catch {
-      // Best-effort failure screenshot; the original error is already recorded.
     }
   } finally {
     await context.close()
@@ -164,7 +152,7 @@ async function ready(page, path, title) {
 }
 const desktop = {width: 1920, height: 1080}
 try {
-  await scenario('landmark', {width: 1280, height: 800}, fixture, async (page, capture) => {
+  await scenario('landmark', {width: 1280, height: 800}, fixture, async (page) => {
     await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
     try {
       await ready(page, '/?orbit=false#map=17.8/57.78005/14.16028/-28/52', fixture.site.name)
@@ -193,7 +181,8 @@ try {
           await page.waitForTimeout(150)
         }
       })()
-      assert.ok(roofPixels(await capture('14-landmark-observatory')) >= 100)
+      // Internal pixel assertion only; no synthetic image is written or uploaded.
+      assert.ok(roofPixels(await page.screenshot()) >= 100)
       await page.evaluate(() => (location.hash = 'map=10/57.78005/14.16028/-28/52'))
       await page.locator('[data-landmark-count="0"]').waitFor()
       assert.equal(await page.getByRole('link', {name: /Fixture observatory/}).count(), 0)
@@ -205,7 +194,7 @@ try {
     'environment-layers',
     {width: 1280, height: 800},
     fixture,
-    async (page, capture) => {
+    async (page) => {
       await ready(page, '/?orbit=false#map=17/57.7833/14.15698/-28/52', fixture.site.name)
       await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
       await page.waitForFunction(
@@ -220,7 +209,6 @@ try {
         undefined,
         {timeout: 30000},
       )
-      await capture('15-native-woodland')
       const camera = new URL(page.url()).hash
       await page.evaluate(() => {
         const canvas = document.querySelector('.scene canvas')
@@ -242,28 +230,25 @@ try {
         {timeout: 30000},
       )
       assert.equal(new URL(page.url()).hash, camera, 'Context restoration must retain camera')
-      await capture('18-webgl-restored')
       await page.evaluate(() => (location.hash = 'map=16/57.7808/14.1647/-28/52'))
       await page.waitForFunction(
         () => Number(document.querySelector('.map-host')?.dataset.waterPieces) > 0,
         undefined,
         {timeout: 30000},
       )
-      await capture('16-native-water')
       await page.evaluate(() => (location.hash = 'map=17/57.7808/14.1609/-28/52'))
       await page.waitForFunction(
         () => Number(document.querySelector('.map-host')?.dataset.roofCount) > 0,
         undefined,
         {timeout: 30000},
       )
-      await capture('17-native-roofs')
     },
   )
   await scenario(
     'native-appearance',
     {width: 1280, height: 800},
     fixture,
-    async (page, capture) => {
+    async (page) => {
       await ready(page, '/?orbit=false#map=17/57.7808/14.1609/-28/52', fixture.site.name)
       await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
       await page.waitForFunction(
@@ -280,19 +265,15 @@ try {
         undefined,
         {timeout: 30000},
       )
-      await capture('19-native-infrastructure')
       const lighting = page.getByRole('combobox', {name: 'Lighting theme'})
       const weather = page.getByRole('combobox', {name: 'Illustrative weather'})
       const season = page.getByRole('combobox', {name: 'Vegetation season'})
       await lighting.selectOption('dawn')
       await page.locator('.map-host[data-theme="dawn"]').waitFor()
-      await capture('20-dawn')
       await lighting.selectOption('dusk')
       await page.locator('.map-host[data-theme="dusk"]').waitFor()
-      await capture('21-dusk')
       await lighting.selectOption('night')
       await page.locator('.map-host[data-theme="night"]').waitFor()
-      await capture('22-night')
       await lighting.selectOption('day')
       await season.selectOption('autumn')
       await page.locator('.map-host[data-theme="day"][data-season="autumn"]').waitFor()
@@ -311,25 +292,22 @@ try {
           preset,
           {timeout: 30000},
         )
-        await capture('23-native-' + preset)
       }
       await weather.selectOption('clear')
       await page.locator('.map-host[data-weather="clear"][data-weather-layers="0"]').waitFor()
     },
   )
-  await scenario('terrain-recovery', desktop, fixture, async (page, capture) => {
+  await scenario('terrain-recovery', desktop, fixture, async (page) => {
     await fetch(fixtureOrigin + '/control?blocked=true', {method: 'POST'})
     try {
       await ready(page, '/?orbit=false', fixture.site.name)
       await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 20000})
-      await capture('12-terrain-fallback')
     } finally {
       await fetch(fixtureOrigin + '/control?blocked=false', {method: 'POST'})
     }
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
-    await capture('13-terrain-recovered')
   })
-  await scenario('desktop', desktop, fixture, async (page, capture) => {
+  await scenario('desktop', desktop, fixture, async (page) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
     await page.getByText('CONNECTED', {exact: true}).waitFor()
     assert.equal(
@@ -353,10 +331,9 @@ try {
     )
     await page.getByRole('button', {name: /fullscreen/i}).waitFor()
     await page.locator('.native-attribution .maplibregl-ctrl-attrib').waitFor()
-    await capture('01-desktop-overview')
-    await capture('02-header', page.locator('.header'))
-    await capture('03-radio-activity', page.locator('.activity'))
-    await capture('04-controls', page.locator('footer'))
+    await page.locator('.header').waitFor({state: 'visible'})
+    await page.locator('.activity').waitFor({state: 'visible'})
+    await page.locator('footer').waitFor({state: 'visible'})
     await page.getByRole('button', {name: 'labels', exact: true}).click()
     await page.locator('.map-host[data-label-mode="dots"]').waitFor()
     await page.getByRole('button', {name: 'traffic', exact: true}).click()
@@ -371,21 +348,19 @@ try {
     await page.waitForFunction(
       () => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0',
     )
-    await capture('05-layers-hidden')
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
     await page.locator('.focus-card').waitFor()
     await page.getByRole('heading', {name: 'North repeater', exact: true}).waitFor()
   })
-  await scenario('kiosk', desktop, fixture, async (page, capture) => {
+  await scenario('kiosk', desktop, fixture, async (page) => {
     await ready(page, '/?kiosk=true&orbit=false&labels=true&traffic=true', fixture.site.name)
     await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
     assert.equal(await page.getByRole('button', {name: 'labels', exact: true}).count(), 0)
-    await capture('06-kiosk-tv')
     // Idle auto-hide: controls fade and the cursor disappears.
     await page.waitForTimeout(6000)
-    await capture('07-kiosk-idle')
+    await page.locator('.display.idle').waitFor()
   })
-  await scenario('focus', desktop, fixture, async (page, capture) => {
+  await scenario('focus', desktop, fixture, async (page) => {
     await ready(
       page,
       `/?orbit=false&labels=true&traffic=true&kiosk=false&selected=${ids[0]}`,
@@ -402,25 +377,21 @@ try {
       {timeout: 30000},
     )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-    await capture('11-station-focus')
   })
-  await scenario('mobile', {width: 390, height: 844}, fixture, async (page, capture) => {
+  await scenario('mobile', {width: 390, height: 844}, fixture, async (page) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
-    await capture('08-mobile')
   })
-  await scenario('empty', {width: 1280, height: 720}, null, async (page, capture) => {
+  await scenario('empty', {width: 1280, height: 720}, null, async (page) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', 'MeshDisplay')
     await page.getByText('No mapped infrastructure yet.', {exact: false}).waitFor()
-    await capture('09-empty-real-backend')
   })
   await scenario(
     'offline',
     {width: 1280, height: 720},
     {...fixture, source: 'offline'},
-    async (page, capture) => {
+    async (page) => {
       await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
       await page.getByText('OFFLINE', {exact: true}).waitFor()
-      await capture('10-source-offline')
     },
   )
 } finally {
@@ -429,9 +400,9 @@ try {
     resolve(output, 'manifest.json'),
     JSON.stringify(
       {
-        screenshots: manifest,
+        results,
         failures,
-        fixture: 'Synthetic browser API responses except the empty real-backend scenario',
+        fixture: 'Deterministic browser assertions; no published screenshots',
       },
       null,
       2,

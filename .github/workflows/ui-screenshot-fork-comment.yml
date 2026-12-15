@@ -40,7 +40,7 @@ jobs:
               '### MeshDisplay UI screenshots','',
               'Status: **' + w.conclusion + '** · [Workflow run #' + number + ' (attempt ' + attempt + ')](https://github.com/' + owner + '/' + repo + '/actions/runs/' + w.id + ')','',
               artifactUrl ? '[Download PNG screenshots and diagnostics](' + artifactUrl + ')' : 'No screenshot artifact was produced. See the workflow logs.','',
-              'Screenshots use labelled synthetic data. Artifacts expire after 14 days.'].join('\n');
+              'Screenshots use the actual production container, live Beacon and configured map providers. Artifacts expire after 14 days.'].join('\n');
             const comments = await github.paginate(github.rest.issues.listComments,{owner,repo,issue_number,per_page:100});
             const previous = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
             if(previous) {

@@ -32,7 +32,7 @@ Native `StreetFurnitureLayer` owns the communication tower meshes, instancing, p
 
 ## Verification
 
-Run the exact-head CI and screenshot workflows without weakening gates. Check the synthetic forest, water and tagged roof, native label identity and selection, valid zero elevation, complete/partial DEM outage, WebGL recovery, geographic alignment and real Swedish views. Inspect actual PNGs, not just counters. Human visual approval and independent review remain required before merging PR #15.
+Run exact-head CI, UI regression and production screenshot workflows without weakening gates. Deterministic fixtures verify forest, water, tagged roof, native label identity and selection, valid zero elevation, DEM outage, WebGL recovery and geographic alignment; they do not publish images. Screenshot workflows capture only ordinary production Docker UI with live Beacon and real geographic sources. Inspect actual production PNGs, not just counters. Human visual approval and independent review remain required before merging PR #15.
 
 The remaining adapters are data, reliability and presentation policies, not independent renderers. Additional cloud, fog, precipitation or power-line effects are optional product decisions, not unfinished engine migration.
 

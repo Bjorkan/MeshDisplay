@@ -17,48 +17,34 @@ jobs:
     outputs:
       artifact-url: ${{ steps.upload.outputs.artifact-url }}
     env:
-      BEACON_URL: ''
-      TERRAIN_ENABLED: 'true'
-      VECTOR_ENABLED: 'true'
-      MAP_LANDMARKS_URL: http://127.0.0.1:3001
-      MAP_DEM_URL: http://127.0.0.1:3001/dem.json
-      MAP_VECTOR_URL: http://127.0.0.1:3001/vector.json
-      MAP_WOODLAND_URL: http://127.0.0.1:3001/woodland.json
-      MAP_INFRASTRUCTURE_URL: http://127.0.0.1:3001/vector.json
-      MAP_DEM_ATTRIBUTION: Synthetic terrain fixture
-      MAP_VECTOR_ATTRIBUTION: Synthetic vector fixture
-      PORT: '3000'
-      SITE_NAME: MeshDisplay
+      BEACON_URL: https://beacon.meshat.se
+      BEACON_IATAS: JKG
+      UI_VIEW_GROUP: overview
+      UI_ARTIFACT_DIR: ui-artifacts
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.4.4
-      - name: Prepare output
-        run: mkdir -p ui-artifacts
+      - run: mkdir -p ui-artifacts
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
-      - name: Build production app
+      - name: Build and run the production container
+        run: docker build -t meshdisplay:capture .
+      - name: Capture ordinary production UI
         run: |
-          set -o pipefail
-          bun run build 2>&1 | tee ui-artifacts/build.log
-      - name: Capture browser screenshots
-        run: |
-          export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-ui.XXXXXX")"
-          bun scripts/terrain-fixture.ts > ui-artifacts/terrain.log 2>&1 &
-          terrain_pid=$!
-          bun server.ts > ui-artifacts/server.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" "$terrain_pid" 2>/dev/null || true; wait "$pid" "$terrain_pid" 2>/dev/null || true' EXIT
+          docker run -d --name meshdisplay-capture -p 127.0.0.1:3000:3000 \
+            -e BEACON_URL -e BEACON_IATAS meshdisplay:capture
+          trap 'docker logs meshdisplay-capture > ui-artifacts/server.log 2>&1; docker rm -f meshdisplay-capture >/dev/null' EXIT
           curl --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3000/healthz
           set -o pipefail
           bun run ui:screenshots 2>&1 | tee ui-artifacts/browser.log
-      - name: Upload screenshots and logs
+      - uses: actions/upload-artifact@v7.0.2
         id: upload
         if: always()
-        uses: actions/upload-artifact@v7.0.2
         with:
           name: meshdisplay-ui
           path: ui-artifacts/
@@ -69,11 +55,10 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
-          printf '## MeshDisplay UI screenshots\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '## Production UI screenshots\n\nSource: public production Beacon and ordinary map providers.\n\n' >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$ARTIFACT_URL" ]; then
-            printf '[Download screenshots and logs](%s)\n\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+            printf '[Download screenshots](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
           fi
-          find ui-artifacts -maxdepth 1 -name '*.png' -printf '%f\n' | sort | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
   comment:
     needs: capture
     if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
@@ -109,8 +94,8 @@ jobs:
               '',
               artifact ? '[Download PNG screenshots and diagnostics](' + artifact + ')' : 'No screenshot artifact was produced. See the workflow logs.',
               '',
-              'Views: desktop, kiosk, header, radio activity, controls, hidden layers, mobile, empty and offline.',
-              'Screenshots use labelled synthetic data, not public radio traffic. Artifacts expire after 14 days.'
+              'Views: normal desktop, kiosk and mobile. Additional geographic detail captures are in Live Beacon screenshots.',
+              'Screenshots use the actual production container, live Beacon and configured map providers. Artifacts expire after 14 days.'
             ].join('\n');
             const comments = await github.paginate(github.rest.issues.listComments, {owner, repo, issue_number, per_page: 100});
             const previous = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));

@@ -3,7 +3,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [dev]
+    branches: [dev, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,28 +17,29 @@ jobs:
     env:
       BEACON_URL: https://beacon.meshat.se
       BEACON_IATAS: JKG
-      BEACON_TIMEOUT_MS: '15000'
-      BEACON_POLL_INTERVAL_MS: '60000'
-      PORT: '3000'
+      UI_VIEW_GROUP: detail
+      UI_ARTIFACT_DIR: live-ui-artifacts
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.4.4
       - run: mkdir -p live-ui-artifacts
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
-      - run: bun run build
-      - name: Capture production-data views
+      - name: Build and run the production container
+        run: docker build -t meshdisplay:capture .
+      - name: Capture ordinary production UI
         run: |
-          export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-live-ui.XXXXXX")"
-          bun server.ts > "$RUNNER_TEMP/live-ui-server.log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          docker run -d --name meshdisplay-capture -p 127.0.0.1:3000:3000 \
+            -e BEACON_URL -e BEACON_IATAS meshdisplay:capture
+          trap 'docker logs meshdisplay-capture > live-ui-artifacts/server.log 2>&1; docker rm -f meshdisplay-capture >/dev/null' EXIT
           curl --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3000/healthz
-          node scripts/live-screenshots.mjs
+          set -o pipefail
+          bun run ui:screenshots 2>&1 | tee live-ui-artifacts/browser.log
       - uses: actions/upload-artifact@v7.0.2
         id: upload
         if: always()
@@ -52,7 +53,7 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
         run: |
-          printf '## Live Beacon UI screenshots\n\nSource: public production Beacon, read-only.\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '## Production UI screenshots\n\nSource: public production Beacon and ordinary map providers.\n\n' >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$ARTIFACT_URL" ]; then
             printf '[Download screenshots](%s)\n' "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
           fi

@@ -11,6 +11,8 @@ const browser = await chromium.launch({
 const regional = {width: 1920, height: 1080}
 const detail = {width: 1280, height: 800}
 const results = []
+const group = process.env.UI_VIEW_GROUP || 'all'
+assert.ok(['all', 'overview', 'detail'].includes(group), 'Invalid capture view group')
 let failed = false
 try {
   for (const [name, viewport, hash, expectation] of [
@@ -23,7 +25,10 @@ try {
     ['kiosk', regional, '', 'stations'],
     ['mobile', {width: 390, height: 844}, '', 'stations'],
   ]) {
-    const page = await browser.newPage({viewport, reducedMotion: 'reduce'})
+    const overview = ['desktop', 'kiosk', 'mobile'].includes(name)
+    if (group === 'overview' && !overview) continue
+    if (group === 'detail' && overview) continue
+    const page = await browser.newPage({viewport})
     const errors = []
     const diagnostics = new Set()
     const requests = {tiles: 0}
@@ -43,9 +48,14 @@ try {
     const host = page.locator('.map-host')
     try {
       const url = new URL(base)
-      url.search = 'orbit=false&labels=true&traffic=true&kiosk=' + (name === 'kiosk')
+      // Only ordinary public UI preferences and camera bookmarks; no capture mode.
+      if (name === 'kiosk') url.searchParams.set('kiosk', 'true')
+      if (hash || expectation === 'focus') url.searchParams.set('orbit', 'false')
       if (hash) url.hash = 'map=' + hash
       if (expectation === 'focus') {
+        const response = await page.goto(base, {waitUntil: 'domcontentloaded'})
+        assert.ok(response?.ok(), 'Document request failed')
+        await page.getByText('CONNECTED', {exact: true}).waitFor({timeout: 90000})
         const snapshot = await (await page.request.get(base + '/api/snapshot')).json()
         const node = snapshot.nodes.find(
           (n) => n.kind === 'repeater' && Number.isFinite(n.lon) && Number.isFinite(n.lat),
@@ -118,7 +128,7 @@ try {
   await browser.close()
   await writeFile(
     output + '/manifest.json',
-    JSON.stringify({source: 'https://beacon.meshat.se', results}, null, 2),
+    JSON.stringify({source: 'https://beacon.meshat.se', group, results}, null, 2),
   )
 }
 if (failed) process.exitCode = 1

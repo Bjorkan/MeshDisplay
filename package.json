@@ -13,7 +13,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "ui:screenshots": "node scripts/ui-screenshots.mjs"
+    "ui:screenshots": "node scripts/live-screenshots.mjs",
+    "ui:regression": "node scripts/ui-regression.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",

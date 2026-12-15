@@ -1,0 +1,67 @@
+name: UI regression
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ui-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      BEACON_URL: ''
+      TERRAIN_ENABLED: 'true'
+      VECTOR_ENABLED: 'true'
+      MAP_LANDMARKS_URL: http://127.0.0.1:3001
+      MAP_DEM_URL: http://127.0.0.1:3001/dem.json
+      MAP_VECTOR_URL: http://127.0.0.1:3001/vector.json
+      MAP_WOODLAND_URL: http://127.0.0.1:3001/woodland.json
+      MAP_INFRASTRUCTURE_URL: http://127.0.0.1:3001/vector.json
+      MAP_DEM_ATTRIBUTION: Synthetic terrain fixture
+      MAP_VECTOR_ATTRIBUTION: Synthetic vector fixture
+      PORT: '3000'
+      SITE_NAME: MeshDisplay
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Prepare output
+        run: mkdir -p ui-regression-artifacts
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - name: Build production app
+        run: |
+          set -o pipefail
+          bun run build 2>&1 | tee ui-regression-artifacts/build.log
+      - name: Run deterministic browser regressions
+        run: |
+          export DATA_DIR="$(mktemp -d "$RUNNER_TEMP/meshdisplay-ui.XXXXXX")"
+          bun scripts/terrain-fixture.ts > ui-regression-artifacts/terrain.log 2>&1 &
+          terrain_pid=$!
+          bun server.ts > ui-regression-artifacts/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" "$terrain_pid" 2>/dev/null || true; wait "$pid" "$terrain_pid" 2>/dev/null || true' EXIT
+          curl --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3000/healthz
+          set -o pipefail
+          bun run ui:regression 2>&1 | tee ui-regression-artifacts/browser.log
+      - name: Upload regression logs
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: meshdisplay-ui-regression
+          path: |
+            ui-regression-artifacts/*.log
+            ui-regression-artifacts/*.json
+            ui-regression-artifacts/*.html
+          if-no-files-found: warn
+          retention-days: 14
