@@ -240,7 +240,7 @@ Aim for a coherent stylised miniature landscape rather than photorealism or a ge
 - [ ] Use instanced meshes, density tiers, distance-based simplification/billboards where useful and bounded shadow casting.
 - [ ] Add terrain-conforming rock/grass detail only where it improves the view; avoid noisy clutter.
 - [ ] Make water visually distinct with restrained reflections or procedural movement, scaled to GPU capability.
-- [ ] Build original simple station models (tower, mast, rooftop antenna, observer and room server) with recognisable silhouettes and LOD.
+- [x] Build original simple station models (tower, mast, rooftop antenna, observer and room server) with recognisable silhouettes and LOD. See `docs/MODELS.md`: Blender-built retro sculptures in `assets/models/`, runtime GLBs in `public/models/`, fixed 60 m monuments rendered through the Landmarks `ModuleLayer` pipeline with `GLTFLoader` + `InstancedMesh`.
 
 ### 8.2 Atmosphere and lighting
 

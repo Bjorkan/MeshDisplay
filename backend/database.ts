@@ -396,6 +396,10 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     .all()
     .map((o) => ({...o, presence: presenceOf(o.status, o.lastSeen, now)}))
   const byId = new Map(all.map((n) => [n.id, n]))
+  // Reverse observer association: primary node id -> associated observer keys.
+  // Built from the same trustworthy Beacon association the observer anchoring
+  // below uses, so the frontend places accessories without guessing.
+  const observerForNode = new Map<string, string[]>()
   for (const o of observers) {
     if (!/^[0-9a-f]{64}$/i.test(o.id)) continue
     const p = observerPositions.get(o.id)
@@ -413,6 +417,14 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     if (byId.has(o.id)) {
       const n = byId.get(o.id)!
       byId.set(o.id, {...n, lastSeen: Math.max(n.lastSeen, o.lastSeen)})
+      // Same-radio observer: trustworthy association where the observer key
+      // is the node itself. The primary keeps its data and gains the
+      // accessory; no fictitious independent node is created.
+      if (n.kind !== 'observer' && resolveObserverNode(o.uuid) === o.id) {
+        const list = observerForNode.get(o.id) ?? []
+        if (!list.includes(o.id)) list.push(o.id)
+        observerForNode.set(o.id, list)
+      }
       continue
     }
     // Beacon-associated observer radio: the observer software runs on (or
@@ -427,8 +439,16 @@ export function snapshot(source: Snapshot['source']): Snapshot {
         lat: n.lat,
         lon: n.lon,
         lastSeen: Math.max(n.lastSeen, o.lastSeen),
+        assoc: nodeId,
       })
+      const list = observerForNode.get(nodeId) ?? []
+      list.push(o.id)
+      observerForNode.set(nodeId, list)
     }
+  }
+  for (const [nodeId, observerIds] of observerForNode) {
+    const n = byId.get(nodeId)
+    if (n && n.kind !== 'observer') byId.set(nodeId, {...n, observerIds})
   }
   const localNodes = [...byId.values()]
     .filter((n) => withinRadius(n, site))

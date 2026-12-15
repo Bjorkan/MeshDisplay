@@ -1,5 +1,6 @@
 import {expect, test} from 'bun:test'
 import {stationFeatures, stationLabelStyle, stationMarkerStyle} from '../src/engine/map/labels'
+import type {StationRepresentation} from '../src/engine/map/stationModelCatalogue'
 
 const nodes = [
   {id: 'a', name: 'Jönköping Åäö', kind: 'repeater', lon: 14.16, lat: 57.78, lastSeen: 0},
@@ -16,16 +17,35 @@ test('native label source preserves Unicode and geographical coordinates; select
   expect(features.map((f) => f.properties.priority)).toEqual([1, 0])
 })
 
-test('native label style uses terrain height, collision placement and selected priority', () => {
-  const layout = stationLabelStyle(57.78).layout
+test('native label style uses fixed world lifts, collision placement and selected priority', () => {
+  const layout = stationLabelStyle().layout
   expect(layout?.['symbol-height-anchor']).toBe('ground')
-  expect(layout?.['symbol-height-offset']).toBeDefined()
+  expect(layout?.['symbol-height-offset']).toEqual(['get', 'lift'])
   expect(layout?.['symbol-sort-key']).toEqual(['get', 'priority'])
   expect(layout?.['text-allow-overlap']).toBeUndefined()
 })
 
+test('representation drives markers, lifts and associated-observer priority', () => {
+  const representation = new Map<string, StationRepresentation>([
+    ['a', 0],
+    ['b', 'marker'],
+  ])
+  const features = stationFeatures(
+    [
+      ...nodes,
+      {id: 'c', name: 'Assoc', kind: 'observer', lon: 14.2, lat: 57.79, lastSeen: 0, assoc: 'a'},
+    ],
+    undefined,
+    representation,
+  ).features
+  const byId = new Map(features.map((f) => [f.id, f.properties]))
+  expect(byId.get('a')).toMatchObject({model: 1, lift: 72})
+  expect(byId.get('b')).toMatchObject({model: 0, lift: 12})
+  expect(byId.get('c')).toMatchObject({acc: 1, priority: 2})
+})
+
 test('native station markers remain visible independently of name collisions', () => {
-  const marker = stationMarkerStyle(57.78)
+  const marker = stationMarkerStyle()
   expect(marker.layout?.['text-allow-overlap']).toBe(true)
   expect(marker.layout?.['text-ignore-placement']).toBe(true)
   expect(marker.layout?.['symbol-height-anchor']).toBe('ground')

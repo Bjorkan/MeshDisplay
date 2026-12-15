@@ -5,14 +5,25 @@ import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapEl
 import type {Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {localFrame} from '../geo/mapFrame'
-import {symbolHeight} from './symbolHeight'
+import {getStationPlacement, stationPlacementVersion} from './stationPlacement'
+import {tipHeightM} from './stationModelCatalogue'
 import type {MapConfig} from '../../shared/mapConfig'
 
 export type StationView = {data: Snapshot; selectedId?: string; traffic: boolean}
 
+/** Traffic presentation sizes in world metres. Independent of landmark
+ * dimensions: arcs stay readable without tracking any node height. */
+const TRAFFIC_TUBE_RADIUS_M = 4
+const TRAFFIC_PULSE_RADIUS_M = 8
+const TRAFFIC_MIN_LIFT_M = 60
+const TRAFFIC_LIFT_FACTOR = 0.2
+const TRAFFIC_PULSE_WINDOW_MS = 3500
+
 /**
  * MapLibre owns the canvas, camera, depth buffer and tile lifecycle.
- * Masts are illustrative symbols (not measured antenna heights).
+ * Link endpoints come from the shared station placement registry, so arcs
+ * attach to the same world anchors the sculptures, labels and markers use.
+ * Camera movement or LOD switches never reset packet timestamps.
  */
 export function stationLayer(
   site: Snapshot['site'],
@@ -23,7 +34,7 @@ export function stationLayer(
   const root = new THREE.Group()
   const objects = new THREE.Group()
   root.add(objects)
-  const pulseGeometry = new THREE.SphereGeometry(0.15, 8, 6)
+  const pulseGeometry = new THREE.SphereGeometry(TRAFFIC_PULSE_RADIUS_M, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
   const linkColors = {
     'direct-advert': '#70e9ff',
@@ -53,18 +64,19 @@ export function stationLayer(
   function synchronize() {
     if (!map) return
     const {data, selectedId, traffic} = read()
-    const zoom = map.getZoom()
     const bounds = map.getBounds()
-    const size = symbolHeight(Math.round(zoom * 8) / 8, site.lat)
     const anchors = data.nodes.slice(0, 500).flatMap((node) => {
       if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
         return []
       const coord: [number, number] = [node.lon, node.lat]
       if (!bounds.contains(coord)) return []
+      // Registry anchors keep traffic on the sculpture even while the model
+      // itself is a marker; fall back to a logical anchor when the landmark
+      // module has not placed the node yet.
+      const placement = getStationPlacement(node.id)
+      if (placement) return [{node, anchor: placement.tip}]
       const coordinate = coord.join(',')
-      const height = config.terrainEnabled ? renderedElevation(map!, coord) : null
-      // The public sampler can return an implicit zero for absent tiles.
-      // Keep last good data for the exact same coordinate while coverage changes.
+      const height = config.terrainEnabled ? renderedElevation(map!, coord) : 0
       if (height !== null) {
         lastGood.set(node.id, {coordinate, height})
       }
@@ -72,22 +84,18 @@ export function stationLayer(
       const anchor = terrainAnchor(
         !config.terrainEnabled ? 0 : cached?.coordinate === coordinate ? cached.height : null,
         config.exaggeration,
+        tipHeightM(null),
       )
       if (!anchor) return []
-      return [{node, anchor, coord}]
+      return [{node, anchor: frame.point(...coord, anchor.modelBaseMeters)}]
     })
     const currentIds = new Set(data.nodes.slice(0, 500).map((node) => node.id))
     for (const id of lastGood.keys()) if (!currentIds.has(id)) lastGood.delete(id)
     const next = JSON.stringify([
-      Math.round(zoom * 8),
       selectedId,
       traffic,
-      anchors.map(({node, anchor, coord}) => [
-        node.id,
-        node.kind,
-        coord,
-        anchor.renderedGroundMeters,
-      ]),
+      stationPlacementVersion(),
+      anchors.map(({node, anchor}) => [node.id, node.kind, anchor.toArray()]),
       traffic
         ? data.links
             .slice(0, 60)
@@ -98,8 +106,8 @@ export function stationLayer(
     signature = next
     clearObjects()
     const tops = new Map<string, THREE.Vector3>()
-    for (const {node, anchor, coord} of anchors) {
-      tops.set(node.id, frame.point(...coord, anchor.modelBaseMeters + size))
+    for (const {node, anchor} of anchors) {
+      tops.set(node.id, anchor.clone())
     }
     let linkCount = 0
     map.getContainer().dataset.linkCount = '0'
@@ -113,9 +121,9 @@ export function stationLayer(
       const fade = Math.max(0, 1 - Math.max(0, Date.now() - link.time) / LINK_WINDOW_MS)
       if (fade <= 0) continue
       const midpoint = a.clone().lerp(b, 0.5)
-      midpoint.y += Math.max(size, a.distanceTo(b) * 0.15)
+      midpoint.y += Math.max(TRAFFIC_MIN_LIFT_M, a.distanceTo(b) * TRAFFIC_LIFT_FACTOR)
       const curve = new THREE.QuadraticBezierCurve3(a, midpoint, b)
-      const geometry = new THREE.TubeGeometry(curve, 32, size * 0.055, 4, false)
+      const geometry = new THREE.TubeGeometry(curve, 32, TRAFFIC_TUBE_RADIUS_M, 4, false)
       dynamicGeometries.push(geometry)
       const material = new THREE.MeshBasicMaterial({
         color: linkColors[link.confidence],
@@ -128,10 +136,9 @@ export function stationLayer(
       linkCount++
       if (
         !matchMedia('(prefers-reduced-motion: reduce)').matches &&
-        Date.now() - link.time < 3500
+        Date.now() - link.time < TRAFFIC_PULSE_WINDOW_MS
       ) {
         const mesh = new THREE.Mesh(pulseGeometry, selectedMaterial)
-        mesh.scale.setScalar(size)
         objects.add(mesh)
         pulses.push({mesh, curve, time: link.time})
       }
@@ -171,7 +178,7 @@ export function stationLayer(
       }
       root.updateMatrixWorld(true)
       for (const {mesh, curve, time} of pulses) {
-        const t = (Date.now() - time) / 3500
+        const t = (Date.now() - time) / TRAFFIC_PULSE_WINDOW_MS
         mesh.visible = t >= 0 && t <= 1
         if (mesh.visible) curve.getPoint(t, mesh.position)
       }
@@ -183,7 +190,10 @@ export function stationLayer(
       }
     },
     frame() {
-      if (pulses.some(({time}) => Date.now() >= time && Date.now() - time <= 3500)) return true
+      if (
+        pulses.some(({time}) => Date.now() >= time && Date.now() - time <= TRAFFIC_PULSE_WINDOW_MS)
+      )
+        return true
       if (fades.length > 0) return true
       return dirty ? 100 : false
     },

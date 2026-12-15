@@ -31,6 +31,11 @@ const nodeSchema = z.object({
   lat: z.number().nullable(),
   lon: z.number().nullable(),
   lastSeen: z.number(),
+  /** Primary node id this observer-kind node is anchored to via the Beacon
+   * observer association. Absent for explicitly positioned observers. */
+  assoc: z.string().nullable().optional(),
+  /** Associated observer keys for a primary node radio. */
+  observerIds: z.array(z.string()).optional(),
 })
 const observerSchema = z.object({
   id: z.string(),

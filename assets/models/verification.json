@@ -1,0 +1,714 @@
+{
+  "repeater_lod0": {
+    "file_bytes": 82908,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1.2, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 1354,
+    "materials": [
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_darkmetal",
+        "baseColor": [0.084, 0.133, 0.147, 1],
+        "metallic": 0.3499999940395355,
+        "roughness": 0.6499999761581421
+      },
+      {
+        "name": "M_ochre",
+        "baseColor": [0.665, 0.474, 0.202, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_petrol",
+        "baseColor": [0.093, 0.212, 0.283, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_skyblue",
+        "baseColor": [0.162, 0.319, 0.397, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 2916,
+    "export_meshes": 5,
+    "export_primitives": 5,
+    "components": [
+      [
+        "m [M_concrete]",
+        "m.001 [M_darkmetal]",
+        "m.002 [M_ochre]",
+        "m.003 [M_petrol]",
+        "m.004 [M_skyblue]"
+      ]
+    ],
+    "bounds_y": [0.0, 1.99952],
+    "bounds_x": [-0.3, 0.3],
+    "bounds_z": [-0.70815, 0.70815]
+  },
+  "repeater_lod1": {
+    "file_bytes": 35004,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1.2, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 552,
+    "materials": [
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_darkmetal",
+        "baseColor": [0.084, 0.133, 0.147, 1],
+        "metallic": 0.3499999940395355,
+        "roughness": 0.6499999761581421
+      },
+      {
+        "name": "M_ochre",
+        "baseColor": [0.665, 0.474, 0.202, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_petrol",
+        "baseColor": [0.093, 0.212, 0.283, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_skyblue",
+        "baseColor": [0.162, 0.319, 0.397, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 1120,
+    "export_meshes": 5,
+    "export_primitives": 5,
+    "components": [
+      [
+        "m.005 [M_concrete]",
+        "m.006 [M_darkmetal]",
+        "m.007 [M_ochre]",
+        "m.009 [M_petrol]",
+        "m.008 [M_skyblue]"
+      ]
+    ],
+    "bounds_y": [0.0, 2.00047],
+    "bounds_x": [-0.3, 0.3],
+    "bounds_z": [-0.71138, 0.71138]
+  },
+  "repeater_lod2": {
+    "file_bytes": 11332,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1.2, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 144,
+    "materials": [
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_darkmetal",
+        "baseColor": [0.084, 0.133, 0.147, 1],
+        "metallic": 0.3499999940395355,
+        "roughness": 0.6499999761581421
+      },
+      {
+        "name": "M_ochre",
+        "baseColor": [0.665, 0.474, 0.202, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_petrol",
+        "baseColor": [0.093, 0.212, 0.283, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 274,
+    "export_meshes": 4,
+    "export_primitives": 4,
+    "components": [
+      ["m.010 [M_concrete]", "m.011 [M_darkmetal]", "m.012 [M_ochre]", "m.013 [M_petrol]"]
+    ],
+    "bounds_y": [0.0, 2.0],
+    "bounds_x": [-0.25981, 0.25981],
+    "bounds_z": [-0.72505, 0.72505]
+  },
+  "room_server_lod0": {
+    "file_bytes": 43312,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1.55, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 656,
+    "materials": [
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_cream",
+        "baseColor": [0.88, 0.839, 0.723, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_ivory",
+        "baseColor": [0.776, 0.68, 0.479, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_sage",
+        "baseColor": [0.136, 0.296, 0.254, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_support",
+        "baseColor": [0.04, 0.109, 0.098, 1],
+        "metallic": 0.20000000298023224,
+        "roughness": 0.5
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 1446,
+    "export_meshes": 5,
+    "export_primitives": 5,
+    "components": [
+      [
+        "m [M_concrete]",
+        "m.004 [M_cream]",
+        "m.003 [M_ivory]",
+        "m.002 [M_sage]",
+        "m.001 [M_support]"
+      ]
+    ],
+    "bounds_y": [0.0, 2.0],
+    "bounds_x": [-0.475, 0.475],
+    "bounds_z": [-0.835, 1.0]
+  },
+  "room_server_lod1": {
+    "file_bytes": 28532,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1.55, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 422,
+    "materials": [
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_cream",
+        "baseColor": [0.88, 0.839, 0.723, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_ivory",
+        "baseColor": [0.776, 0.68, 0.479, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_sage",
+        "baseColor": [0.136, 0.296, 0.254, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_support",
+        "baseColor": [0.04, 0.109, 0.098, 1],
+        "metallic": 0.20000000298023224,
+        "roughness": 0.5
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 896,
+    "export_meshes": 5,
+    "export_primitives": 5,
+    "components": [
+      [
+        "m.005 [M_concrete]",
+        "m.009 [M_cream]",
+        "m.008 [M_ivory]",
+        "m.007 [M_sage]",
+        "m.006 [M_support]"
+      ]
+    ],
+    "bounds_y": [0.0, 2.0],
+    "bounds_x": [-0.4, 0.4],
+    "bounds_z": [-0.835, 1.0]
+  },
+  "room_server_lod2": {
+    "file_bytes": 12316,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1.55, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 168,
+    "materials": [
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_cream",
+        "baseColor": [0.88, 0.839, 0.723, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_ivory",
+        "baseColor": [0.776, 0.68, 0.479, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      },
+      {
+        "name": "M_sage",
+        "baseColor": [0.136, 0.296, 0.254, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.44999998807907104
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 312,
+    "export_meshes": 4,
+    "export_primitives": 4,
+    "components": [["m.010 [M_concrete]", "m.013 [M_cream]", "m.012 [M_ivory]", "m.011 [M_sage]"]],
+    "bounds_y": [0.0, 2.0],
+    "bounds_x": [-0.4, 0.4],
+    "bounds_z": [-0.835, 1.0]
+  },
+  "companion_lod0": {
+    "file_bytes": 27804,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 440,
+    "materials": [
+      {
+        "name": "M_antgreen",
+        "baseColor": [0.13, 0.162, 0.153, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_brown",
+        "baseColor": [0.266, 0.109, 0.067, 1],
+        "metallic": 0,
+        "roughness": 0.6000000238418579
+      },
+      {
+        "name": "M_button",
+        "baseColor": [0.855, 0.784, 0.61, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_screen",
+        "baseColor": [0.017, 0.023, 0.018, 1],
+        "metallic": 0,
+        "roughness": 0.4000000059604645
+      },
+      {
+        "name": "M_surround",
+        "baseColor": [0.745, 0.738, 0.571, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_terracotta",
+        "baseColor": [0.515, 0.235, 0.136, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 800,
+    "export_meshes": 7,
+    "export_primitives": 7,
+    "components": [
+      [
+        "m.006 [M_antgreen]",
+        "m.002 [M_brown]",
+        "m.005 [M_button]",
+        "m [M_concrete]",
+        "m.004 [M_screen]",
+        "m.003 [M_surround]",
+        "m.001 [M_terracotta]"
+      ]
+    ],
+    "bounds_y": [0.0, 2.0],
+    "bounds_x": [-0.35, 0.35],
+    "bounds_z": [-0.33, 0.31]
+  },
+  "companion_lod1": {
+    "file_bytes": 20268,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 268,
+    "materials": [
+      {
+        "name": "M_antgreen",
+        "baseColor": [0.13, 0.162, 0.153, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_brown",
+        "baseColor": [0.266, 0.109, 0.067, 1],
+        "metallic": 0,
+        "roughness": 0.6000000238418579
+      },
+      {
+        "name": "M_button",
+        "baseColor": [0.855, 0.784, 0.61, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_screen",
+        "baseColor": [0.017, 0.023, 0.018, 1],
+        "metallic": 0,
+        "roughness": 0.4000000059604645
+      },
+      {
+        "name": "M_surround",
+        "baseColor": [0.745, 0.738, 0.571, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_terracotta",
+        "baseColor": [0.515, 0.235, 0.136, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 528,
+    "export_meshes": 7,
+    "export_primitives": 7,
+    "components": [
+      [
+        "m.013 [M_antgreen]",
+        "m.009 [M_brown]",
+        "m.012 [M_button]",
+        "m.007 [M_concrete]",
+        "m.011 [M_screen]",
+        "m.010 [M_surround]",
+        "m.008 [M_terracotta]"
+      ]
+    ],
+    "bounds_y": [0.0, 2.0],
+    "bounds_x": [-0.35, 0.35],
+    "bounds_z": [-0.33, 0.31]
+  },
+  "companion_lod2": {
+    "file_bytes": 9628,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 2, 0],
+      "antenna_center": [0, 1, 0],
+      "label_anchor": [0, 2.3, 0]
+    },
+    "triangles": 100,
+    "materials": [
+      {
+        "name": "M_antgreen",
+        "baseColor": [0.13, 0.162, 0.153, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_screen",
+        "baseColor": [0.017, 0.023, 0.018, 1],
+        "metallic": 0,
+        "roughness": 0.4000000059604645
+      },
+      {
+        "name": "M_surround",
+        "baseColor": [0.745, 0.738, 0.571, 1],
+        "metallic": 0,
+        "roughness": 0.5
+      },
+      {
+        "name": "M_terracotta",
+        "baseColor": [0.515, 0.235, 0.136, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 206,
+    "export_meshes": 5,
+    "export_primitives": 5,
+    "components": [
+      [
+        "m.018 [M_antgreen]",
+        "m.014 [M_concrete]",
+        "m.017 [M_screen]",
+        "m.016 [M_surround]",
+        "m.015 [M_terracotta]"
+      ]
+    ],
+    "bounds_y": [0.0, 2.0],
+    "bounds_x": [-0.35, 0.35],
+    "bounds_z": [-0.31, 0.31]
+  },
+  "observer_lod0": {
+    "file_bytes": 27892,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 1, 0],
+      "antenna_center": [0, 0.74, 0],
+      "label_anchor": [0, 1.2, 0]
+    },
+    "triangles": 428,
+    "materials": [
+      {
+        "name": "M_amber",
+        "baseColor": [0.429, 0.242, 0.067, 1],
+        "metallic": 0,
+        "roughness": 0.4000000059604645
+      },
+      {
+        "name": "M_beige",
+        "baseColor": [0.558, 0.418, 0.216, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_beigelight",
+        "baseColor": [0.694, 0.552, 0.328, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_crt",
+        "baseColor": [0.019, 0.048, 0.036, 1],
+        "metallic": 0,
+        "roughness": 0.3499999940395355
+      },
+      {
+        "name": "M_darkacc",
+        "baseColor": [0.275, 0.191, 0.091, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.6000000238418579
+      },
+      {
+        "name": "M_lampgreen",
+        "baseColor": [0.05, 0.366, 0.074, 1],
+        "metallic": 0,
+        "roughness": 0.4000000059604645
+      },
+      {
+        "name": "M_phosphor",
+        "baseColor": [0.462, 0.768, 0.392, 1],
+        "metallic": 0,
+        "roughness": 0.4000000059604645
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 768,
+    "export_meshes": 8,
+    "export_primitives": 8,
+    "components": [
+      [
+        "m.006 [M_amber]",
+        "m.002 [M_beige]",
+        "m.003 [M_beigelight]",
+        "m [M_concrete]",
+        "m.004 [M_crt]",
+        "m.001 [M_darkacc]",
+        "m.007 [M_lampgreen]",
+        "m.005 [M_phosphor]"
+      ]
+    ],
+    "bounds_y": [0.0, 1.0],
+    "bounds_x": [-0.25, 0.25],
+    "bounds_z": [-0.31, 0.315]
+  },
+  "observer_lod1": {
+    "file_bytes": 13108,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 1, 0],
+      "antenna_center": [0, 0.74, 0],
+      "label_anchor": [0, 1.2, 0]
+    },
+    "triangles": 144,
+    "materials": [
+      {
+        "name": "M_amber",
+        "baseColor": [0.429, 0.242, 0.067, 1],
+        "metallic": 0,
+        "roughness": 0.4000000059604645
+      },
+      {
+        "name": "M_beige",
+        "baseColor": [0.558, 0.418, 0.216, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_beigelight",
+        "baseColor": [0.694, 0.552, 0.328, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_crt",
+        "baseColor": [0.019, 0.048, 0.036, 1],
+        "metallic": 0,
+        "roughness": 0.3499999940395355
+      },
+      {
+        "name": "M_darkacc",
+        "baseColor": [0.275, 0.191, 0.091, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.6000000238418579
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 288,
+    "export_meshes": 6,
+    "export_primitives": 6,
+    "components": [
+      [
+        "m.013 [M_amber]",
+        "m.010 [M_beige]",
+        "m.011 [M_beigelight]",
+        "m.008 [M_concrete]",
+        "m.012 [M_crt]",
+        "m.009 [M_darkacc]"
+      ]
+    ],
+    "bounds_y": [0.0, 1.0],
+    "bounds_x": [-0.25, 0.25],
+    "bounds_z": [-0.31, 0.31]
+  },
+  "observer_lod2": {
+    "file_bytes": 7224,
+    "nodes": {
+      "mount_base": [0, 0, 0],
+      "antenna_tip": [0, 1, 0],
+      "antenna_center": [0, 0.74, 0],
+      "label_anchor": [0, 1.2, 0]
+    },
+    "triangles": 72,
+    "materials": [
+      {
+        "name": "M_beige",
+        "baseColor": [0.558, 0.418, 0.216, 1],
+        "metallic": 0,
+        "roughness": 0.550000011920929
+      },
+      {
+        "name": "M_concrete",
+        "baseColor": [0.462, 0.44, 0.381, 1],
+        "metallic": 0,
+        "roughness": 0.8999999761581421
+      },
+      {
+        "name": "M_crt",
+        "baseColor": [0.019, 0.048, 0.036, 1],
+        "metallic": 0,
+        "roughness": 0.3499999940395355
+      },
+      {
+        "name": "M_darkacc",
+        "baseColor": [0.275, 0.191, 0.091, 1],
+        "metallic": 0.10000000149011612,
+        "roughness": 0.6000000238418579
+      }
+    ],
+    "ok": true,
+    "exported_vertices": 144,
+    "export_meshes": 4,
+    "export_primitives": 4,
+    "components": [["m.016 [M_beige]", "m.014 [M_concrete]", "m.017 [M_crt]", "m.015 [M_darkacc]"]],
+    "bounds_y": [0.0, 1.0],
+    "bounds_x": [-0.25, 0.25],
+    "bounds_z": [-0.31, 0.31]
+  }
+}

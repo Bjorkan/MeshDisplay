@@ -35,7 +35,7 @@ try {
   for (const [name, viewport, hash, expectation, appearance] of [
     ['desktop', regional, '', 'stations'],
     ['vattern', detail, '11/57.876/14.196/-12/54', 'stations'],
-    ['huskvarna', detail, '13/57.792/14.283/-28/57', 'stations'],
+    ['huskvarna', detail, '15/57.77797/14.27148/-28/57', 'sculptures'],
     ['woodland', detail, '17.8/57.7816/14.0611/-30/54', 'trees'],
     ['urban', detail, '17.8/57.7819/14.1704/-23/50', 'buildings'],
     ['station-focus', detail, '', 'focus'],
@@ -147,6 +147,9 @@ try {
             !(Number(h.cameraRange) >= 50 && Number(h.cameraRange) <= 300)
           )
             return false
+          // Regional scale shows native markers; closer views must render sculptures.
+          if (expectation === 'stations') return Number(h.stationMarkers) > 0
+          if (expectation === 'sculptures') return Number(h.stationCount) > 0
           return Number(h.stationCount) > 0
         },
         {expectation, zoom: Number(hash.split('/')[0]), appearance},

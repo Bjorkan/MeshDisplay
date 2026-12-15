@@ -6,17 +6,27 @@ import type {
 } from 'maplibre-gl'
 import {validMapCoordinate} from '../geo/mapElevation'
 import type {Node} from '../../shared/types'
-import {symbolHeight} from './symbolHeight'
+import {familyForKind, labelHeightM} from './stationModelCatalogue'
+import type {StationRepresentation} from './stationModelCatalogue'
 
 const SOURCE = 'mesh-station-labels'
 export const LABEL_LAYER = 'station-labels'
 export const MARKER_LAYER = 'station-markers'
 
-export function stationFeatures(nodes: Node[], selectedId?: string) {
+export function stationFeatures(
+  nodes: Node[],
+  selectedId?: string,
+  representation?: Map<string, StationRepresentation>,
+) {
   return {
     type: 'FeatureCollection' as const,
     features: nodes.slice(0, 500).flatMap((node) => {
       if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return []
+      const modelled = representation ? representation.get(node.id) !== 'marker' : false
+      // Associated observer nodes share their primary's anchor: no second
+      // standalone marker, lower label priority so the primary name wins.
+      const associated = node.kind === 'observer' && !!node.assoc
+      const lift = labelHeightM(modelled ? familyForKind(node.kind) : null)
       return [
         {
           type: 'Feature' as const,
@@ -26,7 +36,10 @@ export function stationFeatures(nodes: Node[], selectedId?: string) {
             nodeId: node.id,
             name: node.name,
             kind: node.kind,
-            priority: node.id === selectedId ? 0 : 1,
+            priority: node.id === selectedId ? 0 : associated ? 2 : 1,
+            model: modelled ? 1 : 0,
+            acc: associated ? 1 : 0,
+            lift,
           },
         },
       ]
@@ -34,12 +47,10 @@ export function stationFeatures(nodes: Node[], selectedId?: string) {
   }
 }
 
-/** Native symbol placement, terrain offset, font rendering and collision detection. */
-export function stationLabelStyle(latitude: number): SymbolLayerSpecification {
-  const heights = Array.from({length: 45}, (_, i) => i / 2).flatMap((zoom) => [
-    zoom,
-    1.12 * symbolHeight(zoom, latitude),
-  ])
+/** Node names float just above the sculpture crown or dot marker at a fixed
+ * world height; the dot markers sit at the ground anchor. Collision,
+ * placement and hit testing stay native. */
+export function stationLabelStyle(): SymbolLayerSpecification {
   return {
     id: LABEL_LAYER,
     type: 'symbol',
@@ -47,7 +58,7 @@ export function stationLabelStyle(latitude: number): SymbolLayerSpecification {
     layout: {
       'symbol-placement': 'point',
       'symbol-height-anchor': 'ground',
-      'symbol-height-offset': ['interpolate', ['linear'], ['zoom'], ...heights],
+      'symbol-height-offset': ['get', 'lift'],
       'symbol-sort-key': ['get', 'priority'],
       'text-field': ['get', 'name'],
       'text-font': ['Arial', 'sans-serif'],
@@ -71,9 +82,19 @@ export function stationLabelStyle(latitude: number): SymbolLayerSpecification {
   }
 }
 
+/** Dots mark stations without a visible sculpture. A modelled station hides
+ * its dot while names are on (no sculpture/dot competition); with names off
+ * the dots stay so every station remains selectable. Associated observers
+ * never spawn a second marker at their primary's anchor. */
+function markerFilter(labels: boolean): unknown {
+  return labels
+    ? ['all', ['!=', ['get', 'model'], 1], ['!=', ['get', 'acc'], 1]]
+    : ['!=', ['get', 'acc'], 1]
+}
+
 /** Always-visible native glyphs distinguish the network from ordinary map labels. */
-export function stationMarkerStyle(latitude: number): SymbolLayerSpecification {
-  const base = stationLabelStyle(latitude)
+export function stationMarkerStyle(): SymbolLayerSpecification {
+  const base = stationLabelStyle()
   const layout = {...base.layout}
   delete layout['text-variable-anchor']
   return {
@@ -101,17 +122,13 @@ export function stationMarkerStyle(latitude: number): SymbolLayerSpecification {
   }
 }
 
-export function addStationLabels(
-  map: LibreMap,
-  latitude: number,
-  onSelect: (id: string) => void,
-): () => void {
+export function addStationLabels(map: LibreMap, onSelect: (id: string) => void): () => void {
   if (map.getLayer(LABEL_LAYER)) map.removeLayer(LABEL_LAYER)
   if (map.getLayer(MARKER_LAYER)) map.removeLayer(MARKER_LAYER)
   if (map.getSource(SOURCE)) map.removeSource(SOURCE)
   map.addSource(SOURCE, {type: 'geojson', promoteId: 'nodeId', data: stationFeatures([])})
-  map.addLayer(stationMarkerStyle(latitude))
-  map.addLayer(stationLabelStyle(latitude))
+  map.addLayer(stationMarkerStyle())
+  map.addLayer(stationLabelStyle())
   const click = (event: MapMouseEvent) => {
     const features = map.queryRenderedFeatures(event.point, {layers: [LABEL_LAYER, MARKER_LAYER]})
     const id = features[0]?.properties?.nodeId
@@ -155,10 +172,14 @@ export function updateStationLabels(
   nodes: Node[],
   selectedId: string | undefined,
   labels: boolean,
+  representation?: Map<string, StationRepresentation>,
 ) {
-  map.getSource<GeoJSONSource>(SOURCE)?.setData(stationFeatures(nodes, selectedId))
+  map.getSource<GeoJSONSource>(SOURCE)?.setData(stationFeatures(nodes, selectedId, representation))
   if (map.getLayer(LABEL_LAYER)) {
     map.setLayoutProperty(LABEL_LAYER, 'text-field', labels ? ['get', 'name'] : '')
     map.getContainer().dataset.labelMode = labels ? 'names' : 'dots'
+  }
+  if (map.getLayer(MARKER_LAYER)) {
+    map.setFilter(MARKER_LAYER, markerFilter(labels) as never)
   }
 }

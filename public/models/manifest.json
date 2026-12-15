@@ -1,0 +1,265 @@
+{
+  "models": {
+    "repeater": {
+      "triangles": {
+        "lod0": 1354,
+        "lod1": 552,
+        "lod2": 144
+      },
+      "vertices": {
+        "lod0": 693,
+        "lod1": 290,
+        "lod2": 84
+      },
+      "primitives": {
+        "lod0": 5,
+        "lod1": 5,
+        "lod2": 4
+      },
+      "materials": {
+        "lod0": ["M_concrete", "M_darkmetal", "M_ochre", "M_petrol", "M_skyblue"],
+        "lod1": ["M_concrete", "M_darkmetal", "M_ochre", "M_petrol", "M_skyblue"],
+        "lod2": ["M_concrete", "M_darkmetal", "M_ochre", "M_petrol"]
+      },
+      "reference_points": {
+        "mount_base": [0, 0, 0],
+        "antenna_tip": [0, 0, 2.0],
+        "antenna_center": [0, 0, 1.2],
+        "label_anchor": [0, 0, 2.3]
+      },
+      "file_bytes": {
+        "lod0": 82908,
+        "lod1": 35004,
+        "lod2": 11332
+      },
+      "exported": {
+        "lod0": {
+          "triangles": 1354,
+          "vertices": 2916,
+          "meshes": 5,
+          "primitives": 5,
+          "file_bytes": 82908,
+          "components": 1
+        },
+        "lod1": {
+          "triangles": 552,
+          "vertices": 1120,
+          "meshes": 5,
+          "primitives": 5,
+          "file_bytes": 35004,
+          "components": 1
+        },
+        "lod2": {
+          "triangles": 144,
+          "vertices": 274,
+          "meshes": 4,
+          "primitives": 4,
+          "file_bytes": 11332,
+          "components": 1
+        }
+      }
+    },
+    "room_server": {
+      "triangles": {
+        "lod0": 656,
+        "lod1": 422,
+        "lod2": 168
+      },
+      "vertices": {
+        "lod0": 350,
+        "lod1": 225,
+        "lod2": 98
+      },
+      "primitives": {
+        "lod0": 5,
+        "lod1": 5,
+        "lod2": 4
+      },
+      "materials": {
+        "lod0": ["M_concrete", "M_cream", "M_ivory", "M_sage", "M_support"],
+        "lod1": ["M_concrete", "M_cream", "M_ivory", "M_sage", "M_support"],
+        "lod2": ["M_concrete", "M_cream", "M_ivory", "M_sage"]
+      },
+      "reference_points": {
+        "mount_base": [0, 0, 0],
+        "antenna_tip": [0, 0, 2.0],
+        "antenna_center": [0, 0, 1.55],
+        "label_anchor": [0, 0, 2.3]
+      },
+      "file_bytes": {
+        "lod0": 43312,
+        "lod1": 28532,
+        "lod2": 12316
+      },
+      "exported": {
+        "lod0": {
+          "triangles": 656,
+          "vertices": 1446,
+          "meshes": 5,
+          "primitives": 5,
+          "file_bytes": 43312,
+          "components": 1
+        },
+        "lod1": {
+          "triangles": 422,
+          "vertices": 896,
+          "meshes": 5,
+          "primitives": 5,
+          "file_bytes": 28532,
+          "components": 1
+        },
+        "lod2": {
+          "triangles": 168,
+          "vertices": 312,
+          "meshes": 4,
+          "primitives": 4,
+          "file_bytes": 12316,
+          "components": 1
+        }
+      }
+    },
+    "companion": {
+      "triangles": {
+        "lod0": 440,
+        "lod1": 268,
+        "lod2": 100
+      },
+      "vertices": {
+        "lod0": 258,
+        "lod1": 162,
+        "lod2": 64
+      },
+      "primitives": {
+        "lod0": 7,
+        "lod1": 7,
+        "lod2": 5
+      },
+      "materials": {
+        "lod0": [
+          "M_antgreen",
+          "M_brown",
+          "M_button",
+          "M_concrete",
+          "M_screen",
+          "M_surround",
+          "M_terracotta"
+        ],
+        "lod1": [
+          "M_antgreen",
+          "M_brown",
+          "M_button",
+          "M_concrete",
+          "M_screen",
+          "M_surround",
+          "M_terracotta"
+        ],
+        "lod2": ["M_antgreen", "M_concrete", "M_screen", "M_surround", "M_terracotta"]
+      },
+      "reference_points": {
+        "mount_base": [0, 0, 0],
+        "antenna_tip": [0, 0, 2.0],
+        "antenna_center": [0, 0, 1.0],
+        "label_anchor": [0, 0, 2.3]
+      },
+      "file_bytes": {
+        "lod0": 27804,
+        "lod1": 20268,
+        "lod2": 9628
+      },
+      "exported": {
+        "lod0": {
+          "triangles": 440,
+          "vertices": 800,
+          "meshes": 7,
+          "primitives": 7,
+          "file_bytes": 27804,
+          "components": 1
+        },
+        "lod1": {
+          "triangles": 268,
+          "vertices": 528,
+          "meshes": 7,
+          "primitives": 7,
+          "file_bytes": 20268,
+          "components": 1
+        },
+        "lod2": {
+          "triangles": 100,
+          "vertices": 206,
+          "meshes": 5,
+          "primitives": 5,
+          "file_bytes": 9628,
+          "components": 1
+        }
+      }
+    },
+    "observer": {
+      "triangles": {
+        "lod0": 428,
+        "lod1": 144,
+        "lod2": 72
+      },
+      "vertices": {
+        "lod0": 256,
+        "lod1": 88,
+        "lod2": 48
+      },
+      "primitives": {
+        "lod0": 8,
+        "lod1": 6,
+        "lod2": 4
+      },
+      "materials": {
+        "lod0": [
+          "M_amber",
+          "M_beige",
+          "M_beigelight",
+          "M_concrete",
+          "M_crt",
+          "M_darkacc",
+          "M_lampgreen",
+          "M_phosphor"
+        ],
+        "lod1": ["M_amber", "M_beige", "M_beigelight", "M_concrete", "M_crt", "M_darkacc"],
+        "lod2": ["M_beige", "M_concrete", "M_crt", "M_darkacc"]
+      },
+      "reference_points": {
+        "mount_base": [0, 0, 0],
+        "antenna_tip": [0, 0, 1.0],
+        "antenna_center": [0, 0, 0.74],
+        "label_anchor": [0, 0, 1.2]
+      },
+      "file_bytes": {
+        "lod0": 27892,
+        "lod1": 13108,
+        "lod2": 7224
+      },
+      "exported": {
+        "lod0": {
+          "triangles": 428,
+          "vertices": 768,
+          "meshes": 8,
+          "primitives": 8,
+          "file_bytes": 27892,
+          "components": 1
+        },
+        "lod1": {
+          "triangles": 144,
+          "vertices": 288,
+          "meshes": 6,
+          "primitives": 6,
+          "file_bytes": 13108,
+          "components": 1
+        },
+        "lod2": {
+          "triangles": 72,
+          "vertices": 144,
+          "meshes": 4,
+          "primitives": 4,
+          "file_bytes": 7224,
+          "components": 1
+        }
+      }
+    }
+  }
+}

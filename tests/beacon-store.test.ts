@@ -608,3 +608,51 @@ test('shared geography: offsets, radius and antimeridian wrap', () => {
   const dateline = {lat: 0, lon: 179.9, radiusKm: 50}
   expect(withinRadius({lat: 0, lon: -179.9}, dateline)).toBe(true)
 })
+
+test('observer association anchors to the node radio with explicit linkage', () => {
+  const nodeKey = 'cc'.repeat(32)
+  const obsKey = 'ee'.repeat(32)
+  const obsUuid = '20000000-0000-4000-8000-eeeeeeeeeeee'
+  upsertNodes([
+    nodeRow(
+      beaconNode({
+        publicKey: nodeKey,
+        name: 'AssocRepeater',
+        nodeType: 2,
+        nodeTypeName: 'repeater',
+      }),
+    ),
+  ])
+  upsertObservers([
+    observerRow(beaconObserver({publicKey: obsKey, id: obsUuid, displayName: 'AssocObs'})),
+  ])
+  setObserverNode(obsUuid, nodeKey, NOW)
+  const s = snapshot('connected')
+  const anchored = s.nodes.find((n) => n.id === obsKey)
+  expect(anchored).toMatchObject({kind: 'observer', assoc: nodeKey, lat: 57.7826, lon: 14.1618})
+  const primary = s.nodes.find((n) => n.id === nodeKey)
+  expect(primary?.observerIds).toEqual([obsKey])
+  // Explicitly positioned observers carry no association.
+  const explicit = s.nodes.find((n) => n.id === obsA)
+  expect(explicit).toMatchObject({kind: 'observer'})
+  expect(explicit?.assoc).toBeUndefined()
+  expect(parseSnapshot(JSON.parse(JSON.stringify(s)))).toBeTruthy()
+})
+
+test('same-radio observers attach the accessory without a separate node', () => {
+  const nodeKey = 'ff'.repeat(32)
+  const obsUuid = '30000000-0000-4000-8000-ffffffffffff'
+  upsertNodes([
+    nodeRow(
+      beaconNode({publicKey: nodeKey, name: 'SameRadio', nodeType: 2, nodeTypeName: 'repeater'}),
+    ),
+  ])
+  upsertObservers([
+    observerRow(beaconObserver({publicKey: nodeKey, id: obsUuid, displayName: 'SameRadioObs'})),
+  ])
+  setObserverNode(obsUuid, nodeKey, NOW)
+  const s = snapshot('connected')
+  expect(s.nodes.filter((n) => n.id === nodeKey)).toHaveLength(1)
+  expect(s.nodes.find((n) => n.id === nodeKey)?.observerIds).toEqual([nodeKey])
+  expect(parseSnapshot(JSON.parse(JSON.stringify(s)))).toBeTruthy()
+})

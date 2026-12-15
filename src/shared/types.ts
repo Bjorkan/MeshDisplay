@@ -6,6 +6,11 @@ export type Node = {
   lat: number | null
   lon: number | null
   lastSeen: number
+  /** Primary node id this observer-kind node is anchored to via the Beacon
+   * observer association. Absent for explicitly positioned observers. */
+  assoc?: string | null
+  /** Associated observer keys for a primary node radio. */
+  observerIds?: string[]
 }
 /**
  * Independently derived display state. A node not heard recently is stale,

@@ -66,6 +66,7 @@ export function Scene(props: Props) {
     mapConfig.terrainEnabled ? 'loading' : 'disabled',
   )
   const [loaded, setLoaded] = useState(false)
+  const [reprTick, setReprTick] = useState(0)
   const [attributionHost, setAttributionHost] = useState<HTMLDivElement | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -318,7 +319,15 @@ export function Scene(props: Props) {
           addCustom(furniture)
         }
       }
-      stationModelsRef.current = addStationModels(map, () => latest.current.data.nodes, lat)
+      stationModelsRef.current = addStationModels(
+        map,
+        () => latest.current.data.nodes,
+        {lat, lon},
+        {terrainEnabled: mapConfig.terrainEnabled, exaggeration: mapConfig.exaggeration},
+        () => {
+          if (!disposed) setReprTick((tick) => tick + 1)
+        },
+      )
       addCustom(
         stationLayer(
           {lat, lon, radiusKm, name: latest.current.data.site.name},
@@ -355,7 +364,7 @@ export function Scene(props: Props) {
         })
         addCustom(layer, 'mesh-stations')
       }
-      disposeLabels = addStationLabels(map, lat, (id) => {
+      disposeLabels = addStationLabels(map, (id) => {
         latest.current.onSelect(latest.current.selectedId === id ? null : id)
       })
       if (mapConfig.vectorEnabled) {
@@ -368,6 +377,7 @@ export function Scene(props: Props) {
         latest.current.data.nodes,
         latest.current.selectedId,
         latest.current.labels,
+        stationModelsRef.current?.getRepresentations(),
       )
       setLoaded(true)
       updateStatus()
@@ -434,10 +444,16 @@ export function Scene(props: Props) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !map.style || !loaded) return
-    updateStationLabels(map, data.nodes, selectedId, labels)
+    updateStationLabels(
+      map,
+      data.nodes,
+      selectedId,
+      labels,
+      stationModelsRef.current?.getRepresentations(),
+    )
     stationModelsRef.current?.update()
     map.triggerRepaint()
-  }, [data, labels, selectedId, loaded, traffic])
+  }, [data, labels, selectedId, loaded, traffic, reprTick])
 
   useEffect(() => {
     const map = mapRef.current

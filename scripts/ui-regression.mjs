@@ -8,7 +8,7 @@ const output = resolve(process.env.UI_ARTIFACT_DIR || 'ui-regression-artifacts')
 const base = process.env.UI_BASE_URL || 'http://127.0.0.1:3000'
 await mkdir(output, {recursive: true})
 const now = Date.now()
-const ids = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6'].map((p) => p.repeat(32))
+const ids = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7'].map((p) => p.repeat(32))
 const nodes = [
   ['North repeater', 'repeater', 57.94, 14.06],
   ['West repeater', 'repeater', 57.76, 13.89],
@@ -16,7 +16,13 @@ const nodes = [
   ['East repeater', 'repeater', 57.85, 14.44],
   ['South repeater', 'repeater', 57.61, 14.2],
   ['Room server', 'room', 57.7, 14.42],
+  ['Depot repeater', 'repeater', 57.78005, 14.16028],
 ].map(([name, kind, lat, lon], i) => ({id: ids[i], name, kind, lat, lon, lastSeen: now}))
+// Verified observer association, mirroring the Beacon observer_nodes contract:
+// the club observer runs on the depot repeater, so the depot carries the
+// accessory and the observer node shares its anchor without a second marker.
+nodes[2].assoc = ids[6]
+nodes[6].observerIds = [ids[2]]
 const fixture = {
   // Must satisfy the versioned snapshot contract in src/shared/api.ts; the
   // client validates every payload with parseSnapshot() and renders the
@@ -174,6 +180,8 @@ try {
         return count
       }
       await page.locator('[data-station-count="1"]').waitFor()
+      // The verified observer association renders one accessory next to the depot.
+      await page.locator('[data-station-accessory="1"]').waitFor()
       // Internal pixel assertion only; no synthetic image is written or uploaded.
       // Software WebGL can be slow; retain the actual pixel gate without taking a redundant shot.
       const until = Date.now() + 90000
@@ -310,10 +318,13 @@ try {
       {timeout: 30000},
     )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    // Overview scale shows native markers for every station; sculptures
+    // appear only when their projected extent warrants a GLB LOD.
     await page.waitForFunction(
       () =>
-        Number(document.querySelector('[data-station-count]')?.getAttribute('data-station-count')) >
-        0,
+        Number(
+          document.querySelector('[data-station-markers]')?.getAttribute('data-station-markers'),
+        ) > 0,
     )
     await page.waitForFunction(
       () =>
