@@ -5,7 +5,6 @@ import {
   insertObservations,
   replaceNeighbors,
   knownNode,
-  noteObserverRegion,
   readPollWatermark,
   savePollWatermark,
   nodeRow,
@@ -107,6 +106,7 @@ export function adaptWsObservation(
     serverId: null,
     packetHash: e.packetHash.toLowerCase(),
     time: e.observation.heardAt,
+    iata: e.observation.iata,
     observerId: observerPublicKey.toLowerCase(),
     kind: e.packet.payloadType,
     route: e.packet.routeType === 2 || e.packet.routeType === 3 ? 'D' : 'F',
@@ -148,6 +148,7 @@ export function adaptDetailObservation(
     serverId: o.id,
     packetHash: packetHash.toLowerCase(),
     time: o.heardAt,
+    iata: o.iata,
     observerId: observerPublicKey.toLowerCase(),
     kind,
     route,
@@ -487,7 +488,6 @@ export function startBeaconSync(
           },
         ])
       }
-      if (e.observation.iata) noteObserverRegion(key!, e.observation.iata, row.time)
       enqueue(row)
       upsertPackets([
         packetRow(
@@ -647,10 +647,8 @@ export function startBeaconSync(
           key,
           o,
         )
-        if (row) {
-          if (o.iata) noteObserverRegion(key, o.iata, row.time)
-          rows.push(row)
-        } else noteRejected('path-hash')
+        if (row) rows.push(row)
+        else noteRejected('path-hash')
       }
       if (rows.length) {
         insertObservations(rows)
@@ -850,6 +848,7 @@ export function startBeaconSync(
                 id: observation.id,
                 packetHash: packet.packetHash,
                 time: observation.heardAt,
+                iata: observation.iata,
                 observerId: key,
                 kind: packet.payloadType,
                 resolvedConfidence: observation.resolvedSource?.confidence ?? null,

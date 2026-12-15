@@ -81,6 +81,9 @@ if (
   db.exec('ALTER TABLE observations ADD COLUMN resolvedPath TEXT')
 }
 
+if (!db.query<{name:string},[]>('PRAGMA table_info(observations)').all().some(c=>c.name==='iata')) db.exec("ALTER TABLE observations ADD COLUMN iata TEXT NOT NULL DEFAULT ''")
+db.exec('CREATE INDEX IF NOT EXISTS observations_iata_time ON observations(iata,time)')
+
 db.exec(`CREATE INDEX IF NOT EXISTS observations_conflicts ON observations(packetHash,time)
 WHERE resolvedConfidence IN ('ambiguous','conflict')`)
 
@@ -100,7 +103,7 @@ const findObservation = db.query<{id: number}, [string, string, number]>(
   'SELECT id FROM observations WHERE packetHash=? AND observerId=? AND time=?',
 )
 const insertObservation = db.query(
-  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,resolvedPath,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,resolvedPath,live,iata) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(packetHash,observerId,time) DO UPDATE SET
    serverId=coalesce(observations.serverId,excluded.serverId),
    rssi=coalesce(observations.rssi,excluded.rssi),snr=coalesce(observations.snr,excluded.snr),
@@ -110,7 +113,8 @@ const insertObservation = db.query(
    resolvedConfidence=CASE WHEN observations.resolvedConfidence='conflict' OR (observations.senderId IS NOT NULL AND excluded.senderId IS NOT NULL AND observations.senderId<>excluded.senderId) THEN 'conflict' ELSE coalesce(excluded.resolvedConfidence,observations.resolvedConfidence) END,
    hashSize=max(observations.hashSize,excluded.hashSize),
    resolvedPath=coalesce(excluded.resolvedPath,observations.resolvedPath),
-   live=max(observations.live,excluded.live)`,
+   live=max(observations.live,excluded.live),
+   iata=CASE WHEN observations.iata='!' THEN '!' WHEN excluded.iata='' THEN observations.iata WHEN observations.iata='' OR observations.iata=excluded.iata THEN excluded.iata ELSE '!' END`,
 )
 const upNeighbor = db.query(
   'INSERT INTO neighbors VALUES(?,?,?,?) ON CONFLICT(observerId,peerId) DO UPDATE SET time=excluded.time,snr=excluded.snr WHERE excluded.time>=neighbors.time',
@@ -310,6 +314,7 @@ export type ObservationRow = {
   live?: boolean
   /** Local arrival time, used for presentation only; not stored as RF time. */
   receivedAt?: number
+  iata?: string | null
 }
 
 /** Route-type integers from the Beacon API to the display vocabulary. */
@@ -322,6 +327,8 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
   let inserted = 0
   for (const r of rows) {
     const exists = findObservation.get(r.packetHash, r.observerId, r.time)
+    const iata = r.iata?.toUpperCase() ?? ''
+    const code = /^[A-Z0-9]{3}$/.test(iata) ? iata : ''
     insertObservation.run(
       r.serverId,
       r.packetHash,
@@ -339,7 +346,9 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
       r.resolvedConfidence,
       r.resolvedPath ?? null,
       r.live ? 1 : 0,
+      code,
     )
+    if (code) noteObserverRegion(r.observerId,code,r.time)
     if (!exists) inserted++
     db.query('UPDATE observers SET lastSeen=max(lastSeen,?) WHERE publicKey=?').run(
       r.time,
@@ -541,10 +550,11 @@ export function liveTrafficEvents(
   rows: ObservationRow[],
   nodes: Node[],
   now = Date.now(),
+  scope = '',
 ): TrafficEvent[] {
   const ids = new Set(nodes.map((node) => node.id))
-  const query = db.query<TrafficObservation, [string, string, number, number]>(
-    `SELECT id,observerId,time,kind,hops,senderId,packetHash,resolvedPath FROM observations o
+  const query = db.query<TrafficObservation & {iata:string}, [string, string, number, number]>(
+    `SELECT id,observerId,time,kind,hops,senderId,packetHash,resolvedPath,iata FROM observations o
      WHERE o.packetHash=? AND o.observerId=? AND o.time=? AND o.live=1
      AND (o.hops=0 OR o.hashSize IN (2,3))
      AND NOT EXISTS (SELECT 1 FROM observations bad
@@ -563,16 +573,25 @@ export function liveTrafficEvents(
     )
       continue
     const stored = query.get(row.packetHash, row.observerId, row.time, now - LINK_WINDOW_MS)
-    if (!stored) continue
+    if (!stored || (scope && !matchesIata(scope,stored.iata))) continue
     for (const event of observationLegs(stored, ids, (uuid) => resolveNode.get(uuid)?.id ?? null))
       events.set(event.id, {...event, receivedAt})
   }
   return [...events.values()].sort((a, b) => a.heardAt - b.heardAt).slice(-MAX_TRAFFIC_EVENTS)
 }
 
+/** Only exact observation IATA evidence is used for scoped traffic. Old
+ * rows without IATA remain visible through the legacy geographical API. */
+function iataSql(scope:string) {
+  if (!scope) return {sql:'',args:[] as string[]}
+  if (scope==='all') return {sql:" AND iata GLOB '[A-Z0-9][A-Z0-9][A-Z0-9]'",args:[] as string[]}
+  const args=scope.split(',')
+  return {sql:' AND iata IN ('+args.map(()=>'?').join(',')+')',args}
+}
 const highlightCaches = new Map<string, {expires: number; data: Snapshot['highlights']}>()
-function localPacketHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
-  const key = nodes.map((n)=>n.id + ':' + n.lat + ':' + n.lon).sort().join(',')
+function localPacketHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number, scope:string) {
+  const region=iataSql(scope)
+  const key = scope+'|'+nodes.map((n)=>n.id + ':' + n.lat + ':' + n.lon).sort().join(',')
   const cached = highlightCaches.get(key)
   if (cached && now < cached.expires) return cached.data
   if (!nodes.length) return []
@@ -583,9 +602,9 @@ function localPacketHighlights(nodes: Node[], nodeByUuid: Map<string, string>, n
       (number|string)[]
     >(
       `SELECT id,observerId,time,kind,hops,hashSize,senderId,packetHash,resolvedPath,resolvedConfidence
-     FROM observations WHERE time>=? AND time<=? AND observerId IN (${[...ids].map(()=>'?').join(',')}) ORDER BY time DESC,id DESC LIMIT ?`,
+     FROM observations WHERE time>=? AND time<=? AND observerId IN (${[...ids].map(()=>'?').join(',')}) ${region.sql} ORDER BY time DESC,id DESC LIMIT ?`,
     )
-    .all(now - HIGHLIGHT_WINDOW_MS, now - 15000, ...ids, HIGHLIGHT_ROW_LIMIT + 1)
+    .all(now - HIGHLIGHT_WINDOW_MS, now - 15000, ...ids, ...region.args, HIGHLIGHT_ROW_LIMIT + 1)
   const sampled = rows.length > HIGHLIGHT_ROW_LIMIT
   const data = selectPacketHighlights(
     rows.slice(0, HIGHLIGHT_ROW_LIMIT),
@@ -610,9 +629,9 @@ let upstreamHighlightCache:
       data: NonNullable<Snapshot['highlights']>
     }
   | undefined
-function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
+function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number, scope:string) {
   const batch = highlightProvider.get(now)
-  const key = nodes
+  const key = scope+'|'+nodes
     .map((node) => node.id + ':' + node.lat + ':' + node.lon)
     .sort()
     .join(',')
@@ -627,7 +646,7 @@ function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: n
     else {
       const ids = new Set(nodes.map((node) => node.id))
       primary = selectPacketHighlights(
-        batch.rows,
+        scope ? batch.rows.filter(row=>row.iata && matchesIata(scope,row.iata)) : batch.rows,
         nodes,
         (row) =>
           row.hops >= 0 ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null) : [],
@@ -638,7 +657,7 @@ function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: n
     }
     primary = primary.filter((item) => now - item.heardAt <= HIGHLIGHT_WINDOW_MS)
   }
-  const fallback = primary.length === 2 ? [] : (localPacketHighlights(nodes, nodeByUuid, now) ?? [])
+  const fallback = primary.length === 2 ? [] : (localPacketHighlights(nodes, nodeByUuid, now, scope) ?? [])
   return preferBeaconHighlights(primary, fallback).filter(
     (item) => now - item.heardAt <= HIGHLIGHT_WINDOW_MS,
   )
@@ -743,8 +762,9 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
   const localIds = new Set(localNodes.map((n) => n.id))
   const nodes = localNodes.slice(0, 500),
     ids = new Set(nodes.map((n) => n.id))
-  const observerScope = scope ? ' AND observerId IN (' + (ids.size ? [...ids].map(() => '?').join(',') : 'NULL') + ')' : ''
-  const observerArgs = scope ? [...ids] : []
+  const region = iataSql(scope)
+  const observerScope = scope ? ' AND observerId IN (' + (ids.size ? [...ids].map(() => '?').join(',') : 'NULL') + ')' + region.sql : ''
+  const observerArgs = scope ? [...ids,...region.args] : []
   const recent = db
     .query<Reception, (number|string)[]>(
       'SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash FROM observations WHERE time>=?' + observerScope + ' ORDER BY time DESC,id DESC LIMIT 100',
@@ -834,9 +854,9 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     siteReceptionsPerMinute =
       db
         .query<{n: number}, (number | string)[]>(
-          `SELECT count(*) AS n FROM observations WHERE time>=? AND observerId IN (${placeholders})`,
+          `SELECT count(*) AS n FROM observations WHERE time>=? AND observerId IN (${placeholders}) ${region.sql}`,
         )
-        .get(now - 60000, ...localObserverIds)?.n ?? 0
+        .get(now - 60000, ...localObserverIds,...region.args)?.n ?? 0
   }
   return {
     version: SNAPSHOT_VERSION,
@@ -847,12 +867,14 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     recent,
     links: presentation.links,
     trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
-    highlights: packetHighlights(nodes, nodeByUuid, now),
+    highlights: packetHighlights(nodes, nodeByUuid, now, scope),
     directorSubjects: highlightProvider
       .get(now)
       ?.subjects.filter((subject) => ids.has(subject.nodeId)),
     qualityLinks: presentation.qualityLinks,
-    packets: scope ? packets.filter((p) => p.observers.some((id) => ids.has(id))) : packets,
+    // Packet summary rows contain global counts, not per-IATA evidence.
+    // Scoped displays consume the exact regional observations instead.
+    packets: scope ? [] : packets,
     siteStats: {
       nodes: localNodes.length,
       liveObservers: observers.filter((o) => localIds.has(o.id) && o.presence === 'live').length,

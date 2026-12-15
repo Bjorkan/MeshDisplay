@@ -43,7 +43,7 @@ function Display() {
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
-  const [trafficBatch, setTrafficBatch] = useState<TrafficBatch | undefined>(undefined)
+  const [trafficBatch, setTrafficBatch] = useState<{scope:string;batch:TrafficBatch} | undefined>(undefined)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
   const [awake, setAwake] = useState(Boolean(prefs.selected))
   const presenting = !awake
@@ -121,7 +121,7 @@ function Display() {
             const payload: unknown = JSON.parse(event.data)
             const traffic = trafficMessageSchema.safeParse(payload)
             if (traffic.success) {
-              setTrafficBatch((previous) => mergeTrafficMessages(previous, traffic.data))
+              setTrafficBatch((previous) => ({scope,batch:mergeTrafficMessages(previous?.scope===scope?previous.batch:undefined,traffic.data)}))
               return
             }
             const next = applySnapshotDelta(client.getQueryData<Snapshot>(key), payload)
@@ -152,11 +152,11 @@ function Display() {
       clearTimeout(refresh)
       socket?.close()
     }
-  }, [client, key, scopeQuery])
+  }, [client, key, scopeQuery,scope])
   const data = query.data
   const mapData = useMemo(
-    () => (data ? trafficView(data, trafficBatch, 'traffic') : data),
-    [data, trafficBatch],
+    () => (data ? trafficView(data, trafficBatch?.scope===scope?trafficBatch.batch:undefined, 'traffic') : data),
+    [data, trafficBatch,scope],
   )
   const toggle = (name: 'labels' | 'packetNames' | 'publicChat' | 'nodeReactions') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})

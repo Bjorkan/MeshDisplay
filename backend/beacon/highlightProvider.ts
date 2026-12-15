@@ -10,6 +10,7 @@ const MAX_DETAILS = 12
 export const MAX_DETAIL_ROWS = 512
 
 export type HighlightRow = HistoricalObservation & {
+  iata?: string | null
   hops: number
   hashSize: number
   senderId: string | null

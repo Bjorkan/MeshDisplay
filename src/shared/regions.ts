@@ -23,7 +23,7 @@ export function normalizeIatas(value: unknown): string | undefined {
   if (!values.length || values.some((v) => typeof v !== 'string')) return undefined
   const codes = (values as string[]).flatMap((v) => v.split(',')).map((v) => v.trim().toUpperCase())
   if (codes.length === 1 && (codes[0] === 'ALL' || codes[0] === '*')) return 'all'
-  if (codes.length > MAX_REGION_CODES || !codes.every((v) => iataCodeSchema.safeParse(v).success)) return undefined
+  if (codes.includes('ALL') || codes.length > MAX_REGION_CODES || !codes.every((v) => iataCodeSchema.safeParse(v).success)) return undefined
   return [...new Set(codes)].sort().join(',')
 }
 export function matchesIata(scope: string, code: string) {

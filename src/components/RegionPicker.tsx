@@ -7,9 +7,9 @@ export function RegionPicker({items,selection,ready,onApply,onClose}:{items:Regi
   const [selected,setSelected] = useState(()=>new Set(selection==='all'?items.map(r=>r.iata):selection.split(',').filter(Boolean)))
   const dialog = useRef<HTMLElement>(null)
   useEffect(()=>{
+    const previous = document.activeElement
     const first = dialog.current?.querySelector<HTMLButtonElement>('button')
     first?.focus()
-    const previous = document.activeElement
     return ()=>{if(previous instanceof HTMLElement && previous.isConnected)previous.focus()}
   },[])
   const effective = all?new Set(items.map(r=>r.iata)):selected

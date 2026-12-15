@@ -33,7 +33,7 @@ const beacon = startBeaconSync(
   },
   {onLiveRows: publishTraffic, allRegions: true},
 )
-type ScopeCache = {cache: ReturnType<typeof createSnapshotCache>; published?: Snapshot; body?: string; connections: number; lastUsed: number}
+type ScopeCache = {cache: ReturnType<typeof createSnapshotCache>; published?: Snapshot; body?: string; connections: number; lastUsed: number; sent: Map<string,number>}
 const scopes = new Map<string,ScopeCache>()
 function scopeCache(scope: string): ScopeCache | undefined {
   let item = scopes.get(scope)
@@ -43,7 +43,7 @@ function scopeCache(scope: string): ScopeCache | undefined {
       if (!idle) return undefined
       scopes.delete(idle[0])
     }
-    item = {cache:createSnapshotCache(()=>snapshot(beacon.state(),true,scope)), connections:0,lastUsed:Date.now()}
+    item = {cache:createSnapshotCache(()=>snapshot(beacon.state(),true,scope)), connections:0,lastUsed:Date.now(),sent:new Map()}
     scopes.set(scope,item)
   }
   item.lastUsed = Date.now()
@@ -96,7 +96,13 @@ function publishTraffic(rows: ObservationRow[]) {
   const now = Date.now()
   for (const [scope,entry] of scopes) {
     if (!entry.connections) continue
-    const events = liveTrafficEvents(rows,(entry.published ?? entry.cache.get().snapshot).nodes,now)
+    for (const [id,at] of entry.sent) if (now-at>60000) entry.sent.delete(id)
+    const events = liveTrafficEvents(rows,(entry.published ?? entry.cache.get().snapshot).nodes,now,scope).filter(event=>{
+      if(entry.sent.has(event.id))return false
+      entry.sent.set(event.id,now)
+      return true
+    })
+    while(entry.sent.size>8192)entry.sent.delete(entry.sent.keys().next().value!)
     for (let i=0;i<events.length;i+=32) {
       const batch = events.slice(i,i+32)
       server.publish('changes:'+scope,JSON.stringify({type:'traffic-events',generatedAt:now,events:batch}))

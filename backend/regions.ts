@@ -12,7 +12,10 @@ export function updateRegionCatalog(rows: Region[]) {
   ready = true
 }
 export function regionCatalog() {
-  return {items,ready,defaultSelection:normalizeIatas(config.BEACON_IATAS) ?? 'all'}
+  const configured=normalizeIatas(config.BEACON_IATAS)??'all'
+  const available=new Set(items.map(item=>item.iata))
+  const selection=ready&&configured!=='all' ? configured.split(',').filter(code=>available.has(code)).join(',')||'all':configured
+  return {items,ready,defaultSelection:selection}
 }
 export function siteForScope(scope: string) {
   return scope ? regionSite(scope, items, site) : site
