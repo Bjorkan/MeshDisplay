@@ -1,5 +1,6 @@
 import type {Node, Snapshot} from '../../shared/types'
 import {TRAFFIC_EVENT_WINDOW_MS} from '../../shared/api'
+import {offsetKm} from '../../shared/geo'
 
 const kinds: Record<string, string> = {
   repeater: 'Repeater',
@@ -120,11 +121,18 @@ export function stationInfo(node: Node, data: Snapshot, now: number, neighborId?
   const neighbor = neighborId && data.nodes.find((entry) => entry.id === neighborId)
   const signal = neighbor ? neighborSignal(data, owner, neighbor.id) : undefined
   const neighborRows: [string, string][] = []
+  if (neighbor && primary.lat != null && primary.lon != null &&
+    neighbor.lat != null && neighbor.lon != null) {
+    const distance = offsetKm(neighbor, {lat: primary.lat, lon: primary.lon, radiusKm: 0})
+    neighborRows.push(['Distance (approx.)', Math.hypot(distance.eastKm, distance.northKm).toFixed(1) + ' km'])
+  }
   if (signal) {
     neighborRows.push(['Link quality', signal.strength])
     if ('snr' in signal && signal.snr != null) neighborRows.push(['SNR', signal.snr.toFixed(1) + ' dB'])
     if ('rssi' in signal && signal.rssi != null) neighborRows.push(['RSSI', signal.rssi.toFixed(0) + ' dBm'])
     if (signal.direction) neighborRows.push(['Direction', signal.direction])
+    if (signal.source && signal.source !== 'unknown')
+      neighborRows.push(['Evidence', signal.source === 'receptions' ? 'Observed receptions' : 'Neighbor report'])
     if (signal.lastSeen) neighborRows.push(['Measured', ageText(signal.lastSeen, now)])
     if (signal.samples) neighborRows.push(['Samples', String(signal.samples)])
   }

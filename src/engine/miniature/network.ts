@@ -102,6 +102,8 @@ export class MiniatureNetwork {
   private markerWasAnimated = false
   private spotlightOwners = new Map<string, string>()
   private spotlightData: Snapshot | undefined
+  private spotlightEvidence: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined
+  private spotlightEvidenceKey = ''
   private readonly representations = new Map<string, StationRepresentation>()
   private readonly cables = new RetroCableBatch(this.group, () => this.assetReady())
   private accessoryCount = 0
@@ -593,6 +595,55 @@ export class MiniatureNetwork {
       (b === pair.subject && a === pair.neighbor) ? 1 : this.spotlightOpacity
   }
 
+  private clearSpotlightEvidence() {
+    this.spotlightEvidence?.removeFromParent()
+    this.spotlightEvidence?.geometry.dispose()
+    this.spotlightEvidence?.material.dispose()
+    this.spotlightEvidence = undefined
+    this.spotlightEvidenceKey = ''
+  }
+
+  /** If the observed neighbor is not currently carrying a live beam,
+   * show its actual scoped historical quality evidence as a static arc. */
+  private updateSpotlightEvidence(data: Snapshot) {
+    const pair = this.spotlightPair
+    if (!pair) {
+      if (this.spotlightEvidence) this.clearSpotlightEvidence()
+      return
+    }
+    const matches = (from: string, to: string) => {
+      const a = this.spotlightOwners.get(from) ?? from
+      const b = this.spotlightOwners.get(to) ?? to
+      return (a === pair.subject && b === pair.neighbor) ||
+        (a === pair.neighbor && b === pair.subject)
+    }
+    if ([...this.visuals.values()].some((v) => matches(v.from, v.to))) {
+      if (this.spotlightEvidence) this.clearSpotlightEvidence()
+      return
+    }
+    const evidence = [...(data.qualityLinks ?? []), ...(data.links ?? [])]
+      .filter((link) => matches(link.from, link.to))
+      .sort((a, b) => (b.quality?.lastSeen ?? b.time) - (a.quality?.lastSeen ?? a.time))[0]
+    const from = this.placements.get(pair.subject)?.tip
+    const to = this.placements.get(pair.neighbor)?.tip
+    const curve = evidence && packetCurve(from, to)
+    if (!evidence || !curve) {
+      if (this.spotlightEvidence) this.clearSpotlightEvidence()
+      return
+    }
+    const key = [pair.subject, pair.neighbor, ...curve.v0.toArray(), ...curve.v2.toArray(), evidence.quality?.snr].join(':')
+    if (key !== this.spotlightEvidenceKey) {
+      this.clearSpotlightEvidence()
+      const width = linkHalfWidthLimit(curve.v0.distanceTo(curve.v2))
+      const material = retroLinkMaterial(this.viewportHeight, width)
+      material.color.set(qualityColor(evidence.quality?.snr))
+      this.spotlightEvidence = new THREE.Mesh(retroLinkGeometry(curve, width), material)
+      this.spotlightEvidenceKey = key
+      this.group.add(this.spotlightEvidence)
+    }
+    this.spotlightEvidence!.material.opacity = 0.8 * (1 - this.spotlightOpacity)
+  }
+
   private applySpotlight(data: Snapshot, subject?: string, neighbor?: string) {
     const now = performance.now()
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -708,6 +759,7 @@ export class MiniatureNetwork {
       (event) => this.linkSpotlight(event.from, event.to) > 0.5,
     )
     this.pathsDirty = false
+    this.updateSpotlightEvidence(data)
     const now = performance.now()
     let growing = false
     const wallNow = Date.now()
@@ -963,6 +1015,7 @@ export class MiniatureNetwork {
     this.trafficHeights.clear()
     for (const spotlight of this.spotlights.values()) spotlight.dispose()
     this.spotlights.clear()
+    this.clearSpotlightEvidence()
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
     this.replay.dispose()
