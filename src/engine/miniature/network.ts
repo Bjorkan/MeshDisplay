@@ -10,6 +10,10 @@ import {
   stationScale,
   STATION_WORLD_HEIGHT_M,
   tipHeightM,
+  nominalLod,
+  nextRepresentation,
+  type LodIndex,
+  type StationRepresentation,
   type StationModelFamily,
 } from '../map/stationModelCatalogue'
 import {
@@ -20,6 +24,7 @@ import {
   type StationAsset,
 } from '../map/stationAssets'
 import {local, type Frame} from './geometry'
+import {cableTransform, RetroCableBatch} from '../map/retroAttachments'
 import {
   linkHalfWidthLimit,
   retroLinkGeometry,
@@ -40,8 +45,7 @@ type LinkVisual = {
 const MAX = 500
 const colors = {observer: '#66efff', room: '#ffc471', repeater: '#a8ffae'} as Record<string, string>
 
-/** Station geometry uses the same low-LOD GLBs and fixed heights as the
- * native renderer. The prototype deliberately never loads LOD0 or LOD1. */
+/** Shared fixed-size retro station catalogue with projected-size LOD. */
 export class MiniatureNetwork {
   private readonly group = new THREE.Group()
   private readonly markers = new THREE.Points(
@@ -63,9 +67,12 @@ export class MiniatureNetwork {
   )
   private readonly viewportHeight = {value: 1}
   private readonly pulsePoint = new THREE.Vector3()
-  private readonly assets = new Map<StationModelFamily, StationAsset>()
-  private readonly requested = new Set<StationModelFamily>()
-  private readonly batches = new Map<StationModelFamily, THREE.InstancedMesh[]>()
+  private readonly assets = new Map<string, StationAsset>()
+  private readonly requested = new Set<string>()
+  private readonly batches = new Map<string, THREE.InstancedMesh[]>()
+  private readonly representations = new Map<string, StationRepresentation>()
+  private readonly cables = new RetroCableBatch(this.group, () => this.assetReady())
+  private accessoryCount = 0
   private readonly placements = new Map<string, Placement>()
   private readonly visuals = new Map<string, LinkVisual>()
   private readonly labels = new Map<string, HTMLDivElement>()
@@ -91,20 +98,21 @@ export class MiniatureNetwork {
     this.pulse.geometry.setDrawRange(0, 0)
   }
 
-  private asset(family: StationModelFamily) {
-    if (!this.requested.has(family)) {
-      this.requested.add(family)
-      void loadStationAsset(family, 2)
+  private asset(family: StationModelFamily, lod: LodIndex) {
+    const key = family + '#' + lod
+    if (!this.requested.has(key)) {
+      this.requested.add(key)
+      void loadStationAsset(family, lod)
         .then((asset) => {
           if (this.disposed) return
-          this.assets.set(family, asset)
+          this.assets.set(key, asset)
           this.assetReady()
         })
         .catch(() => {
           // Marker fallback remains visible on asset failure.
         })
     }
-    return this.assets.get(family)
+    return this.assets.get(key) ?? ([2, 1, 0] as const).map((other) => this.assets.get(family + '#' + other)).find(Boolean)
   }
 
   update(data: Snapshot, selectedId: string | undefined, names: boolean, traffic: boolean) {
@@ -113,22 +121,32 @@ export class MiniatureNetwork {
     this.placements.clear()
     const markerPositions: number[] = []
     const markerColors: number[] = []
-    const assignments = new Map<StationModelFamily, THREE.Vector3[]>()
+    const assignments = new Map<string, THREE.Vector3[]>()
+    const cables: THREE.Matrix4[] = []
+    const seen = new Set<string>()
     const camera = this.camera
     const focal = this.host.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
     const direction = camera.getWorldDirection(new THREE.Vector3())
-    const assign = (family: StationModelFamily, ground: THREE.Vector3) => {
+    const assign = (id: string, family: StationModelFamily, ground: THREE.Vector3) => {
+      seen.add(id)
       const depth = ground.clone().sub(camera.position).dot(direction)
-      if (depth <= 0 || (STATION_WORLD_HEIGHT_M[family] * focal) / depth < 8) return false
       const projected = ground.clone().project(camera)
-      if (Math.abs(projected.x) > 1.2 || Math.abs(projected.y) > 1.2) return false
-      if (!this.asset(family)) return false
-      const points = assignments.get(family) ?? []
+      const extent = depth > 1 && Math.abs(projected.x) <= 1.2 && Math.abs(projected.y) <= 1.2
+        ? STATION_WORLD_HEIGHT_M[family] * focal / depth : 0
+      const previous = this.representations.get(id)
+      const lod = previous === undefined ? nominalLod(extent) : nextRepresentation(previous, extent)
+      this.representations.set(id, lod)
+      if (lod === 'marker') return false
+      const asset = this.asset(family, lod)
+      if (!asset) return false
+      const key = family + '#' + asset.lod
+      const points = assignments.get(key) ?? []
       if (points.length >= MAX) return false
       points.push(ground)
-      assignments.set(family, points)
+      assignments.set(key, points)
       return true
     }
+    this.accessoryCount = 0
     this.count = 0
     for (const node of data.nodes.slice(0, MAX)) {
       if (
@@ -144,7 +162,7 @@ export class MiniatureNetwork {
       const family = familyForKind(node.kind)
       const ground = new THREE.Vector3(x, y, z)
       const associated = node.kind === 'observer' && !!node.assoc
-      const modelled = !associated && !!family && assign(family, ground)
+      const modelled = !associated && !!family && assign(node.id, family, ground)
       if (modelled) this.count++
       this.placements.set(node.id, {
         node,
@@ -159,12 +177,21 @@ export class MiniatureNetwork {
         )
         markerColors.push(color.r, color.g, color.b)
       }
-      if (family && hasObserverAccessory(node)) {
-        const east = x + accessoryOffsetM(family) * stationScale(family)
-        const altitude = this.height(east, z)
-        if (altitude !== null) assign('observer', new THREE.Vector3(east, altitude, z))
+      if (modelled && family && hasObserverAccessory(node)) {
+        const north = z - accessoryOffsetM(family) * stationScale(family)
+        const altitude = this.height(x, north)
+        if (altitude !== null) {
+          const observer = new THREE.Vector3(x, altitude, north)
+          if (assign(node.id + '#acc', 'observer', observer)) {
+            this.accessoryCount++
+            const cable = cableTransform(family, ground, observer)
+            if (cable) cables.push(cable)
+          }
+        }
       }
     }
+    for (const id of this.representations.keys()) if (!seen.has(id)) this.representations.delete(id)
+    this.cables.update(cables)
     for (const [family, meshes] of this.batches) {
       if (!assignments.has(family))
         for (const mesh of meshes) {
@@ -186,7 +213,7 @@ export class MiniatureNetwork {
             mesh,
             index,
             ground,
-            stationScale(family),
+            stationScale(asset.family),
             asset.primitives[i].matrix,
           )
         mesh.count = positions.length
@@ -373,6 +400,9 @@ export class MiniatureNetwork {
   stats() {
     return {
       stationCount: this.count,
+      stationAccessory: this.accessoryCount,
+      stationCables: this.cables.count,
+      stationLod: ([0, 1, 2, 'marker'] as const).map((lod) => lod + ':' + [...this.representations.values()].filter((r) => r === lod).length).join(' '),
       stationMarkers: this.markers.geometry.getAttribute('position')?.count ?? 0,
       linkCount: this.visuals.size,
       linkTriangles: this.visuals.size * RETRO_LINK_TRIANGLES,
@@ -386,6 +416,7 @@ export class MiniatureNetwork {
     for (const label of this.labels.values()) label.remove()
     this.labels.clear()
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
+    this.cables.dispose()
     this.markers.geometry.dispose()
     this.markers.material.dispose()
     this.pulse.geometry.dispose()

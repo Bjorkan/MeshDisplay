@@ -6,12 +6,12 @@
  * hardware, and they never change with the camera. Only the representation
  * (GLB LOD or native marker) follows the projected screen size.
  *
- * Runtime GLBs live under `public/models/` and are served at `/models/*`.
- * The canonical build manifest is `assets/models/manifest.json`. Anchors are
+ * Runtime GLBs live under `public/models/retro/`.
+ * The canonical build manifest is `assets/models/retro/manifest.json`. Anchors are
  * GLB Y-up metres with mount_base at the ground contact.
  */
 
-export const STATION_MODEL_BASE_URL = '/models'
+export const STATION_MODEL_BASE_URL = '/models/retro'
 
 export type StationModelFamily = 'repeater' | 'room_server' | 'companion' | 'observer'
 
@@ -35,10 +35,10 @@ export const STATION_REFERENCE_HEIGHT_M: Record<StationModelFamily, number> = {
 /** Displayed world height in metres. Deliberate monument sizes; tune only by
  * explicit configuration, never automatically from the camera. */
 export const STATION_WORLD_HEIGHT_M: Record<StationModelFamily, number> = {
-  repeater: 60,
-  room_server: 60,
-  companion: 60,
-  observer: 30,
+  repeater: 30,
+  room_server: 30,
+  companion: 30,
+  observer: 15,
 }
 
 /** Uniform instance scale per family: world height over reference height. */
@@ -130,7 +130,7 @@ export const STATION_MODEL_ANCHORS: Record<StationModelFamily, StationModelAncho
   repeater: {mountBase: 0, antennaTip: 2.0, antennaCenter: 1.2, labelAnchor: 2.3},
   room_server: {mountBase: 0, antennaTip: 2.0, antennaCenter: 1.55, labelAnchor: 2.3},
   companion: {mountBase: 0, antennaTip: 2.0, antennaCenter: 1.0, labelAnchor: 2.3},
-  observer: {mountBase: 0, antennaTip: 1.0, antennaCenter: 0.74, labelAnchor: 1.2},
+  observer: {mountBase: 0, antennaTip: 1.0, antennaCenter: 0.6, labelAnchor: 1.2},
 }
 
 /** World-space tip height above the mount base: scaled crown for modelled
@@ -151,25 +151,18 @@ export function hasObserverAccessory(node: {kind: string; observerIds?: string[]
   return familyForKind(node.kind) !== null && !!node.observerIds && node.observerIds.length > 0
 }
 
-/** Model footprint half-width in asset metres (east), from the verified
- * LOD0 ground bounds. Used to place the observer accessory clear of the
- * primary monument instead of inside its plinth. */
-export const STATION_FOOTPRINT_HALF_X_M: Record<StationModelFamily, number> = {
-  repeater: 0.3,
-  room_server: 0.475,
-  companion: 0.35,
-  observer: 0.25,
+/** Approved GLB Y-up attachment ports, identical across authored LODs. */
+export const STATION_CABLE_PORT: Record<StationModelFamily, readonly [number, number, number]> = {
+  repeater: [0.125, 0.375, -0.65],
+  room_server: [0.125, 0.375, -0.75],
+  companion: [0.125, 0.375, -0.65],
+  observer: [0.125, 0.375, 0.75],
 }
+export const CABLE_START = [0, 0.375, 0.05] as const
+export const CABLE_END = [0.7, 0.375, 0.05] as const
 
-/** Modest clearance between monument and accessory in asset metres. */
-export const STATION_ACCESSORY_CLEARANCE_M = 0.5
-
-/** Accessory offset east of its primary in asset metres: both footprints
- * plus clearance. Stable and non-overlapping, never varying with zoom. */
+/** Northward offset in world metres. Cable local +X rotates to local -Z.
+ * Both sculptures have the same fixed scale (15) and authored heading. */
 export function accessoryOffsetM(family: StationModelFamily): number {
-  return (
-    STATION_FOOTPRINT_HALF_X_M[family] +
-    STATION_FOOTPRINT_HALF_X_M.observer +
-    STATION_ACCESSORY_CLEARANCE_M
-  )
+  return STATION_CABLE_PORT.observer[2] - STATION_CABLE_PORT[family][2] + CABLE_END[0]
 }

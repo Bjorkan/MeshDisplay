@@ -246,6 +246,11 @@ export function MiniatureScene(props: Props) {
       d.miniatureStyle = 'retro'
       d.miniatureVectorTiles = String(s.vectorTiles)
       d.stationCount = String(n.stationCount)
+      d.stationAccessory = String(n.stationAccessory)
+      d.stationCables = String(n.stationCables)
+      d.stationLod = n.stationLod
+      d.stationAssetSet = 'retro-v2'
+      d.stationWorldHeight = '30'
       d.stationMarkers = String(n.stationMarkers)
       d.linkCount = String(n.linkCount)
       d.linkTriangles = String(n.linkTriangles)

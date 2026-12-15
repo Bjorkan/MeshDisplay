@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test'
 import * as THREE from 'three'
 import {
   STATION_LOD1_MAX_PX,
+  STATION_CABLE_PORT,
   STATION_LOD2_MAX_PX,
   STATION_MARKER_ONLY_PX,
   accessoryOffsetM,
@@ -36,20 +37,20 @@ test('Only primary roles get sculptures; sensors and unknown stay markers', () =
 })
 
 test('World height is uniform and zoom-independent', () => {
-  expect(stationScale('repeater')).toBe(30)
-  expect(stationScale('room_server')).toBe(30)
-  expect(stationScale('companion')).toBe(30)
-  expect(stationScale('observer')).toBe(30)
+  expect(stationScale('repeater')).toBe(15)
+  expect(stationScale('room_server')).toBe(15)
+  expect(stationScale('companion')).toBe(15)
+  expect(stationScale('observer')).toBe(15)
 })
 
-test('Anchors are fixed world heights: 60 m tip, 72 m label lift', () => {
-  expect(tipHeightM('repeater')).toBe(60)
-  expect(tipHeightM('room_server')).toBe(60)
-  expect(tipHeightM('companion')).toBe(60)
-  expect(tipHeightM('observer')).toBe(30)
+test('Anchors are fixed world heights: 30 m tip, 37.5 m label lift', () => {
+  expect(tipHeightM('repeater')).toBe(30)
+  expect(tipHeightM('room_server')).toBe(30)
+  expect(tipHeightM('companion')).toBe(30)
+  expect(tipHeightM('observer')).toBe(15)
   expect(tipHeightM(null)).toBe(30)
-  expect(labelHeightM('repeater')).toBe(72)
-  expect(labelHeightM('observer')).toBe(39)
+  expect(labelHeightM('repeater')).toBe(37.5)
+  expect(labelHeightM('observer')).toBe(21)
   expect(labelHeightM(null)).toBe(12)
 })
 
@@ -154,9 +155,9 @@ test('Camera pitch and bearing rotate the view direction, not the size law', () 
 })
 
 test('Accessory offset clears both plinths plus clearance', () => {
-  expect(accessoryOffsetM('repeater')).toBeCloseTo(1.05, 9)
-  expect(accessoryOffsetM('room_server')).toBeCloseTo(1.225, 9)
-  expect(accessoryOffsetM('companion')).toBeCloseTo(1.1, 9)
+  expect(accessoryOffsetM('repeater')).toBeCloseTo(2.1, 9)
+  expect(accessoryOffsetM('room_server')).toBeCloseTo(2.2, 9)
+  expect(accessoryOffsetM('companion')).toBeCloseTo(2.1, 9)
   // In world metres the terminal stands well clear of the monument.
   expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(31.5, 9)
 })
@@ -184,7 +185,7 @@ test('Station nodes keep invalid coordinates off the map', () => {
 
 test('Station inventory covers every family in every LOD', () => {
   for (const entry of stationModelInventory()) {
-    expect(entry.url).toBe(`/models/${entry.family}_lod${entry.lod}.glb`)
+    expect(entry.url).toBe(`/models/retro/${entry.family}_lod${entry.lod}.glb`)
     expect(entry.url).toBe(modelUrl(entry.family, entry.lod))
   }
 })
@@ -203,6 +204,12 @@ function syntheticAsset(family: StationModelFamily, height: number, anchors = tr
       empty.position.set(0, y, 0)
       object.add(empty)
     }
+  }
+  if (anchors) {
+    const port = new THREE.Object3D()
+    port.name = 'cable_port'
+    port.position.set(...STATION_CABLE_PORT[family])
+    object.add(port)
   }
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(1, height, 1).translate(0, height / 2, 0),
