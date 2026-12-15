@@ -85,8 +85,7 @@ export class PacketTraffic {
       if (cameraPosition) {
         this.towardCamera.copy(cameraPosition).sub(this.point)
         const distance = this.towardCamera.length()
-        if (distance > 0)
-          this.point.addScaledVector(this.towardCamera, Math.min(6 / distance, 0.1))
+        if (distance > 0) this.point.addScaledVector(this.towardCamera, Math.min(6 / distance, 0.1))
       }
       if (settings.packetDisplay !== 'pulse' && this.models.count < budget) {
         const extent = extentPx(this.point, size)
