@@ -823,7 +823,13 @@ export function startBeaconSync(
               key,
               observation,
             )
-            if (row) rows.push({...row, id: observation.id})
+            if (row)
+              rows.push({
+                ...row,
+                id: observation.id,
+                resolvedConfidence: row.resolvedConfidence ?? null,
+                resolvedPath: row.resolvedPath ?? null,
+              })
             else
               rows.push({
                 id: observation.id,

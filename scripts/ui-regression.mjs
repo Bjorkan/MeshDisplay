@@ -613,7 +613,9 @@ try {
         button: getComputedStyle(document.querySelector('button')).fontFamily,
         pixel: pixel.some((face) => face.status === 'loaded'),
         rubik: rubik.some((face) => face.status === 'loaded'),
-        families: [...document.fonts].map((face) => face.family.replaceAll('"', '').replaceAll("'", '')),
+        families: [...document.fonts].map((face) =>
+          face.family.replaceAll('"', '').replaceAll("'", ''),
+        ),
       }
     })
     assert.match(result.body, /^"?Rubik"?$/)
