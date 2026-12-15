@@ -1,0 +1,74 @@
+import {expect, test} from 'bun:test'
+import type {Node, Snapshot} from '../src/shared/types'
+import {CameraDirector, type TourStop} from '../src/engine/miniature/cameraDirector'
+
+const node = (id: string, kind: string): Node => ({
+  id,
+  kind,
+  name: id,
+  lat: 57.7,
+  lon: 14.2,
+  lastSeen: 1000,
+})
+
+function data(nodes: Node[]) {
+  return {nodes, trafficEvents: []} as unknown as Snapshot
+}
+
+function next(director: CameraDirector, snapshot: Snapshot): TourStop | undefined {
+  for (let i = 0; i < 500; i++) {
+    const stop = director.advance(100, snapshot)
+    if (stop) return stop
+  }
+}
+
+test('the director alternates actual infrastructure types and returns to overview', () => {
+  const d = new CameraDirector()
+  const snapshot = data([node('a', 'repeater'), node('b', 'room_server'), node('c', 'observer')])
+  for (const id of ['a', 'b', 'c']) {
+    expect(next(d, snapshot)).toMatchObject({kind: 'station', nodeId: id})
+    expect(d.subject).toBeUndefined()
+    expect(d.advance(100, snapshot)).toBeUndefined()
+    d.complete(true)
+    expect(d.subject).toBe(id)
+    expect(d.state).toBe('showcase')
+  }
+  expect(next(d, snapshot)).toEqual({kind: 'overview'})
+  d.complete(true)
+  expect(d.state).toBe('overview')
+})
+
+test('associated observers use real primary coordinates; missing positions are never invented', () => {
+  const d = new CameraDirector()
+  const primary = node('a', 'repeater')
+  const observer = {...node('b', 'observer'), assoc: 'a', lat: null, lon: null}
+  const missing = {...node('c', 'room'), lat: null}
+  const snapshot = data([primary, observer, missing])
+  expect(next(d, snapshot)).toMatchObject({nodeId: 'a'})
+  d.complete(true)
+  expect(next(d, snapshot)).toEqual({
+    kind: 'station',
+    nodeId: 'b',
+    lon: primary.lon!,
+    lat: primary.lat!,
+  })
+})
+
+test('failed terrain stops do not claim a subject or immediately retry the same node', () => {
+  const d = new CameraDirector()
+  const snapshot = data([node('a', 'repeater'), node('b', 'repeater')])
+  expect(next(d, snapshot)).toMatchObject({nodeId: 'a'})
+  d.complete(false)
+  expect(d.state).toBe('rest')
+  expect(d.subject).toBeUndefined()
+  expect(next(d, snapshot)).toMatchObject({nodeId: 'b'})
+  d.reset()
+  expect(d.advance(60000, snapshot)).toBeUndefined()
+  expect(d.state).toBe('overview')
+})
+
+test('empty or invalid networks rest instead of producing fictional destinations', () => {
+  const d = new CameraDirector()
+  expect(next(d, data([{...node('a', 'room'), lat: null}]))).toBeUndefined()
+  expect(d.state).toBe('rest')
+})

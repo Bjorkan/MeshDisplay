@@ -95,7 +95,7 @@ async function scenario(name, viewport, snapshot, run) {
     viewport,
     deviceScaleFactor: 1,
     reducedMotion:
-      name === 'miniature-city-pan' || name === 'continuous-orbit' || name === 'smooth-focus' || name.startsWith('retro-assets-')
+      name === 'miniature-city-pan' || name === 'continuous-orbit' || name === 'smooth-focus' || name === 'camera-tour' || name.startsWith('retro-assets-')
         ? 'no-preference'
         : 'reduce',
   })
@@ -686,6 +686,19 @@ try {
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraFlight === 'idle',
     )
+  })
+  await scenario('camera-tour', desktop, fixture, async (page) => {
+    await ready(page, '/?tour=true&orbit=false#map=14/57.782/14.162/-28/40', fixture.site.name)
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraTour === 'overview',
+    )
+    assert.equal(new URL(page.url()).searchParams.get('selected'), null)
+    await page.mouse.move(desktop.width / 2, desktop.height / 2)
+    await page.mouse.wheel(0, -100)
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraTour === 'off',
+    )
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('tour') === 'false')
   })
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(

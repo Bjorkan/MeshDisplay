@@ -1,0 +1,130 @@
+import type {Node, Snapshot} from '../../shared/types'
+
+const KINDS = ['repeater', 'room', 'observer', 'companion'] as const
+const INTRO_MS = 12000
+const OVERVIEW_MS = 35000
+const SHOWCASE_MS = 25000
+const REST_MS = 8000
+
+export type TourStop =
+  | {kind: 'overview'}
+  | {kind: 'station'; nodeId: string; lon: number; lat: number}
+
+export type DirectorState = 'overview' | 'flight' | 'showcase' | 'rest'
+
+function family(node: Node) {
+  return node.kind === 'room_server' ? 'room' : node.kind
+}
+
+function positioned(node: Node | undefined): node is Node & {lat: number; lon: number} {
+  return (
+    !!node &&
+    node.lat !== null &&
+    node.lon !== null &&
+    Number.isFinite(node.lat) &&
+    Number.isFinite(node.lon) &&
+    Math.abs(node.lat) < 85 &&
+    Math.abs(node.lon) <= 180
+  )
+}
+
+/** A presentation director only chooses subjects; it never mutates a camera
+ * or manual selection. Its clock advances only on visible render frames. */
+export class CameraDirector {
+  state: DirectorState = 'overview'
+  subject: string | undefined
+  private remaining = INTRO_MS
+  private pending: TourStop | undefined
+  private visits = 0
+  private kindIndex = 0
+  private order = 0
+  private readonly visited = new Map<string, number>()
+
+  reset() {
+    this.state = 'overview'
+    this.subject = undefined
+    this.remaining = INTRO_MS
+    this.pending = undefined
+    this.visits = 0
+    this.kindIndex = 0
+    this.order = 0
+    this.visited.clear()
+  }
+
+  advance(dt: number, data: Snapshot): TourStop | undefined {
+    if (this.pending) return undefined
+    this.remaining -= Math.min(100, Math.max(0, dt))
+    if (this.remaining > 0) return undefined
+    let stop: TourStop | undefined
+    if (this.visits >= 3) {
+      this.visits = 0
+      stop = {kind: 'overview'}
+    } else {
+      stop = this.choose(data)
+    }
+    if (!stop) {
+      this.state = 'rest'
+      this.subject = undefined
+      this.remaining = REST_MS
+      return undefined
+    }
+    this.state = 'flight'
+    this.subject = undefined
+    this.pending = stop
+    return stop
+  }
+
+  complete(arrived: boolean) {
+    const stop = this.pending
+    if (!stop) return
+    this.pending = undefined
+    if (!arrived) {
+      // A failed destination is also rotated out of the immediate schedule.
+      if (stop.kind === 'station') this.visited.set(stop.nodeId, ++this.order)
+      this.state = 'rest'
+      this.remaining = REST_MS
+      return
+    }
+    if (stop.kind === 'overview') {
+      this.state = 'overview'
+      this.remaining = OVERVIEW_MS
+    } else {
+      this.visited.set(stop.nodeId, ++this.order)
+      this.visits++
+      this.subject = stop.nodeId
+      this.state = 'showcase'
+      this.remaining = SHOWCASE_MS
+    }
+  }
+
+  private choose(data: Snapshot): TourStop | undefined {
+    const nodes = new Map(data.nodes.map((node) => [node.id, node]))
+    for (const id of this.visited.keys()) if (!nodes.has(id)) this.visited.delete(id)
+    const activity = new Map<string, number>()
+    for (const event of data.trafficEvents ?? []) {
+      for (const id of [event.from, event.to]) activity.set(id, (activity.get(id) ?? 0) + 1)
+    }
+    const candidates = data.nodes.flatMap((node) => {
+      // Associated observers use their verified primary position, not a
+      // fabricated independent geographical location.
+      const target = node.assoc ? nodes.get(node.assoc) : node
+      if (!positioned(target)) return []
+      return [{node, target}]
+    })
+    for (let offset = 0; offset < KINDS.length; offset++) {
+      const index = (this.kindIndex + offset) % KINDS.length
+      const pool = candidates.filter(({node}) => family(node) === KINDS[index])
+      if (!pool.length) continue
+      pool.sort(
+        (a, b) =>
+          (this.visited.get(a.node.id) ?? 0) - (this.visited.get(b.node.id) ?? 0) ||
+          (activity.get(b.node.id) ?? 0) - (activity.get(a.node.id) ?? 0) ||
+          a.node.id.localeCompare(b.node.id),
+      )
+      this.kindIndex = (index + 1) % KINDS.length
+      const {node, target} = pool[0]
+      return {kind: 'station', nodeId: node.id, lon: target.lon, lat: target.lat}
+    }
+    return undefined
+  }
+}

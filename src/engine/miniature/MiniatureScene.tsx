@@ -9,6 +9,7 @@ import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
 import {StationPresentation} from './stationPresentation'
 import {CameraController, CameraFlight, cameraPosition, type CameraPose} from './cameraController'
+import {CameraDirector} from './cameraDirector'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
@@ -23,6 +24,7 @@ type Props = PacketPresentation & {
   labels: boolean
   traffic: boolean
   orbit: boolean
+  tour: boolean
   selectedId?: string
   onSelect: (id: string | null) => void
   onOrbitInterrupt: () => void
@@ -146,10 +148,13 @@ export function MiniatureScene(props: Props) {
     let needsNetwork = true
     const presentation = new StationPresentation()
     const cameraController = new CameraController()
+    const director = new CameraDirector()
     const orbitOffset = new THREE.Vector3()
     const orbitAxis = new THREE.Vector3(0, 1, 0)
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
     let lastOrbit = latest.current.orbit
+    let lastTour = latest.current.tour
+    let tourBlocked = false
     let orbitBlocked = false
     let orbiting = false
     let flight: CameraFlight | undefined
@@ -265,6 +270,8 @@ export function MiniatureScene(props: Props) {
       d.quality = config.quality
       d.theme = latest.current.appearance.theme
       d.labelMode = latest.current.labels ? 'names' : 'dots'
+      d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
+      d.cameraSubject = director.subject ?? ''
       d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
@@ -314,7 +321,9 @@ export function MiniatureScene(props: Props) {
     function render(now: number) {
       raf = 0
       if (disposed || contextLost) return
-      const dt = lastFrame ? Math.min(50, Math.max(1, now - lastFrame)) : 16
+      const elapsed = lastFrame ? now - lastFrame : 0
+      const dt = lastFrame ? Math.min(50, Math.max(1, elapsed)) : 16
+      const tourDt = elapsed <= 250 ? Math.min(100, Math.max(0, elapsed)) : 0
       lastFrame = now
       const blend = 1 - Math.exp(-dt / 65)
       if (wheelGoal !== undefined) {
@@ -343,6 +352,24 @@ export function MiniatureScene(props: Props) {
         if (done) targetHeight = undefined
         else invalidate()
       }
+      const touring =
+        latest.current.tour &&
+        !tourBlocked &&
+        !latest.current.selectedId &&
+        !motionPreference.matches &&
+        !document.hidden
+      if (touring && !flight && !moving && !gesture) {
+        const stop = director.advance(tourDt, latest.current.data)
+        if (stop?.kind === 'station') {
+          const [x, z] = local(frame, stop.lon, stop.lat)
+          startFlight(x, z, 650, 'tour')
+        } else if (stop?.kind === 'overview') {
+          const level = clamp(Math.log2(32000 / Math.max(1, radiusKm)), 5, 15)
+          startFlight(0, 0, rangeFor(level), 'tour')
+        }
+        // The same render clock drives both shots and their hold periods.
+        invalidate()
+      }
       if (flight && !document.hidden) {
         const previous = readPose()
         const pose = flight.advance(now, (candidate, phase) => {
@@ -352,7 +379,11 @@ export function MiniatureScene(props: Props) {
             lastFlightRequest = now
             chunks.request(candidate.x, candidate.z, zoom(candidate.range))
           }
-          if (phase === 'approach' && candidate.range <= 1100 && !chunks.cameraReady())
+          if (
+            phase === 'approach' &&
+            candidate.range <= 1100 &&
+            !chunks.cameraReady(candidate.x, candidate.z, zoom(candidate.range))
+          )
             return null
           const ground = chunks.cameraHeight(candidate.x, candidate.z)
           if (ground === null) return null
@@ -384,7 +415,9 @@ export function MiniatureScene(props: Props) {
           chunks.request(controls.target.x, controls.target.z, zoom())
           needsNetwork = true
           reconcile()
-          if (arrived && flightKind === 'manual') saveBookmark()
+          if (flightKind === 'tour') director.complete(arrived)
+          else if (arrived) saveBookmark()
+          if (touring) invalidate()
         } else invalidate()
       }
       // Pure rotation keeps the target, range and tile cover unchanged. Do
@@ -400,7 +433,12 @@ export function MiniatureScene(props: Props) {
         cameraController.interrupt()
         orbiting = false
       } else {
-        const sample = cameraController.orbit(now, latest.current.orbit && !orbitBlocked)
+        const sample = cameraController.orbit(
+          now,
+          touring
+            ? director.state === 'showcase' || director.state === 'overview'
+            : latest.current.orbit && !orbitBlocked,
+        )
         orbiting = sample.needsFrame
         if (sample.radians) {
           orbitOffset
@@ -541,6 +579,7 @@ export function MiniatureScene(props: Props) {
     }
     function cancelFlight() {
       if (!flight) return
+      if (flightKind === 'tour') director.complete(false)
       flight = undefined
       chunks.request(controls.target.x, controls.target.z, zoom())
       needsNetwork = true
@@ -572,14 +611,17 @@ export function MiniatureScene(props: Props) {
       cancelFlight()
       cameraController.interrupt()
       orbiting = false
-      if (latest.current.orbit && !orbitBlocked) {
+      if ((latest.current.orbit && !orbitBlocked) || (latest.current.tour && !tourBlocked)) {
         orbitBlocked = true
+        tourBlocked = true
+        director.reset()
         latest.current.onOrbitInterrupt()
       }
       invalidate()
     }
     function resetMotionClock() {
       flight?.suspend()
+      lastFrame = 0
       if (motionPreference.matches) cancelFlight()
       cameraController.interrupt()
       orbiting = false
@@ -655,6 +697,12 @@ export function MiniatureScene(props: Props) {
     motionPreference.addEventListener('change', resetMotionClock)
     function sync() {
       const p = latest.current
+      if (lastTour !== p.tour) {
+        lastTour = p.tour
+        tourBlocked = false
+        if (!p.tour && flightKind === 'tour') cancelFlight()
+        director.reset()
+      }
       if (lastOrbit !== p.orbit) {
         lastOrbit = p.orbit
         orbitBlocked = false
@@ -733,6 +781,7 @@ export function MiniatureScene(props: Props) {
     props.packetDisplay,
     props.packetSize,
     props.orbit,
+    props.tour,
   ])
   return (
     <div className="world" data-terrain={status}>

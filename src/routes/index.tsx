@@ -22,6 +22,7 @@ const search = z.object({
   packetSize: z.number().min(3).max(12).catch(6),
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
+  tour: z.boolean().catch(false),
   quality: qualitySchema.optional().catch(undefined),
   terrain: z.boolean().optional().catch(undefined),
   theme: themeSchema.catch('day'),
@@ -136,15 +137,23 @@ function Display() {
     () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
     [data, trafficBatch, prefs.linkMode],
   )
-  const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
-    void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
+  const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit' | 'tour') =>
+    void navigate({
+      search: (old) => ({
+        ...old,
+        [name]: !old[name],
+        ...(name === 'tour' && !old.tour ? {orbit: false, selected: undefined} : {}),
+        ...(name === 'orbit' && !old.orbit ? {tour: false} : {}),
+      }),
+      replace: true,
+    })
   const select = (id: string | null) =>
     void navigate({
-      search: (old) => ({...old, selected: id ?? undefined, ...(id ? {orbit: false} : {})}),
+      search: (old) => ({...old, selected: id ?? undefined, ...(id ? {orbit: false, tour: false} : {})}),
       replace: true,
     })
   const interruptOrbit = () =>
-    void navigate({search: (old) => ({...old, orbit: false}), replace: true})
+    void navigate({search: (old) => ({...old, orbit: false, tour: false}), replace: true})
   const exitKiosk = () => void navigate({search: (old) => ({...old, kiosk: false}), replace: true})
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
@@ -226,7 +235,8 @@ function Display() {
               traffic={prefs.traffic}
               packetDisplay={prefs.packetDisplay}
               packetSize={prefs.packetSize}
-              orbit={prefs.orbit && !prefs.selected}
+              orbit={prefs.orbit && !prefs.selected && !prefs.tour}
+              tour={prefs.tour && !prefs.selected}
               selectedId={prefs.selected}
               onSelect={select}
               onOrbitInterrupt={interruptOrbit}
@@ -346,6 +356,9 @@ function Display() {
             ))}
           {!prefs.kiosk && (
             <>
+              <button type="button" aria-pressed={prefs.tour} onClick={() => toggle('tour')}>
+                Autopilot
+              </button>
               <button
                 type="button"
                 aria-expanded={activityOpen}

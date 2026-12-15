@@ -351,8 +351,16 @@ export class MiniatureChunks {
   }
 
   /** Don't begin a close shot while the destination cover is still loading. */
-  cameraReady() {
+  cameraReady(x: number, z: number, zoom: number) {
+    const tiles = cover(
+      this.frame.x + x / this.frame.metres,
+      this.frame.y + z / this.frame.metres,
+      zoom,
+      this.level,
+    )
     return (
+      tiles.length === this.wanted.size &&
+      tiles.every((tile) => this.wanted.has(tileKey(tile))) &&
       this.wanted.size > 0 &&
       !this.outgoing.size &&
       [...this.wanted.keys()].every(
