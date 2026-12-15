@@ -324,6 +324,9 @@ export function MiniatureScene(props: Props) {
       d.labelMode = latest.current.labels ? 'names' : 'dots'
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
+      d.cameraTrafficPriority = director.busy ? 'overview' : 'normal'
+      d.cameraTrafficPackets = String(director.trafficPackets)
+      d.cameraTrafficLegs = String(director.trafficLegs)
       d.cameraNeighbor = director.neighborSubject ?? ''
       d.horizonChunks = String(s.horizonChunks)
       d.horizonLevels = s.horizonLevels
@@ -448,6 +451,20 @@ export function MiniatureScene(props: Props) {
       if (replay && !touring) {
         if (flight) cancelFlight()
         finishReplay()
+      }
+      if (touring) {
+        director.observeTraffic(latest.current.data)
+        if (director.deferForTraffic()) {
+          // The director has preserved the interrupted subject. Cancel only
+          // automatic motion; the next stop starts at the current camera pose.
+          finishFollow()
+          finishReplay()
+          if (flight && flightKind === 'tour') cancelFlight()
+          stationFocus = undefined
+          sightState = 'off'
+          cameraController.interrupt()
+          orbiting = false
+        }
       }
       if (touring && !flight && !following && !replay && !moving && !gesture) {
         const view = latest.current

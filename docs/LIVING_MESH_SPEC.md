@@ -478,3 +478,7 @@ Click or tap a station sculpture, marker, or its attached MQTT observer terminal
 ### Continuous broad terrain backdrop
 
 Close views maintain two complete nested lower-resolution terrain covers (intermediate and broad), with a nominal minimum 50 km surrounding terrain radius and 60 km minimum camera far plane. Backdrop tiles omit visible buildings, retain prior complete coverage until new tiles are resident, and use clipping against finer covers. The broad ring receives a worker slot during motion; the resident cache cap is 112 entries for transitions, not a target for steady-state allocations. Terrain providers and finite world boundaries still limit coverage; no synthetic fog is introduced.
+
+### Live traffic priority
+
+Presentation observes the scoped, resolved live traffic independently of camera flights. Six distinct packets or twelve distinct visible hop events in the last 15 seconds activate overview priority. Duplicated snapshots, historical replays and persistent link quality do not inflate activity. Busy mode ends after 30 seconds continuously at no more than two packets and five hops in the rolling window. A city cluster carrying at least half the live legs is preferred; geographically diffuse traffic uses the regional view. Active city holds keep their three-minute cap and 30-second local silence timeout. Individual station visits, neighbor turns, historical replays and packet-follow shots are deferred; interrupted station visits are retried and interrupted replay cooldowns released. Manual Explore and frozen views are unaffected.

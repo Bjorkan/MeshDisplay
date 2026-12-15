@@ -1,6 +1,7 @@
 import {KM_PER_DEGREE, wrapLongitudeDelta} from '../../shared/geo'
 import type {Node, Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
+import {recentTraffic} from './trafficPriority'
 
 export type Neighborhood = {
   lon: number
@@ -189,4 +190,29 @@ export function flyoverPlan(radiusM: number, fov: number, aspect: number) {
     offsetM: Math.max(180, Math.min(3500, radiusM * 0.65)),
     durationMs: Math.max(8000, Math.min(16000, 8000 + radiusM)),
   }
+}
+
+/** A busy city view must explain a substantial share of actual live traffic.
+ * If activity is spread across the region, prefer the regional overview. */
+export function chooseTrafficNeighborhood(
+  data: Snapshot,
+  now: number,
+  previous: readonly string[],
+): Neighborhood | undefined {
+  const events = recentTraffic(data, now)
+  if (!events.length) return undefined
+  const owners = new Map(data.nodes.map((node) => [node.id, node.assoc ?? node.id]))
+  const ranked = activeNeighborhoods(data, now)
+    .map((group) => {
+      const ids = new Set(group.nodeIds)
+      const legs = events.filter(
+        (event) => ids.has(owners.get(event.from)!) && ids.has(owners.get(event.to)!),
+      ).length
+      const overlap = group.nodeIds.filter((id) => previous.includes(id)).length
+      return {group, legs, overlap}
+    })
+    .filter(({group, legs, overlap}) =>
+      legs >= 2 && legs >= events.length / 2 && overlap < group.nodeIds.length / 2)
+    .sort((a, b) => b.legs - a.legs || (b.group.activePairs ?? 0) - (a.group.activePairs ?? 0))
+  return ranked[0]?.group
 }

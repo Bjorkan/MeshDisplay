@@ -226,3 +226,73 @@ test('active city holds while radio traffic continues, leaves after 30 seconds o
     expect(stop?.kind).toBe('station')
   }
 })
+
+test('heavy scoped traffic defers an incoming station flight and resumes it after quiet', () => {
+  const now = 100000000
+  const director = new CameraDirector()
+  const snapshot = data([
+    node('a', 'repeater'),
+    {...node('b', 'room'), lon: 14.22},
+    {...node('c', 'observer'), lat: 57.72},
+  ])
+  const trafficEvents = Array.from({length: 6}, (_, i) => ({
+    id: 'hop-' + i,
+    packetRef: 'packet-' + i,
+    from: i % 2 ? 'b' : 'a',
+    to: i % 2 ? 'c' : 'b',
+    heardAt: now,
+    payloadType: 4,
+    confidence: 'inferred' as const,
+  }))
+  const busy = {...snapshot, trafficEvents}
+  let station: TourStop | undefined
+  for (let i = 0; i < 150 && !station; i++)
+    station = director.advance(100, snapshot, undefined, true, now)
+  expect(station).toMatchObject({kind: 'station', nodeId: 'a'})
+  director.observeTraffic(busy, now)
+  expect(director.busy).toBe(true)
+  expect(director.deferForTraffic()).toBe(true)
+  expect(director.canChoosePacket).toBe(false)
+  const city = director.advance(100, busy, {ref: 'p', legId: 'hop'}, true, now)
+  expect(city).toMatchObject({kind: 'neighborhood', activePairs: 2})
+  director.complete(true)
+  expect(director.state).toBe('neighborhood')
+  // A quiet city exits after 30 seconds; global activity is also below the
+  // low threshold for 30 seconds. No station is scheduled before then.
+  director.observeTraffic(snapshot, now + 16000)
+  director.observeTraffic(snapshot, now + 46000)
+  expect(director.busy).toBe(false)
+  let resumed: TourStop | undefined
+  for (let i = 0; i < 400 && !resumed; i++)
+    resumed = director.advance(100, snapshot, undefined, true, now + 46000 + i * 100)
+  expect(resumed).toMatchObject({kind: 'station', nodeId: 'a'})
+})
+
+test('busy diffuse traffic stays in overview even when a replay or packet is offered', () => {
+  const now = 100000000
+  const director = new CameraDirector()
+  const snapshot = data([node('a', 'repeater'), {...node('b', 'room'), lon: 15}])
+  const busy = {
+    ...snapshot,
+    trafficEvents: Array.from({length: 12}, (_, i) => ({
+      id: 'hop-' + i,
+      packetRef: 'packet-' + i,
+      from: 'a',
+      to: 'b',
+      heardAt: now,
+      payloadType: 4,
+      confidence: 'inferred' as const,
+    })),
+  }
+  for (let i = 0; i < 1000; i++) {
+    const at = now + i * 100
+    const live = {...busy, trafficEvents: busy.trafficEvents.map((e) => ({...e, heardAt: at}))}
+    const stop = director.advance(100, live, {ref: 'p', legId: 'hop'}, true, at)
+    expect(director.busy).toBe(true)
+    if (stop) {
+      expect(stop.kind).toBe('overview')
+      director.complete(true)
+    }
+  }
+  expect(director.state).toBe('overview')
+})
