@@ -237,7 +237,9 @@ export function Scene(props: Props) {
       diagnostics.streetLamps = String(power?.getStats().lamps ?? 0)
       diagnostics.streetObjects = String(furniture?.getStats().total ?? 0)
       diagnostics.weatherParticles = String(weatherParticles(weather))
-      diagnostics.weatherLayers = weather.filter((layer) => map.getLayer(layer.id)).length.toString()
+      diagnostics.weatherLayers = weather
+        .filter((layer) => map.getLayer(layer.id))
+        .length.toString()
       diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
     })
     map.on('idle', () => {

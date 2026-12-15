@@ -78,7 +78,15 @@ function layer(
 }
 function infrastructureLayer(tileId: number) {
   const fixtures = [
-    {kind: 'power_line', type: 2, points: [[1650, 1950], [2050, 1950]], height: 0},
+    {
+      kind: 'power_line',
+      type: 2,
+      points: [
+        [1650, 1950],
+        [2050, 1950],
+      ],
+      height: 0,
+    },
     {kind: 'power_tower', type: 1, points: [[1650, 1950]], height: 30},
     {kind: 'power_tower', type: 1, points: [[2050, 1950]], height: 30},
     {kind: 'street_lamp', type: 1, points: [[1950, 2040]], height: 6},
