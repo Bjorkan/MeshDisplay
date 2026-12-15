@@ -517,7 +517,10 @@ try {
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
     const before = Number(await page.locator('.map-host').getAttribute('data-camera-zoom'))
     await page.evaluate(() => {
-      const extension = document.querySelector('.scene canvas').getContext('webgl2').getExtension('WEBGL_lose_context')
+      const extension = document
+        .querySelector('.scene canvas')
+        .getContext('webgl2')
+        .getExtension('WEBGL_lose_context')
       if (!extension) throw new Error('Expected WEBGL_lose_context')
       window.restoreMeshDisplayContext = () => extension.restoreContext()
       extension.loseContext()
@@ -525,11 +528,20 @@ try {
     await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 30000})
     await page.evaluate(() => window.restoreMeshDisplayContext())
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
-    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.miniatureChunks) === 25)
-    assert.ok(Math.abs(Number(await page.locator('.map-host').getAttribute('data-camera-zoom')) - before) < 0.1)
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.miniatureChunks) === 25,
+    )
+    assert.ok(
+      Math.abs(Number(await page.locator('.map-host').getAttribute('data-camera-zoom')) - before) <
+        0.1,
+    )
   })
   await scenario('lighting-and-flat-map', {width: 1280, height: 800}, fixture, async (page) => {
-    await ready(page, '/?engine=native&orbit=false#map=16/57.78005/14.16028/-28/40', fixture.site.name)
+    await ready(
+      page,
+      '/?engine=native&orbit=false#map=16/57.78005/14.16028/-28/40',
+      fixture.site.name,
+    )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
     assert.equal(await page.locator('.map-host').getAttribute('data-engine'), 'miniature')
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
@@ -540,7 +552,9 @@ try {
     await page.locator('.map-host[data-theme="day"]').waitFor()
     await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('false')
     await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 45000})
-    await page.waitForFunction(() => document.querySelector('.map-host')?.dataset.centerElevation === '0')
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.centerElevation === '0',
+    )
     await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('true')
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })

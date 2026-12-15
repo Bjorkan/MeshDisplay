@@ -171,6 +171,7 @@ test('Actual rendered instance matrices retain enlarged fixed dimensions at ever
 
 test('approved station URLs always use the current retro asset directory', () => {
   for (const family of ['repeater', 'room_server', 'companion', 'observer'] as const) {
-    for (const lod of [0, 1, 2] as const) expect(modelUrl(family, lod)).toBe('/models/retro/' + family + '_lod' + lod + '.glb')
+    for (const lod of [0, 1, 2] as const)
+      expect(modelUrl(family, lod)).toBe('/models/retro/' + family + '_lod' + lod + '.glb')
   }
 })

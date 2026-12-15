@@ -209,28 +209,19 @@ Bun.serve({
       return Response.json(
         {
           tilejson: '2.2.0',
-          tiles: [
-            origin +
-              (dem
-                ? '/dem/{z}/{x}/{y}.png'
-                : '/vector/{z}/{x}/{y}.pbf'),
-          ],
+          tiles: [origin + (dem ? '/dem/{z}/{x}/{y}.png' : '/vector/{z}/{x}/{y}.pbf')],
           minzoom: 0,
           maxzoom: dem ? 16 : 14,
           attribution: dem ? 'Synthetic terrain fixture' : 'Synthetic vector fixture',
           ...(dem
             ? {}
             : {
-                vector_layers: [
-                  'landuse',
-                  'landcover',
-                  'water',
-                  'transportation',
-                  'building',
-                ].map((id) => ({
-                  id,
-                  fields: {},
-                })),
+                vector_layers: ['landuse', 'landcover', 'water', 'transportation', 'building'].map(
+                  (id) => ({
+                    id,
+                    fields: {},
+                  }),
+                ),
               }),
         },
         {headers},

@@ -100,7 +100,12 @@ test('small and large real footprints survive and multipolygon holes are ignored
 })
 
 test('roads and neutral built-up areas have no strong yellow bias', () => {
-  for (const hex of [RETRO_PALETTE.road, RETRO_PALETTE.mainRoad, RETRO_PALETTE.settlement, RETRO_PALETTE.industry]) {
+  for (const hex of [
+    RETRO_PALETTE.road,
+    RETRO_PALETTE.mainRoad,
+    RETRO_PALETTE.settlement,
+    RETRO_PALETTE.industry,
+  ]) {
     const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
     expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(10)
   }

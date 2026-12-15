@@ -14,7 +14,11 @@ const config = {
 test('map configuration validates sources and ignores retired settings', () => {
   expect(mapConfigSchema.parse(config).exaggeration).toBe(1.5)
   expect(mapConfigSchema.parse({...config, terrainEnabled: false}).terrainEnabled).toBe(false)
-  expect(mapConfigSchema.parse({...config, woodlandUrl: 'ignored'})).not.toHaveProperty('woodlandUrl')
+  expect(mapConfigSchema.parse({...config, woodlandUrl: 'ignored'})).not.toHaveProperty(
+    'woodlandUrl',
+  )
   expect(() => mapConfigSchema.parse({...config, exaggeration: 0})).toThrow()
-  expect(() => mapConfigSchema.parse({...config, demUrl: 'https://secret:pass@example.com/tiles'})).toThrow()
+  expect(() =>
+    mapConfigSchema.parse({...config, demUrl: 'https://secret:pass@example.com/tiles'}),
+  ).toThrow()
 })

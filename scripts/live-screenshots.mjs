@@ -97,12 +97,22 @@ try {
           if (!h || h.centerElevation == null || !Number.isFinite(Number(h.centerElevation)))
             return false
           if (zoom && Math.abs(Number(h.cameraZoom) - zoom) > 0.02) return false
-          if (h.engine !== 'miniature' || Number(h.miniatureChunks) !== 25 || Number(h.miniatureVectorTiles) !== 25) return false
+          if (
+            h.engine !== 'miniature' ||
+            Number(h.miniatureChunks) !== 25 ||
+            Number(h.miniatureVectorTiles) !== 25
+          )
+            return false
           if (expectation === 'buildings') return Number(h.miniatureBuildings) > 0
           if (expectation === 'landscape') return Number(h.miniatureTriangles) > 0
           if (expectation === 'appearance') return h.theme === appearance.theme
-          if (expectation === 'focus' && !(Number(h.cameraRange) >= 50 && Number(h.cameraRange) <= 1000)) return false
-          if (expectation === 'stations') return Number(h.stationMarkers) + Number(h.stationCount) > 0
+          if (
+            expectation === 'focus' &&
+            !(Number(h.cameraRange) >= 50 && Number(h.cameraRange) <= 1000)
+          )
+            return false
+          if (expectation === 'stations')
+            return Number(h.stationMarkers) + Number(h.stationCount) > 0
           return Number(h.stationCount) > 0
         },
         {expectation, zoom: Number(hash.split('/')[0]), appearance},
