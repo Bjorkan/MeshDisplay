@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
+import {linkTrafficTime, qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {localFrame} from '../geo/mapFrame'
 import {getStationPlacement, stationPlacementVersion} from './stationPlacement'
 import {trafficFrameDelay} from './performance'
@@ -37,10 +38,6 @@ export function stationLayer(
   root.add(objects)
   const pulseGeometry = new THREE.SphereGeometry(TRAFFIC_PULSE_RADIUS_M, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
-  const linkColors = {
-    'direct-advert': '#70e9ff',
-    inferred: '#ffd084',
-  } as const
   const linkBaseOpacity = 0.9
   let map: LibreMap | undefined
   let lastSample = -Infinity
@@ -61,6 +58,9 @@ export function stationLayer(
     a: THREE.Vector3
     b: THREE.Vector3
     time: number
+    trafficAt: number | null
+    persistent: boolean
+    opacity: number
   }
   const visuals = new Map<string, Visual>()
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -87,7 +87,7 @@ export function stationLayer(
     const now = Date.now()
     const bounds = map.getBounds()
     const limit = config.quality === 'performance' ? 20 : config.quality === 'balanced' ? 40 : 60
-    const links = data.links.slice(0, limit).filter((link) => now - link.time < LINK_WINDOW_MS)
+    const links = data.links.filter((link) => link.persistent || now - link.time < LINK_WINDOW_MS)
     const needed = new Set(links.flatMap((link) => [link.from, link.to]))
     const tops = new Map<string, THREE.Vector3>()
     for (const node of data.nodes) {
@@ -114,6 +114,7 @@ export function stationLayer(
     for (const id of lastGood.keys()) if (!needed.has(id)) lastGood.delete(id)
     const keep = new Set<string>()
     for (const link of links) {
+      if (keep.size >= limit) break
       const a = tops.get(link.from)
       const b = tops.get(link.to)
       if (!a || !b || a.equals(b)) continue
@@ -141,11 +142,14 @@ export function stationLayer(
         const pulse = new THREE.Mesh(pulseGeometry, selectedMaterial)
         pulse.visible = false
         objects.add(mesh, pulse)
-        visual = {mesh, pulse, curve, a: a.clone(), b: b.clone(), time: link.time}
+        visual = {mesh, pulse, curve, a: a.clone(), b: b.clone(), time: link.time, trafficAt: linkTrafficTime(link), persistent: !!link.persistent, opacity: qualityOpacity(link.quality, now)}
         visuals.set(key, visual)
       }
       visual.time = link.time
-      visual.mesh.material.color.set(linkColors[link.confidence])
+      visual.trafficAt = linkTrafficTime(link)
+      visual.persistent = !!link.persistent
+      visual.opacity = qualityOpacity(link.quality, now)
+      visual.mesh.material.color.set(qualityColor(link.quality?.snr))
     }
     for (const [key, visual] of visuals) if (!keep.has(key)) removeVisual(key, visual)
     map.getContainer().dataset.linkCount = String(visuals.size)
@@ -190,23 +194,25 @@ export function stationLayer(
       let removed = false
       for (const [key, visual] of visuals) {
         const age = Math.max(0, wallTime - visual.time)
-        if (age >= LINK_WINDOW_MS) {
+        if (!visual.persistent && age >= LINK_WINDOW_MS) {
           removeVisual(key, visual)
           removed = true
           continue
         }
-        const t = (wallTime - visual.time) / TRAFFIC_PULSE_WINDOW_MS
+        const t = visual.trafficAt === null ? Infinity : (wallTime - visual.trafficAt) / TRAFFIC_PULSE_WINDOW_MS
         visual.pulse.visible = !reducedMotion && t >= 0 && t <= 1
         if (visual.pulse.visible) visual.curve.getPoint(t, visual.pulse.position)
-        visual.mesh.material.opacity = linkBaseOpacity * (1 - age / LINK_WINDOW_MS)
+        visual.mesh.material.opacity = visual.persistent ? visual.opacity : linkBaseOpacity * (1 - age / LINK_WINDOW_MS)
         visual.mesh.visible = visual.mesh.material.opacity > 0.01
       }
       if (removed && map) map.getContainer().dataset.linkCount = String(visuals.size)
     },
     frame() {
+      const now = Date.now()
+      const times = [...visuals.values()].flatMap((visual) => !visual.persistent ? [visual.time] : !reducedMotion && visual.trafficAt != null && now - visual.trafficAt < TRAFFIC_PULSE_WINDOW_MS ? [visual.trafficAt] : [])
       return trafficFrameDelay(
-        Array.from(visuals.values(), (visual) => visual.time),
-        Date.now(),
+        times,
+        now,
         dirty && !map?.isZooming() && !(config.quality !== 'quality' && map?.isMoving()),
         reducedMotion,
         LINK_WINDOW_MS,

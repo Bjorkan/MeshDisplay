@@ -12,6 +12,8 @@ import type {
 } from '../src/shared/types'
 import {SNAPSHOT_VERSION, LINK_WINDOW_MS} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
+import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
+import {aggregateSignals, decorateLinks, type SignalRow, type NeighborRow} from './linkQuality'
 import {config, observerPositions, site} from './config'
 import {noteFlushed} from './diagnostics'
 import type {BeaconNode, BeaconObserver, BeaconPacketSummary} from './beacon/types'
@@ -390,7 +392,28 @@ export function presenceOf(status: string, lastSeen: number, now: number): Prese
   return 'stale'
 }
 
-export function snapshot(source: Snapshot['source']): Snapshot {
+// The production snapshot refreshes every second. Historical signal aggregation
+// is shared across clients, bounded, and refreshed at most once per 30 seconds.
+let signalCache: {key: string; expires: number; data: ReturnType<typeof aggregateSignals>} | undefined
+function historicalSignals(ids: Set<string>, uuid: Map<string, string>, now: number, cache: boolean) {
+  const key = [...ids].sort().join(',')
+  if (cache && signalCache?.key === key && now < signalCache.expires) return signalCache.data
+  const rows = db.query<SignalRow, [number, number, number]>(
+    `SELECT id,observerId,time,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,packetHash,resolvedPath
+       FROM observations o
+       WHERE o.time>=? AND o.time<=? AND o.snr IS NOT NULL AND o.kind<>9
+       AND (o.hops=0 OR o.hashSize IN (2,3))
+       AND NOT EXISTS (SELECT 1 FROM observations bad
+         WHERE bad.packetHash=o.packetHash AND bad.time>=?
+         AND bad.time<=o.time AND bad.resolvedConfidence IN ('ambiguous','conflict'))
+       ORDER BY o.time DESC,o.id DESC LIMIT 20000`,
+  ).all(now - QUALITY_WINDOW_MS, now, now - QUALITY_WINDOW_MS)
+  const data = aggregateSignals(rows, (id) => uuid.get(id), ids, now)
+  if (cache) signalCache = {key, expires: now + 30000, data}
+  return data
+}
+
+export function snapshot(source: Snapshot['source'], cacheQuality = false): Snapshot {
   const now = Date.now(),
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
   const observers = db
@@ -547,6 +570,11 @@ export function snapshot(source: Snapshot['source']): Snapshot {
       pushLeg(from, to, r.time, 'inferred')
     }
   }
+  const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality)
+  const neighborRows = db.query<NeighborRow, [number]>(
+    'SELECT observerId,peerId,time,snr FROM neighbors WHERE time>=? AND snr IS NOT NULL ORDER BY time DESC LIMIT 10000',
+  ).all(now - QUALITY_WINDOW_MS)
+  const presentation = decorateLinks(links, signalData, neighborRows, ids, now)
   const packets = db
     .query<LogicalPacket, [number]>(
       `SELECT 'pkt:' || hash AS id, hash, firstHeard AS firstTime, lastHeard AS lastTime,
@@ -588,7 +616,8 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     nodes,
     observers,
     recent,
-    links,
+    links: presentation.links,
+    qualityLinks: presentation.qualityLinks,
     packets,
     siteStats: {
       nodes: localNodes.length,

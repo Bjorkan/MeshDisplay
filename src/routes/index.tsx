@@ -8,6 +8,7 @@ import {mapConfigSchema} from '../shared/mapConfig'
 import {effectiveTerrain, qualitySchema} from '../shared/quality'
 import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
+import {QUALITY_COLORS, QUALITY_LABELS} from '../shared/linkQuality'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
 const MiniatureScene = lazy(() =>
@@ -17,6 +18,7 @@ const search = z.object({
   kiosk: z.boolean().catch(false),
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
+  linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   quality: qualitySchema.optional().catch(undefined),
   engine: z.enum(['native', 'miniature']).catch('native'),
@@ -127,6 +129,7 @@ function Display() {
     }
   }, [client])
   const data = query.data
+  const mapData = useMemo(() => data && prefs.linkMode === 'quality' ? {...data, links: data.qualityLinks ?? data.links} : data, [data, prefs.linkMode])
   const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
   const select = (id: string | null) =>
@@ -204,7 +207,7 @@ function Display() {
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           {effectiveMapConfig ? (
             <MapScene
-              data={data}
+              data={mapData ?? data}
               creditsHost={creditsHost}
               fullscreenHost={fullscreenHost}
               mapConfig={effectiveMapConfig}
@@ -286,7 +289,7 @@ function Display() {
           data.site,
         )
         return focus ? (
-          <FocusCard focus={focus} now={data.generatedAt} onClose={() => select(null)} />
+          <FocusCard focus={focus} now={data.generatedAt} onClose={() => select(null)} links={data.qualityLinks ?? data.links} nodes={data.nodes} />
         ) : null
       })()}
       {!data.nodes.length && (
@@ -298,8 +301,11 @@ function Display() {
       )}
       <footer>
         <div className="legend">
-          <span>● Direct advert</span>
-          <span>◇ Inferred source relationship</span>
+          <div className="quality-legend" aria-label="Link SNR quality">
+            {QUALITY_COLORS.map((color, i) => <span key={color} style={{color}}>■ {QUALITY_LABELS[i]}</span>)}
+            <span style={{color: '#fff1ca'}}>■ Packet</span>
+          </div>
+          <small>{prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h received-packet mean or last reported neighbor SNR · Gray = unknown</small>
           <small>
             * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
             observers · Illustrative links
@@ -358,6 +364,13 @@ function Display() {
               >
                 <option value="native">MapLibre</option>
                 <option value="miniature">Miniature (experimental)</option>
+              </select>
+              <label>Link display</label>
+              <select aria-label="Link display" value={prefs.linkMode} onChange={(event) =>
+                void navigate({search: (old) => ({...old, linkMode: event.target.value === 'quality' ? 'quality' : 'traffic'}), replace: true})
+              }>
+                <option value="traffic">Live traffic</option>
+                <option value="quality">Network quality (24h)</option>
               </select>
               <label>Graphics quality</label>
               <select

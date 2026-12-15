@@ -60,12 +60,23 @@ const receptionSchema = z.object({
   lastHop: z.string().nullable(),
   packetHash: z.string().nullable(),
 })
+const linkQualitySchema = z.object({
+  snr: z.number().nullable(),
+  rssi: z.number().nullable(),
+  samples: z.number().int().nonnegative(),
+  lastSeen: z.number(),
+  source: z.enum(['receptions', 'neighbor', 'unknown']),
+  direction: z.enum(['directed', 'combined', 'unknown']),
+})
 const linkSchema = z.object({
   id: z.string(),
   from: z.string(),
   to: z.string(),
   time: z.number(),
   confidence: z.enum(['inferred', 'direct-advert']),
+  quality: linkQualitySchema.optional(),
+  persistent: z.boolean().optional(),
+  trafficAt: z.number().nullable().optional(),
 })
 const logicalPacketSchema = z.object({
   id: z.string(),
@@ -89,6 +100,7 @@ export const snapshotSchema = z.object({
   observers: z.array(observerSchema),
   recent: z.array(receptionSchema),
   links: z.array(linkSchema),
+  qualityLinks: z.array(linkSchema).optional(),
   packets: z.array(logicalPacketSchema),
   siteStats: siteStatsSchema,
   receptionsPerMinute: z.number(),

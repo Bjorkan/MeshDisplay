@@ -22,7 +22,7 @@ let dirty = true
 const beacon = startBeaconSync(() => {
   dirty = true
 })
-const snapshots = createSnapshotCache(() => snapshot(beacon.state()))
+const snapshots = createSnapshotCache(() => snapshot(beacon.state(), true))
 let published: Snapshot | undefined
 let publishedBody: string | undefined
 let connections = 0

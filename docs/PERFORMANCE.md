@@ -163,3 +163,27 @@ colours and age fading remain. The same 20-link cap and endpoint-keyed
 geometry cache apply. Packet pulses are square points moving in discrete
 steps, backed by one reusable buffer rather than recreated geometry.
 Native MapLibre traffic is unchanged.
+
+### Link quality
+
+The map now colours links by received SNR, with five fixed illustrative
+bands from green (≥5 dB) to red (<−10 dB), and grey for unknown. These are
+not LoRa decoding thresholds or packet delivery probabilities. Traffic
+mode keeps the five-minute lifetime; Network quality mode shows persistent
+site-local relationships from the last 24 hours, with separate real packet
+pulses. Quality mode pools received SNR samples across both directions of
+a pair; live traffic uses the directed mean. A relay observation's SNR
+belongs exclusively to the final uniquely resolved transmitter→observer
+hop; earlier legs are unknown unless measured independently. Trace packets
+are excluded from this ordinary-observation calculation pending a dedicated
+trace adapter.
+
+Existing SQLite observation history supplies the rolling mean and mean RSSI
+(where available). Production aggregation reads at most 20,000 recent
+eligible observations per 30 seconds, shared across clients. Neighbor
+details are fetched round-robin (12 local nodes per two minutes); the
+latest reported SNR is only a fallback, not an average or proof of direction
+or freshness of the signal itself. No repeated polling samples are invented.
+A quality snapshot contains at most 250 pairs; existing renderer caps
+apply after visible endpoint filtering. Static quality arcs do not request
+continuous animation. The station card exposes sample counts and source.

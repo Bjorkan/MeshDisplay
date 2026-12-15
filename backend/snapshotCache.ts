@@ -25,6 +25,7 @@ export function snapshotDelta(previous: Snapshot, next: Snapshot): SnapshotDelta
   if (changed(previous.observers, next.observers)) changes.observers = next.observers
   if (changed(previous.recent, next.recent)) changes.recent = next.recent
   if (changed(previous.links, next.links)) changes.links = next.links
+  if (changed(previous.qualityLinks, next.qualityLinks)) changes.qualityLinks = next.qualityLinks ?? []
   if (changed(previous.packets, next.packets)) changes.packets = next.packets
   if (changed(previous.siteStats, next.siteStats)) changes.siteStats = next.siteStats
   if (previous.receptionsPerMinute !== next.receptionsPerMinute)

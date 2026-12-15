@@ -402,3 +402,26 @@ select:focus-visible {
 .miniature-credits a {
   color: #d7eee6;
 }
+
+.quality-legend {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.link-quality-details {
+  border-top: 1px solid #536a64;
+  margin-top: 8px;
+}
+.link-quality-details h3 {
+  font-size: 12px;
+}
+.link-quality-details div {
+  display: grid;
+  gap: 2px;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.link-quality-details strong {
+  font-size: 12px;
+}

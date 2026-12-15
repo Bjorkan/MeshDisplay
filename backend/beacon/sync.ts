@@ -1,6 +1,8 @@
-import {config} from '../config'
+import {config, site} from '../config'
+import {withinRadius} from '../../src/shared/geo'
 import {
   insertObservations,
+  replaceNeighbors,
   knownNode,
   readPollWatermark,
   savePollWatermark,
@@ -28,7 +30,7 @@ import {
 } from '../diagnostics'
 import {createBeaconClient, BeaconHttpError, type FetchFn} from './client'
 import {startBeaconStream} from './stream'
-import type {BeaconDetailObservation, BeaconPacketObservation, BeaconPacketSummary} from './types'
+import type {BeaconDetailObservation, BeaconNode, BeaconPacketObservation, BeaconPacketSummary} from './types'
 
 const FULL_KEY = /^[0-9a-f]{64}$/i
 
@@ -74,7 +76,7 @@ function packResolvedPath(
 ): string | null {
   if (!resolvedPath?.length) return null
   return JSON.stringify(
-    resolvedPath.slice(0, 24).map((h) => [h.confidence, h.nodes[0]?.id ?? null]),
+    resolvedPath.slice(0, 24).map((h) => [h.confidence, h.nodes.length === 1 ? h.nodes[0].id : null]),
   ).slice(0, 4096)
 }
 
@@ -403,6 +405,37 @@ export function startBeaconSync(
     void ensureObserverKey(uuid)
   }
 
+  let neighborNodes: BeaconNode[] = []
+  let neighborCursor = 0
+  let refreshingNeighbors = false
+  let neighborNotBefore = 0
+  function updateNeighborInventory(nodes: BeaconNode[]) {
+    neighborNodes = nodes.filter((n) => n.knownNeighborCount > 0 && withinRadius({lat: n.lat ?? null, lon: n.lng ?? null}, site))
+      .sort((a, b) => a.id.localeCompare(b.id))
+    neighborCursor %= Math.max(1, neighborNodes.length)
+  }
+  async function refreshNeighbors() {
+    if (stopping || refreshingNeighbors || !neighborNodes.length || Date.now() < Math.max(notBefore, neighborNotBefore)) return
+    refreshingNeighbors = true
+    try {
+      // Bounded round-robin, not one HTTP call per node on each snapshot.
+      for (let i = 0; i < Math.min(12, neighborNodes.length) && !stopping; i++) {
+        const node = neighborNodes[neighborCursor++ % neighborNodes.length]
+        const peers = await client.getNodeNeighbors(node.id)
+        if (stopping) return
+        replaceNeighbors(node.publicKey.toLowerCase(), peers.filter((p) => FULL_KEY.test(p.publicKey) && p.lastSeen > 0).map((p) => ({
+          id: p.publicKey.toLowerCase(), time: p.lastSeen, snr: p.snr ?? null,
+        })))
+      }
+      onChange()
+    } catch (e) {
+      if (e instanceof BeaconHttpError && e.status === 429) neighborNotBefore = Date.now() + (e.retryAfterSec ?? 60) * 1000
+      noteRejected(classifyError(e))
+    } finally {
+      refreshingNeighbors = false
+    }
+  }
+
   async function boot() {
     try {
       const nodes = await client.collectNodes({
@@ -412,6 +445,7 @@ export function startBeaconSync(
       if (stopping) return
       const rows = nodes.map(nodeRow)
       upsertNodes(rows)
+      updateNeighborInventory(nodes)
       for (const n of nodes) {
         if (n.observerId) {
           try {
@@ -533,6 +567,7 @@ export function startBeaconSync(
       })
       if (stopping) return
       upsertNodes(nodes.map(nodeRow))
+      updateNeighborInventory(nodes)
       for (const n of nodes) {
         if (n.observerId) {
           try {
@@ -632,7 +667,11 @@ export function startBeaconSync(
   const nodeTimer = setInterval(() => void refreshNodes(), 10 * 60000)
   const observerTimer = setInterval(() => void refreshObservers(), 5 * 60000)
 
-  void boot().then(() => void poll())
+  const neighborTimer = setInterval(() => void refreshNeighbors(), 2 * 60000)
+  void boot().then(() => {
+    void poll()
+    void refreshNeighbors()
+  })
 
   async function stop() {
     stopping = true
@@ -640,6 +679,7 @@ export function startBeaconSync(
     clearInterval(pollTimer)
     clearInterval(nodeTimer)
     clearInterval(observerTimer)
+    clearInterval(neighborTimer)
     flush()
     await stream.stop()
   }

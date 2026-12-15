@@ -41,12 +41,23 @@ export type Reception = {
   lastHop: string | null
   packetHash: string | null
 }
+export type LinkQuality = {
+  snr: number | null
+  rssi: number | null
+  samples: number
+  lastSeen: number
+  source: 'receptions' | 'neighbor' | 'unknown'
+  direction: 'directed' | 'combined' | 'unknown'
+}
 export type Link = {
   id: string
   from: string
   to: string
   time: number
   confidence: 'inferred' | 'direct-advert'
+  quality?: LinkQuality
+  persistent?: boolean
+  trafficAt?: number | null
 }
 /**
  * One logical radio packet correlated across observers. Receptions that
@@ -77,6 +88,7 @@ export type Snapshot = {
   observers: Observer[]
   recent: Reception[]
   links: Link[]
+  qualityLinks?: Link[]
   packets: LogicalPacket[]
   siteStats: SiteStats
   receptionsPerMinute: number

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type {Node, Snapshot} from '../../shared/types'
 import {LINK_WINDOW_MS} from '../../shared/api'
+import {linkTrafficTime, qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {
   familyForKind,
   hasObserverAccessory,
@@ -32,6 +33,9 @@ type LinkVisual = {
   beam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   curve: THREE.QuadraticBezierCurve3
   time: number
+  trafficAt: number | null
+  persistent: boolean
+  opacity: number
 }
 const MAX = 500
 const colors = {observer: '#66efff', room: '#ffc471', repeater: '#a8ffae'} as Record<string, string>
@@ -229,10 +233,11 @@ export class MiniatureNetwork {
   private updateLinks(data: Snapshot, enabled: boolean) {
     const keep = new Set<string>()
     const now = Date.now()
-    for (const link of enabled ? data.links.slice(0, RETRO_MAX_LINKS) : []) {
+    for (const link of enabled ? data.links : []) {
+      if (keep.size >= RETRO_MAX_LINKS) break
       const a = this.placements.get(link.from)?.tip
       const b = this.placements.get(link.to)?.tip
-      if (!a || !b || a.equals(b) || now - link.time >= LINK_WINDOW_MS) continue
+      if (!a || !b || a.equals(b) || (!link.persistent && now - link.time >= LINK_WINDOW_MS)) continue
       const key = link.from + '>' + link.to
       if (keep.has(key)) continue
       keep.add(key)
@@ -250,12 +255,15 @@ export class MiniatureNetwork {
           retroLinkGeometry(curve, maxHalfWidth),
           retroLinkMaterial(this.viewportHeight, maxHalfWidth),
         )
-        visual = {beam, curve, time: link.time}
+        visual = {beam, curve, time: link.time, trafficAt: linkTrafficTime(link), persistent: !!link.persistent, opacity: qualityOpacity(link.quality, now)}
         this.group.add(beam)
         this.visuals.set(key, visual)
       }
       visual.time = link.time
-      visual.beam.material.color.set(link.confidence === 'direct-advert' ? '#70e9ff' : '#ffd084')
+      visual.trafficAt = linkTrafficTime(link)
+      visual.persistent = !!link.persistent
+      visual.opacity = qualityOpacity(link.quality, now)
+      visual.beam.material.color.set(qualityColor(link.quality?.snr))
     }
     for (const [key, visual] of this.visuals) if (!keep.has(key)) this.removeLink(key, visual)
     this.animate()
@@ -273,17 +281,20 @@ export class MiniatureNetwork {
     if (this.disposed) return
     const now = Date.now()
     let pulses = 0
+    let fading = false
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     for (const [key, visual] of this.visuals) {
       const age = Math.max(0, now - visual.time)
-      if (age >= LINK_WINDOW_MS) {
+      if (!visual.persistent && age >= LINK_WINDOW_MS) {
         this.removeLink(key, visual)
         continue
       }
-      visual.beam.material.opacity = 0.9 * (1 - age / LINK_WINDOW_MS)
-      if (age < 3500 && !reducedMotion) {
+      visual.beam.material.opacity = visual.persistent ? visual.opacity : 0.9 * (1 - age / LINK_WINDOW_MS)
+      fading ||= !visual.persistent
+      const pulseAge = visual.trafficAt == null ? Infinity : now - visual.trafficAt
+      if (pulseAge >= 0 && pulseAge < 3500 && !reducedMotion) {
         // Step along the faceted arc, like a moving pixel in a retro game.
-        const t = Math.floor((age / 3500) * 48) / 48
+        const t = Math.floor((pulseAge / 3500) * 48) / 48
         visual.curve.getPoint(t, this.pulsePoint)
         this.pulsePositions.setXYZ(
           pulses++,
@@ -295,7 +306,7 @@ export class MiniatureNetwork {
     }
     this.pulsePositions.needsUpdate = true
     this.pulse.geometry.setDrawRange(0, pulses)
-    if (this.visuals.size) this.timer = setTimeout(this.animate, pulses ? 33 : 250)
+    if (pulses || fading) this.timer = setTimeout(this.animate, pulses ? 33 : 250)
     this.invalidate()
   }
 
