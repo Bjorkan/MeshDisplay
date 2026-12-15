@@ -201,13 +201,26 @@ export class MiniatureNetwork {
       const ground = new THREE.Vector3(x, y, z)
       const associated = node.kind === 'observer' && !!node.assoc
       const modelled =
-        !associated && !!family && !position?.markerOnly && assign(node.id, family, ground, yaw, factor)
+        !associated &&
+        !!family &&
+        !position?.markerOnly &&
+        assign(node.id, family, ground, yaw, factor)
       if (modelled) this.count++
       this.placements.set(node.id, {
         node,
         ground,
-        tip: ground.clone().add(new THREE.Vector3(0, tipHeightM(family) * (family ? factor : 1), 0)),
-        label: ground.clone().add(new THREE.Vector3(0, labelHeightM(modelled ? family : null) * (modelled ? factor : 1), 0)),
+        tip: ground
+          .clone()
+          .add(new THREE.Vector3(0, tipHeightM(family) * (family ? factor : 1), 0)),
+        label: ground
+          .clone()
+          .add(
+            new THREE.Vector3(
+              0,
+              labelHeightM(modelled ? family : null) * (modelled ? factor : 1),
+              0,
+            ),
+          ),
       })
       if (!associated && (!modelled || !names)) {
         markerPositions.push(x, y + 3, z)

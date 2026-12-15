@@ -25,12 +25,23 @@ function coordinate(a: [number, number], b: [number, number], t: number): [numbe
 
 /** Scale first when entering close mode, separate first when leaving it.
  * Only the two target layouts are collision solved, never the animation. */
-export function blendStation(a: PresentedStation, b: PresentedStation, t: number): PresentedStation {
+export function blendStation(
+  a: PresentedStation,
+  b: PresentedStation,
+  t: number,
+): PresentedStation {
   if (t <= 0) return a
   if (t >= 1) return b
-  if (a.factor === b.factor && a.coord[0] === b.coord[0] && a.coord[1] === b.coord[1] &&
-      a.accessory?.[0] === b.accessory?.[0] && a.accessory?.[1] === b.accessory?.[1] &&
-      a.markerOnly === b.markerOnly && a.yaw === b.yaw) return b
+  if (
+    a.factor === b.factor &&
+    a.coord[0] === b.coord[0] &&
+    a.coord[1] === b.coord[1] &&
+    a.accessory?.[0] === b.accessory?.[0] &&
+    a.accessory?.[1] === b.accessory?.[1] &&
+    a.markerOnly === b.markerOnly &&
+    a.yaw === b.yaw
+  )
+    return b
   const shrink = b.factor < a.factor
   const grow = b.factor > a.factor
   const scaleT = shrink ? ease(t / 0.4) : grow ? ease((t - 0.6) / 0.4) : ease(t)
@@ -43,7 +54,9 @@ export function blendStation(a: PresentedStation, b: PresentedStation, t: number
     const relativeB = b.accessory[0] - b.coord[0]
     accessory = [
       coord[0] + relativeA + (relativeB - relativeA) * scaleT,
-      coord[1] + a.accessory[1] - a.coord[1] +
+      coord[1] +
+        a.accessory[1] -
+        a.coord[1] +
         (b.accessory[1] - b.coord[1] - (a.accessory[1] - a.coord[1])) * scaleT,
     ]
   }

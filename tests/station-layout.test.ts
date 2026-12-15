@@ -78,7 +78,6 @@ test('larger footprints remain separate across spatial hash boundaries', () => {
   }
 })
 
-
 test('close footprint restores real coordinates without moving distant regional stations', () => {
   const east = (m: number) => 14.16 + m / (111319.49 * Math.cos((57.78 * Math.PI) / 180))
   const nodes = [node('a', east(0)), node('b', east(130)), node('far', east(2000))]

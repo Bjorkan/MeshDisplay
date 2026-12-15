@@ -64,7 +64,6 @@ test('independent directed links can start in the same frame', () => {
   expect(timeline.sample(100, () => 'path').map((p) => p.t)).toEqual([0, 0])
 })
 
-
 test('successive Beacon legs wait at the receiving node until the previous hop arrives', () => {
   const timeline = new TrafficTimeline<string>()
   const first = event('first')
@@ -85,7 +84,6 @@ test('direct event time does not change the snapshot generation clock', () => {
   timeline.ingest({...batch([event('a', 15000)], 14000), trafficGeneratedAt: 15100}, 0, true)
   expect(timeline.sample(0, () => 'path')).toHaveLength(1)
 })
-
 
 test('active packet paths follow moved station anchors without restarting time', () => {
   const timeline = new TrafficTimeline<string>()

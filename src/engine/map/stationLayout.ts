@@ -54,8 +54,7 @@ export function stationLayout(
     )
     .sort(
       (a, b) =>
-        Number(!!closeIds?.has(a.id)) - Number(!!closeIds?.has(b.id)) ||
-        a.id.localeCompare(b.id),
+        Number(!!closeIds?.has(a.id)) - Number(!!closeIds?.has(b.id)) || a.id.localeCompare(b.id),
     )
   const origin = valid[0]
   const layout = new Map<string, StationLayout>()
@@ -112,8 +111,7 @@ export function stationLayout(
         const px = wrap(fixed.coord[0] - lon0) * eastScale
         const pz = (lat0 - fixed.coord[1]) * METRES_PER_DEGREE
         reserve({x: px, z: pz, radius})
-        if (paired)
-          reserve({x: px + accessoryX, z: pz + accessoryZ, radius: 0.91 * scale + 3})
+        if (paired) reserve({x: px + accessoryX, z: pz + accessoryZ, radius: 0.91 * scale + 3})
       }
       continue
     }
@@ -122,11 +120,7 @@ export function stationLayout(
       // Allocate no candidate list for isolated stations. Search rings only
       // when the current footprint intersects an existing reservation.
       const step = 15 * factor
-      for (
-        let distance = step;
-        distance <= MAX_STATION_DISPLACEMENT_M * factor;
-        distance += step
-      ) {
+      for (let distance = step; distance <= MAX_STATION_DISPLACEMENT_M * factor; distance += step) {
         const steps = Math.ceil((2 * Math.PI * distance) / step)
         for (let i = 0; i < steps; i++) {
           const angle = yaw + (i * Math.PI * 2) / steps
