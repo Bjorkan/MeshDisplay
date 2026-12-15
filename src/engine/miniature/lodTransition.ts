@@ -12,15 +12,19 @@ export function installLodFade(material: THREE.Material, progress: FadeState, mo
   material.onBeforeCompile = (shader) => {
     shader.uniforms.miniatureFade = progress
     shader.uniforms.miniatureFadeMode = mode
-    shader.fragmentShader = 'uniform float miniatureFade;\nuniform float miniatureFadeMode;\n' +
-      shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+    shader.fragmentShader =
+      'uniform float miniatureFade;\nuniform float miniatureFadeMode;\n' +
+      shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',
+        `
         #include <clipping_planes_fragment>
         if (miniatureFadeMode != 0.0) {
           float noise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
           if (miniatureFadeMode > 0.0 && noise >= miniatureFade) discard;
           if (miniatureFadeMode < 0.0 && noise < miniatureFade) discard;
         }
-      `)
+      `,
+      )
   }
   material.customProgramCacheKey = () => 'miniature-lod-fade-v1'
 }

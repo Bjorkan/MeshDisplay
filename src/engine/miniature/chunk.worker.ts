@@ -204,7 +204,11 @@ async function landscape(request: ChunkRequest) {
               }),
             )
             for (const ring of outerRings(footprint)) {
-              const building = retroBuilding([ring], request.metres / 2 ** request.tile.z, f.properties)
+              const building = retroBuilding(
+                [ring],
+                request.metres / 2 ** request.tile.z,
+                f.properties,
+              )
               if (building) buildings.push(building)
             }
           }

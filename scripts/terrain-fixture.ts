@@ -116,7 +116,35 @@ function infrastructureLayer(tileId: number) {
   ])
 }
 
-function vectorForTile(featureId: number, woodland = false) {
+// A deliberately dense real-footprint fixture for Miniature. Keep the
+// ordinary fixture unchanged for the existing native visual regressions.
+function denseBuildings(tileId: number) {
+  const values = [9, 18, 'gabled', 'flat']
+  const features: number[] = []
+  for (let i = 0; i < 600; i++) {
+    const x = 120 + (i % 25) * 148
+    const y = 110 + Math.floor(i / 25) * 155
+    const w = i % 7 === 0 ? 105 : 28 + (i % 4) * 12
+    const d = i % 7 === 0 ? 120 : 36 + (i % 3) * 12
+    const points = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]
+    features.push(...data(2, [
+      ...integer(1, tileId * 1024 + i),
+      ...data(2, [0, i % 7 === 0 ? 1 : 0, 1, i % 7 === 0 ? 3 : 2]),
+      ...integer(3, 3),
+      ...data(4, geometryCommands(3, points).flatMap(varint)),
+    ]))
+  }
+  return data(3, [
+    ...string(1, 'building'),
+    ...features,
+    ...['render_height', 'roof_shape'].flatMap((key) => string(3, key)),
+    ...values.flatMap((v) => data(4, typeof v === 'string' ? string(1, v) : integer(4, v))),
+    ...integer(5, 4096),
+    ...integer(15, 2),
+  ])
+}
+
+function vectorForTile(featureId: number, woodland = false, dense = false) {
   const encodeLayer = (
     name: string,
     type: number,
@@ -189,7 +217,7 @@ function vectorForTile(featureId: number, woodland = false) {
       'class',
       'primary',
     ),
-    ...encodeLayer(
+    ...(dense ? denseBuildings(featureId) : encodeLayer(
       'building',
       3,
       [
@@ -201,7 +229,7 @@ function vectorForTile(featureId: number, woodland = false) {
       'render_height',
       20,
       {render_min_height: 0, roof_shape: 'gabled', roof_height: 4, roof_color: '#9c4939'},
-    ),
+    )),
   ])
 }
 const origin = 'http://127.0.0.1:3001'
@@ -219,6 +247,7 @@ for (let i = 0; i < zero.data.length; i += 4) {
 const seaLevel = new Uint8Array(PNG.sync.write(zero))
 let flat = false
 let blocked = false
+let dense = false
 Bun.serve({
   hostname: '127.0.0.1',
   port: 3001,
@@ -226,8 +255,9 @@ Bun.serve({
     const url = new URL(request.url)
     if (url.pathname === '/control' && request.method === 'POST') {
       blocked = url.searchParams.get('blocked') === 'true'
+      dense = url.searchParams.get('dense') === 'true'
       flat = url.searchParams.get('flat') === 'true'
-      return Response.json({blocked, flat}, {headers})
+      return Response.json({blocked, flat, dense}, {headers})
     }
     if (url.pathname === '/api/v1/latest.json')
       return Response.json({catalogue: '/catalogue.json'}, {headers})
@@ -311,7 +341,7 @@ Bun.serve({
       if (z == null || x == null || y == null || !Number.isInteger(z) || z < 0 || z > 14)
         return new Response('Invalid fixture tile', {status: 400, headers})
       const tileId = (4 ** z - 1) / 3 + x * 2 ** z + y + 1
-      return new Response(vectorForTile(tileId, woodland), {
+      return new Response(vectorForTile(tileId, woodland, dense && !woodland && z >= 13), {
         headers: {...headers, 'Content-Type': 'application/x-protobuf'},
       })
     }

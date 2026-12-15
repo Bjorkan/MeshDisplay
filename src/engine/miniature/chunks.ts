@@ -78,7 +78,8 @@ export class MiniatureChunks {
       this.pending.delete(data.key)
       if (data.data) {
         this.failed.delete(data.key)
-        if (!this.cache.has(data.key) && this.wanted.has(data.key)) this.staged.set(data.key, data.data)
+        if (!this.cache.has(data.key) && this.wanted.has(data.key))
+          this.staged.set(data.key, data.data)
       } else {
         this.failed.set(data.key, Date.now() + 8000)
       }
@@ -122,7 +123,7 @@ export class MiniatureChunks {
   }
 
   private pump() {
-    if (this.disposed) return
+    if (this.disposed || this.outgoing.size) return
     clearTimeout(this.retry)
     let retryAt = Infinity
     for (const [key, request] of this.wanted) {
@@ -219,7 +220,10 @@ export class MiniatureChunks {
     if (next.size === this.active.size && [...next].every((key) => this.active.has(key))) return
     const oldLevel = this.cache.get(this.active.values().next().value ?? '')?.data.tile.z
     const newLevel = this.cache.get(next.values().next().value ?? '')?.data.tile.z
-    const fade = complete && oldLevel !== undefined && oldLevel !== newLevel &&
+    const fade =
+      complete &&
+      oldLevel !== undefined &&
+      oldLevel !== newLevel &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     if (fade) {
       this.outgoing = new Set(this.active)
@@ -228,7 +232,8 @@ export class MiniatureChunks {
       this.transitions++
       for (const key of this.outgoing) this.setFade(key, -1)
     } else {
-      for (const key of this.active) if (!next.has(key)) this.cache.get(key)?.group.removeFromParent()
+      for (const key of this.active)
+        if (!next.has(key)) this.cache.get(key)?.group.removeFromParent()
     }
     for (const key of next) {
       if (!this.active.has(key)) this.root.add(this.cache.get(key)!.group)
@@ -266,7 +271,7 @@ export class MiniatureChunks {
         this.evict()
       }
     }
-    if (!this.moving) {
+    if (!this.moving && !this.outgoing.size) {
       let count = 0
       for (const [key, data] of this.staged) {
         this.staged.delete(key)
@@ -333,6 +338,12 @@ export class MiniatureChunks {
       if (this.active.has(key) || this.wanted.has(key) || this.outgoing.has(key)) continue
       this.cache.delete(key)
       this.release(chunk)
+    }
+    // In a rapid third-cover request during a fade, both visible covers
+    // are pinned. Drop unmaterialized results rather than exceed the budget.
+    for (const key of this.staged.keys()) {
+      if (this.cache.size + this.staged.size <= MAX_CACHE) break
+      this.staged.delete(key)
     }
     for (const [key, until] of this.failed) {
       if (!this.wanted.has(key) || until < Date.now() - 60000) this.failed.delete(key)

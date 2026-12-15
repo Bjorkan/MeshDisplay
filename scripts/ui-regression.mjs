@@ -268,6 +268,7 @@ try {
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '128')
   })
 
+  await fetch(fixtureOrigin + '/control?dense=true', {method: 'POST'})
   await scenario('miniature-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
     await ready(
       page,
@@ -284,7 +285,7 @@ try {
           Number(h.miniatureChunks) === 25 &&
           Number(h.centerElevation) > 0 &&
           Number(h.miniatureVectorTiles) === 25 &&
-          Number(h.miniatureBuildings) > 0 &&
+          Number(h.miniatureBuildings) >= 25 * 200 &&
           Number(h.miniatureGabledBuildings) > 0 &&
           h.miniatureStyle === 'retro' &&
           Number(h.stationCount) > 0 &&
@@ -326,6 +327,7 @@ try {
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '32')
     assert.ok(metrics.cachedChunks <= 64)
     assert.ok(metrics.buildingCount <= 25 * 512)
+    assert.ok(metrics.buildingCount >= 25 * 400, 'Dense city should retain thousands of real footprints')
     assert.ok(metrics.gabledBuildings > 0)
     assert.ok(metrics.buildingBatches <= 25 * 2)
     assert.ok(metrics.terrainTriangles <= 25 * (2 * 32 ** 2 + 8 * 32))
@@ -342,6 +344,7 @@ try {
       colors.add((pixels[i] >> 4) + ':' + (pixels[i + 1] >> 4) + ':' + (pixels[i + 2] >> 4))
     }
     assert.ok(colors.size > 20, 'Expected visible landscape and station colors')
+    await fetch(fixtureOrigin + '/control', {method: 'POST'})
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(cityNodes[20].id)
     await page.locator('.focus-card').waitFor()
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
@@ -350,6 +353,7 @@ try {
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })
 
+  await fetch(fixtureOrigin + '/control', {method: 'POST'})
   await scenario('landmark', {width: 1280, height: 800}, fixture, async (page) => {
     await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
     try {

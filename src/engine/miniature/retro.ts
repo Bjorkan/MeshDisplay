@@ -146,11 +146,12 @@ export function chooseBuildings(buildings: RetroBuilding[], limit: number): Retr
   const cells: RetroBuilding[][] = Array.from({length: 64 * 3}, () => [])
   const sizes = buildings.map((b) => b.width * b.depth).sort((a, b) => a - b)
   const small = sizes[Math.floor(sizes.length / 3)] ?? 0
-  const medium = sizes[Math.floor(sizes.length * 2 / 3)] ?? 0
+  const medium = sizes[Math.floor((sizes.length * 2) / 3)] ?? 0
   for (const building of buildings) {
     const area = building.width * building.depth
     const kind = area <= small ? 0 : area <= medium ? 1 : 2
-    const cell = Math.min(7, Math.floor(building.v * 8)) * 8 + Math.min(7, Math.floor(building.u * 8))
+    const cell =
+      Math.min(7, Math.floor(building.v * 8)) * 8 + Math.min(7, Math.floor(building.u * 8))
     cells[cell * 3 + kind].push(building)
   }
   for (const cell of cells) {

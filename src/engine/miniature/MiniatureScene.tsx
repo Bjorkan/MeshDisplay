@@ -393,7 +393,11 @@ export function MiniatureScene(props: Props) {
       event.stopImmediatePropagation()
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1
       const distance = wheelGoal ?? camera.position.distanceTo(controls.target)
-      wheelGoal = clamp(distance * Math.exp(event.deltaY * unit * 0.00077), controls.minDistance, controls.maxDistance)
+      wheelGoal = clamp(
+        distance * Math.exp(event.deltaY * unit * 0.00077),
+        controls.minDistance,
+        controls.maxDistance,
+      )
       changed()
     }
     canvas.addEventListener('wheel', wheel, {capture: true, passive: false})

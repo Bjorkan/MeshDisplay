@@ -84,11 +84,17 @@ test('shared building archetypes have a fixed triangle budget and correct height
 
 test('small and large real footprints survive and multipolygon holes are ignored', () => {
   const ring = (u: number, v: number, w: number, d: number) => [
-    {x: u, y: v}, {x: u + w, y: v}, {x: u + w, y: v + d}, {x: u, y: v + d},
+    {x: u, y: v},
+    {x: u + w, y: v},
+    {x: u + w, y: v + d},
+    {x: u, y: v + d},
   ]
   const small = ring(0.1, 0.1, 0.001, 0.002)
   const large = ring(0.3, 0.3, 0.3, 0.2)
   expect(retroBuilding([small], 1000, {})).not.toBeNull()
   expect(retroBuilding([large], 1000, {})).not.toBeNull()
-  expect(outerRings([small, ring(0.1, 0.1, 0.0001, 0.0001).reverse(), large])).toEqual([small, large])
+  expect(outerRings([small, ring(0.1, 0.1, 0.0001, 0.0001).reverse(), large])).toEqual([
+    small,
+    large,
+  ])
 })

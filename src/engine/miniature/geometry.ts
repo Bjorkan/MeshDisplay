@@ -10,7 +10,7 @@ export const DRAPE = 128
 export const MAX_CHUNKS = 25
 export const MAX_CACHE = 64
 export const MAX_BUILDINGS = 512
-export const buildingBudget = (z: number) => z >= 14 ? MAX_BUILDINGS : z >= 13 ? 240 : 0
+export const buildingBudget = (z: number) => (z >= 14 ? MAX_BUILDINGS : z >= 13 ? 240 : 0)
 export const CIRCUMFERENCE = 40075016.686
 
 export type Tile = {z: number; x: number; y: number}
