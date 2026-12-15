@@ -9,7 +9,7 @@ import {
 import type {Quality} from '../../shared/quality'
 import type {Snapshot, TrafficEvent} from '../../shared/types'
 import {PacketInstances} from './packetInstances'
-import {TrafficTimeline} from './trafficTimeline'
+import {TrafficTimeline, type HopReaction} from './trafficTimeline'
 
 export function packetCurve(a: THREE.Vector3 | undefined, b: THREE.Vector3 | undefined) {
   if (!a || !b || a.equals(b)) return undefined
@@ -112,14 +112,22 @@ export class PacketTraffic {
     resolve: (event: TrafficEvent) => THREE.QuadraticBezierCurve3 | undefined,
     extentPx: (point: THREE.Vector3, size: number) => number,
     refreshPaths = false,
+    onVisible?: (event: TrafficEvent, point: THREE.Vector3, t: number, extent: number) => void,
+    onReaction?: HopReaction,
+    showEvent?: (event: TrafficEvent) => boolean,
   ) {
     if (!this.hasWork && this.pulseCount === 0 && this.models.count === 0) return
     const budget = quality === 'performance' ? 8 : quality === 'balanced' ? 16 : 24
     this.points.material.size = packetPeakPx(settings.packetSize)
     this.models.begin()
     let pulses = 0
-    for (const {event, path, t} of this.timeline.sample(performance.now(), resolve, refreshPaths)) {
-      if (settings.packetDisplay === 'off') continue
+    for (const {event, path, t} of this.timeline.sample(
+      performance.now(),
+      resolve,
+      refreshPaths,
+      settings.packetDisplay !== 'off' ? onReaction : undefined,
+    )) {
+      if (settings.packetDisplay === 'off' || (showEvent && !showEvent(event))) continue
       path.getPointAt(t, this.point)
       const presentation = packetModelPresentation(settings.packetSize, extentPx(this.point, 1), t)
       if (!presentation) continue
@@ -138,8 +146,11 @@ export class PacketTraffic {
         presentation.useModel &&
         this.models.count < budget &&
         this.models.add(event.payloadType, this.point, t, presentation.sizeM, cameraPosition)
-      )
+      ) {
+        onVisible?.(event, this.point, t, presentation.extentPx)
         continue
+      }
+      onVisible?.(event, this.point, t, packetPeakPx(settings.packetSize) * packetPopScale(t))
       this.positions.setXYZ(pulses, this.point.x, this.point.y, this.point.z)
       this.pulseScales.setX(pulses++, packetPopScale(t))
     }

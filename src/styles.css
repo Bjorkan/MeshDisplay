@@ -1,3 +1,37 @@
+/* The two project typefaces are bundled locally, not fetched from a CDN. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  src: url('/fonts/PixelifySans-Variable.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Rubik';
+  src: url('/fonts/Rubik-Variable.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+}
+:root {
+  --font-display: 'Pixelify Sans', 'Rubik';
+  --font-text: 'Rubik';
+  font-family: var(--font-text);
+}
+button,
+input,
+select,
+textarea,
+option,
+optgroup {
+  font-family: inherit;
+}
+h1,
+h2,
+h3,
+.metrics strong {
+  font-family: var(--font-display);
+}
 * {
   box-sizing: border-box;
 }
@@ -10,7 +44,7 @@ body,
   overflow: hidden;
 }
 body {
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-text);
   color: #eef4f1;
   background: #14221f;
 }
@@ -24,7 +58,7 @@ body {
 .world > .map-host {
   width: 100%;
   height: 100%;
-  background: #a0aaa2;
+  background: #a4b0b8;
 }
 .header,
 .activity,
@@ -362,16 +396,16 @@ select:focus-visible {
   top: 0;
   left: 0;
   pointer-events: none;
-  color: #f7f4df;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #f5f8fa;
+  font-family: var(--font-text);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
   text-shadow:
-    -1px -1px #253b31,
-    1px 1px #253b31,
-    0 2px #253b31;
+    -1px -1px #24333b,
+    1px 1px #24333b,
+    0 2px #24333b;
 }
 .miniature-label[data-selected='true'] {
   color: #fff5a8;
@@ -405,4 +439,584 @@ select:focus-visible {
 }
 .link-quality-details strong {
   font-size: 12px;
+}
+
+/* Living Mesh: the scene is the product. No permanent presentation HUD. */
+.header,
+.focus-card,
+footer,
+.settings-panel,
+.empty,
+.loading {
+  background: #272e32;
+  border: 1px solid #6d7980;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: #f0f3f5;
+}
+.header {
+  gap: 12px;
+  padding: 8px 12px;
+}
+.header h1 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.connection {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+footer {
+  bottom: 30px;
+  left: 10px;
+  right: auto;
+  max-width: calc(100% - 20px);
+}
+button,
+.controls select {
+  border-radius: 0;
+  background: #39434a;
+  border-color: #75828a;
+  color: #f0f3f5;
+  min-height: 36px;
+  font-size: 13px;
+}
+button[aria-pressed='true'],
+button[aria-expanded='true'] {
+  border-color: #a8d7ce;
+  color: #a8d7ce;
+}
+button:focus-visible,
+select:focus-visible {
+  outline-color: #a8d7ce;
+}
+.settings-panel {
+  max-height: min(65vh, 550px);
+  overflow: auto;
+}
+.settings-panel label {
+  font-size: 13px;
+}
+.settings-panel label input {
+  margin-right: 7px;
+}
+.map-meta {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  width: auto;
+  max-width: calc(100% - 8px);
+  pointer-events: none;
+  background: transparent;
+  color: #f0f3f5;
+  text-shadow:
+    0 1px 2px #172126,
+    1px 0 #172126,
+    -1px 0 #172126;
+}
+.map-meta a {
+  pointer-events: auto;
+  color: inherit;
+}
+.presenting .map-meta {
+  cursor: default;
+}
+.explore.kiosk footer {
+  bottom: 30px;
+  left: 10px;
+  right: auto;
+}
+.station-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: min(240px, 85vw);
+  padding: 6px 9px;
+  border: 1px solid #54636a;
+  background: #edf1f3;
+  color: #293239;
+  font: 13px/1.35 var(--font-text);
+  overflow-wrap: anywhere;
+}
+.station-bubble[hidden] {
+  display: none;
+}
+.station-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 5px);
+  border: 5px solid transparent;
+  border-top: 8px solid #54636a;
+}
+.station-bubble strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.station-bubble span {
+  color: #46555e;
+}
+@media (max-width: 800px) {
+  .explore .controls button,
+  .explore .controls select {
+    min-height: 42px;
+  }
+  .focus-card {
+    top: 65px;
+    right: 10px;
+    max-height: 50vh;
+  }
+}
+
+/* Text follows the sampled packet model, not a second animated overlay. */
+.packet-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  color: #f5f8fa;
+  font: 600 13px/20px var(--font-text);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow:
+    -1px -1px #24333b,
+    1px 1px #24333b,
+    0 2px #24333b;
+}
+.packet-label[hidden] {
+  display: none;
+}
+
+.packet-label.packet-chat {
+  height: 64px;
+  padding: 4px 7px;
+  border: 1px solid #54636a;
+  background: #edf1f3;
+  color: #293239;
+  text-shadow: none;
+  white-space: normal;
+  text-align: left;
+  line-height: 18px;
+}
+.packet-chat strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.packet-chat span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+
+/* World overlays share one scale and use the same dimensions for layout. */
+.miniature-label {
+  font-size: calc(11px * var(--world-text-scale, 1));
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+.miniature-label[data-selected='true'] {
+  font-size: calc(13px * var(--world-text-scale, 1));
+}
+.station-bubble {
+  font-size: calc(13px * var(--world-text-scale, 1));
+  max-width: min(calc(240px * var(--world-text-scale, 1)), 85vw);
+  padding: calc(6px * var(--world-text-scale, 1)) calc(9px * var(--world-text-scale, 1));
+}
+.station-bubble strong {
+  font-size: calc(15px * var(--world-text-scale, 1));
+}
+.packet-label {
+  font-size: calc(13px * var(--world-text-scale, 1));
+  line-height: calc(20px * var(--world-text-scale, 1));
+}
+.packet-label.packet-chat {
+  height: calc(64px * var(--world-text-scale, 1));
+  line-height: calc(18px * var(--world-text-scale, 1));
+  padding: calc(4px * var(--world-text-scale, 1)) calc(7px * var(--world-text-scale, 1));
+}
+
+/* Only mounted during an explicitly historical camera shot. */
+.historical-replay {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 8px 12px;
+  background: #27333f;
+  color: #edf2ff;
+  border: 1px solid #b7c8ff;
+  font-size: calc(12px * var(--world-text-scale, 1));
+  line-height: 1.4;
+  pointer-events: none;
+  z-index: 3;
+}
+.historical-replay strong,
+.historical-replay span {
+  display: block;
+}
+.historical-replay[hidden] {
+  display: none;
+}
+
+/* Pixelify is reserved for prominent, short labels; small text stays Rubik. */
+.miniature-label[data-selected='true'],
+.station-bubble strong,
+.historical-replay strong {
+  font-family: var(--font-display);
+}
+
+/* Touch-sized, hand-drawn pixel glyphs; no icon font or third typeface. */
+.retro-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  padding: 8px;
+  background: #39434a;
+  border: 2px solid #71808a;
+  box-shadow:
+    inset 2px 2px #a4b0b855,
+    inset -2px -2px #1c252c;
+  color: #e4edf0;
+}
+.retro-button[aria-pressed='true'],
+.retro-button[aria-expanded='true'] {
+  background: #32504c;
+  color: #c3f1df;
+  border-color: #9dc8bb;
+}
+.retro-button:active {
+  box-shadow: inset 2px 2px #18252b;
+  transform: translateY(1px);
+}
+.retro-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.controls {
+  gap: 8px;
+}
+.controls > select {
+  min-height: 52px;
+}
+.region-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: #272e32;
+  color: #f0f3f5;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(16px, 3vw, 40px);
+  gap: 16px;
+  font-family: var(--font-text);
+}
+.region-heading,
+.region-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.region-heading h2 {
+  font-size: clamp(28px, 4vw, 48px);
+  margin: 0;
+}
+.region-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-content: start;
+  gap: 8px;
+  padding: 4px;
+}
+.region-choice {
+  display: grid;
+  grid-template-columns: 58px 1fr 30px;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  min-height: 72px;
+  padding: 12px;
+  border: 2px solid #53656e;
+  background: #354148;
+}
+.region-choice strong {
+  font-family: var(--font-display);
+  font-size: 24px;
+}
+.region-choice > span {
+  font-size: clamp(14px, 1.3vw, 19px);
+  overflow-wrap: anywhere;
+}
+.region-choice[aria-pressed='true'] {
+  background: #33534e;
+  border-color: #94c5b8;
+  color: #e3f3ec;
+}
+.region-all {
+  grid-column: 1/-1;
+  grid-template-columns: 32px 58px 1fr 30px;
+}
+.region-tick {
+  width: 30px;
+  height: 30px;
+}
+.region-actions {
+  border-top: 2px solid #53656e;
+  padding-top: 12px;
+  font-size: 18px;
+}
+@media (max-width: 600px) {
+  .region-list {
+    grid-template-columns: 1fr;
+  }
+  .region-all {
+    grid-template-columns: 28px 42px 1fr 24px;
+  }
+  .region-choice {
+    min-height: 64px;
+  }
+}
+
+/* Explore chrome is centred, with equal-sized touch targets. */
+.explore .header {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  justify-content: center;
+  text-align: center;
+  width: max-content;
+  max-width: calc(100% - 20px);
+}
+.explore.kiosk footer {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  justify-content: center;
+}
+.explore .controls {
+  justify-content: center;
+}
+.explore .settings-panel {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(280px, calc(100vw - 24px));
+}
+.retro-button svg {
+  display: block;
+  flex: none;
+}
+.neighbor-caption {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  z-index: 2;
+  padding: 6px 12px;
+  background: #272e32;
+  color: #f0f3f5;
+  border: 1px solid #6d7980;
+  font: calc(18px * var(--world-text-scale, 1)) / 1.3 var(--font-display);
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.neighbor-caption[hidden] {
+  display: none;
+}
+
+/* The first tap wakes Explore without selecting a station or moving the map.
+ * Preserve the map credits underneath the transparent input surface. */
+.frozen-wake {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: none;
+  touch-action: none;
+}
+.frozen-wake:focus-visible {
+  outline: 0;
+}
+
+/* A tap on the selected station's information card is not a map tap. */
+.explore .station-bubble {
+  pointer-events: auto;
+}
+
+/* Station information stays on the left, never obscuring the focused model. */
+.station-info-panel {
+  top: 50%;
+  left: 18px;
+  transform: translateY(-50%);
+  width: min(calc(310px * var(--world-text-scale, 1)), 32vw);
+  max-width: min(460px, calc(100vw - 36px));
+  max-height: 74vh;
+  overflow: auto;
+  box-sizing: border-box;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #718a81;
+  border-left: 3px solid #9de0c2;
+  background: rgba(15, 29, 29, 0.95);
+  color: #eef5f1;
+  box-shadow: 0 4px 18px #10242055;
+  text-shadow: none;
+  scrollbar-width: thin;
+}
+.station-info-panel::after {
+  display: none;
+}
+.station-info-panel strong {
+  font: 700 calc(18px * var(--world-text-scale, 1))/1.25 var(--font-text);
+  overflow-wrap: anywhere;
+}
+.station-info-panel .station-info-kind {
+  font-size: 0.82em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9de0c2;
+}
+.station-info-panel section {
+  border-top: 1px solid #536a64;
+  padding-top: 9px;
+}
+.station-info-panel h3 {
+  margin: 0 0 7px;
+  font: 600 0.95em/1.3 var(--font-text);
+  color: #a7dfc8;
+}
+.station-info-panel dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 5px 9px;
+}
+.station-info-panel dt {
+  color: #adc2ba;
+}
+.station-info-panel dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.miniature-label {
+  background: rgba(15, 29, 29, 0.84);
+  color: #eff8f2;
+  border: 1px solid rgba(174, 202, 189, 0.45);
+  padding: 2px 6px;
+  font-weight: 600;
+  text-shadow: none;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+.presenting .miniature-label {
+  font-size: calc(12px * var(--world-text-scale, 1));
+}
+@media (max-width: 700px) {
+  .station-info-panel {
+    top: auto;
+    bottom: 76px;
+    left: 8px;
+    transform: none;
+    width: min(290px, 58vw);
+    max-height: 43vh;
+    padding: 9px;
+  }
+}
+
+/* Pixel typography for every station name; numeric readings remain Rubik. */
+.miniature-label,
+.station-info-panel strong,
+.station-info-panel h3 {
+  font-family: var(--font-display);
+}
+
+/* Unobtrusive pixel names, no opaque boxes over stations. */
+.miniature-label,
+.presenting .miniature-label {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 2px;
+  font-size: calc(12px * var(--world-text-scale, 1));
+  max-width: none;
+  color: #fff;
+  text-shadow:
+    -1px -1px 0 #172522,
+    1px -1px 0 #172522,
+    -1px 1px 0 #172522,
+    1px 1px 0 #172522,
+    0 2px 3px #14211e;
+}
+.public-chat-panel {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(300px, 30vw);
+  max-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  z-index: 4;
+  padding: 12px;
+  border-left: 2px solid #9de0c2;
+  background: #101f1ee8;
+  color: #eef5f1;
+  font: calc(13px * var(--world-text-scale, 1))/1.4 var(--font-text);
+  pointer-events: none;
+}
+.public-chat-panel[hidden] {
+  display: none;
+}
+.public-chat-panel h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  color: #9de0c2;
+}
+.public-chat-list {
+  overflow: hidden;
+  min-height: 0;
+}
+.public-chat-panel article {
+  border-top: 1px solid #536a64;
+  padding: 6px 0;
+}
+.public-chat-panel strong {
+  font-family: var(--font-display);
+  color: #a7dfc8;
+}
+.public-chat-panel p {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
 }

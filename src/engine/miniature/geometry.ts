@@ -7,8 +7,16 @@ import type {RetroBuilding} from './retro'
  */
 export const GRID = 32
 export const DRAPE = 128
+export const terrainDrapeSize = (z: number) => (z >= 13 ? 256 : DRAPE)
+/** Keep sufficient depth-buffer precision at both station and regional scale. */
+export const cameraClipRange = (range: number) => ({
+  near: Math.max(1.5, range / 200),
+  far: Math.max(60000, range * 15),
+})
 export const MAX_CHUNKS = 25
-export const MAX_CACHE = 64
+// Includes a retained horizon and two detail covers during a handoff.
+export const MAX_CACHE = 112
+export const HORIZON_RADIUS_M = 50000
 export const MAX_BUILDINGS = 512
 export const buildingBudget = (z: number) => (z >= 14 ? MAX_BUILDINGS : z >= 13 ? 240 : 0)
 export const CIRCUMFERENCE = 40075016.686
@@ -69,6 +77,12 @@ export function chunkLevel(zoom: number, previous?: number): number {
   return level
 }
 
+/** Start warming the adjacent cover before crossing the hysteresis boundary. */
+export function prefetchLevel(zoom: number, level: number, direction: number): number {
+  const ahead = chunkLevel(zoom + (direction < 0 ? -1 : 1), level)
+  return level + Math.sign(ahead - level)
+}
+
 export function cover(x: number, y: number, zoom: number, previous?: number): Tile[] {
   const z = chunkLevel(zoom, previous)
   const center = tileAt(x, y, z)
@@ -87,6 +101,62 @@ export function cover(x: number, y: number, zoom: number, previous?: number): Ti
       (a.y - center.y) ** 2 -
       ((b.x - center.x) ** 2 + (b.y - center.y) ** 2),
   )
+}
+
+export type TileExtent = {minX: number; maxX: number; minY: number; maxY: number}
+
+export function tileExtent(tiles: readonly Tile[]): TileExtent {
+  return {
+    minX: Math.min(...tiles.map((tile) => tile.x / 2 ** tile.z)),
+    maxX: Math.max(...tiles.map((tile) => (tile.x + 1) / 2 ** tile.z)),
+    minY: Math.min(...tiles.map((tile) => tile.y / 2 ** tile.z)),
+    maxY: Math.max(...tiles.map((tile) => (tile.y + 1) / 2 ** tile.z)),
+  }
+}
+
+export function containsExtent(outer: TileExtent, inner: TileExtent) {
+  return (
+    outer.minX <= inner.minX &&
+    outer.maxX >= inner.maxX &&
+    outer.minY <= inner.minY &&
+    outer.maxY >= inner.maxY
+  )
+}
+
+/** Complete nested rectangles, coarse first. A 3x3 outer grid at a tile
+ * width of at least 50 km guarantees a broad, direction-independent backdrop
+ * at close zooms (except at the finite Mercator world boundary). */
+export function horizonLayers(tiles: Tile[], metres: number): Tile[][] {
+  const centre = tiles[0]
+  if (!centre || centre.z <= 3) return []
+  const x = (centre.x + 0.5) / 2 ** centre.z
+  const y = (centre.y + 0.5) / 2 ** centre.z
+  const outerLevel = Math.max(
+    3,
+    Math.min(centre.z - 1, Math.floor(Math.log2(metres / HORIZON_RADIUS_M))),
+  )
+  const rectangle = (level: number, inner: TileExtent) => {
+    const n = 2 ** level
+    const c = tileAt(x, y, level)
+    const minX = Math.max(0, Math.min(c.x - 1, Math.floor(inner.minX * n)))
+    const minY = Math.max(0, Math.min(c.y - 1, Math.floor(inner.minY * n)))
+    const maxX = Math.min(n - 1, Math.max(c.x + 1, Math.ceil(inner.maxX * n) - 1))
+    const maxY = Math.min(n - 1, Math.max(c.y + 1, Math.ceil(inner.maxY * n) - 1))
+    const result: Tile[] = []
+    for (let ty = minY; ty <= maxY; ty++)
+      for (let tx = minX; tx <= maxX; tx++) result.push({z: level, x: tx, y: ty})
+    return result.sort(
+      (a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2,
+    )
+  }
+  const inner = centre.z - outerLevel >= 3 ? rectangle(centre.z - 2, tileExtent(tiles)) : undefined
+  const outer = rectangle(outerLevel, tileExtent(inner ?? tiles))
+  return inner ? [outer, inner] : [outer]
+}
+
+/** Flattened request inventory, ordered broadest cover first. */
+export function horizonCover(tiles: Tile[], metres = CIRCUMFERENCE): Tile[] {
+  return horizonLayers(tiles, metres).flat()
 }
 
 export function parentTile(
@@ -158,6 +228,29 @@ export function surfaceHeight(heights: Float32Array, u: number, v: number): numb
   return fx + fy <= 1
     ? heights[a] + (heights[b] - heights[a]) * fx + (heights[c] - heights[a]) * fy
     : heights[d] + (heights[c] - heights[d]) * (1 - fx) + (heights[b] - heights[d]) * (1 - fy)
+}
+
+/** Bound the complete terrain surface beneath an oriented footprint. The
+ * enclosing lattice vertices bound every interpolated triangle, including
+ * a raised interior vertex that corner-only sampling misses. */
+export function buildingTerrainRange(heights: Float32Array, b: RetroBuilding) {
+  const cos = Math.cos(b.rotation),
+    sin = Math.sin(b.rotation)
+  const du = (Math.abs(cos) * b.width + Math.abs(sin) * b.depth) / 2
+  const dv = (Math.abs(sin) * b.width + Math.abs(cos) * b.depth) / 2
+  const x0 = Math.max(0, Math.floor((b.u - du) * GRID)),
+    x1 = Math.min(GRID, Math.ceil((b.u + du) * GRID))
+  const y0 = Math.max(0, Math.floor((b.v - dv) * GRID)),
+    y1 = Math.min(GRID, Math.ceil((b.v + dv) * GRID))
+  let min = surfaceHeight(heights, b.u, b.v),
+    max = min
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const h = heights[y * (GRID + 1) + x]
+      min = Math.min(min, h)
+      max = Math.max(max, h)
+    }
+  return {base: min - 0.1, top: max + b.height}
 }
 
 /** All ground meshes use the same site-local coordinate system and model

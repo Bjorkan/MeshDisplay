@@ -3,6 +3,7 @@ import {
   BUILDING_COLORS,
   chooseBuildings,
   outerRings,
+  nonOverlappingBuildings,
   quantizePalette,
   RETRO_PALETTE,
   retroBuilding,
@@ -11,9 +12,9 @@ import {
 import {buildingGeometry} from '../src/engine/miniature/buildingGeometry'
 
 test('retro palette is categorical and opaque', () => {
-  const pixels = new Uint8ClampedArray([131, 164, 119, 255, 132, 163, 120, 240, 62, 120, 147, 255])
+  const pixels = new Uint8ClampedArray([118, 164, 127, 255, 119, 163, 128, 240, 55, 124, 156, 255])
   expect([...quantizePalette(pixels)]).toEqual([
-    131, 164, 119, 255, 131, 164, 119, 255, 62, 120, 147, 255,
+    118, 164, 127, 255, 118, 164, 127, 255, 55, 124, 156, 255,
   ])
   expect(Object.keys(RETRO_PALETTE)).toHaveLength(10)
 })
@@ -42,8 +43,8 @@ test('oriented houses preserve their centre and choose simple roofs', () => {
   const b = retroBuilding([points], 1000, {render_height: 10, roof_shape: 'gabled'})!
   expect(b.u).toBeCloseTo(0.5, 8)
   expect(b.v).toBeCloseTo(0.5, 8)
-  expect(b.width * 1000).toBeCloseTo(20)
-  expect(b.depth * 1000).toBeCloseTo(40)
+  expect(b.width * 1000).toBeCloseTo(19.8)
+  expect(b.depth * 1000).toBeCloseTo(39.6)
   expect(b.height).toBe(9)
   expect(b.roof).toBe('gable')
   expect(b.color).toBeLessThan(BUILDING_COLORS.length)
@@ -109,4 +110,67 @@ test('roads and neutral built-up areas have no strong yellow bias', () => {
     const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
     expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(10)
   }
+})
+
+test('daylight palette keeps neutral structures neutral and vegetation green, not ochre', () => {
+  for (const hex of [
+    RETRO_PALETTE.ground,
+    RETRO_PALETTE.meadow,
+    RETRO_PALETTE.woodland,
+    RETRO_PALETTE.park,
+  ]) {
+    const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    expect(g).toBeGreaterThan(r)
+    expect(g).toBeGreaterThan(b)
+    expect(b).toBeGreaterThan(r)
+  }
+  for (const hex of [
+    BUILDING_COLORS[0],
+    BUILDING_COLORS[1],
+    BUILDING_COLORS[3],
+    RETRO_PALETTE.footprint,
+  ]) {
+    const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(12)
+  }
+})
+
+test('concave and clipped footprints never expand into a courtyard or neighbouring tile', () => {
+  const l = [
+    {x: 0.1, y: 0.1},
+    {x: 0.3, y: 0.1},
+    {x: 0.3, y: 0.15},
+    {x: 0.15, y: 0.15},
+    {x: 0.15, y: 0.3},
+    {x: 0.1, y: 0.3},
+  ]
+  expect(retroBuilding([l], 1000, {})).toBeNull()
+  const crossing = [
+    {x: 0.95, y: 0.1},
+    {x: 1.02, y: 0.1},
+    {x: 1.02, y: 0.2},
+    {x: 0.95, y: 0.2},
+  ]
+  const b = retroBuilding([crossing], 1000, {})!
+  expect(b).not.toBeNull()
+  const extent =
+    (Math.abs(Math.cos(b.rotation)) * b.width + Math.abs(Math.sin(b.rotation)) * b.depth) / 2
+  expect(b.u + extent).toBeLessThanOrEqual(1)
+})
+test('building parts and duplicate footprints never render overlapping boxes', () => {
+  const a = {
+    u: 0.4,
+    v: 0.4,
+    width: 0.1,
+    depth: 0.08,
+    height: 9,
+    rotation: 0,
+    roof: 'flat' as const,
+    color: 0,
+  }
+  const b = {...a, u: 0.43, rotation: Math.PI / 4, height: 12}
+  const c = {...a, u: 0.7}
+  const result = nonOverlappingBuildings([a, {...a}, b, c], 10)
+  expect(result).toHaveLength(2)
+  expect(result).toContain(c)
 })

@@ -31,6 +31,22 @@ export const beaconNodeSchema = z.object({
   stale: z.boolean().default(false),
   locationSource: z.string().nullable().optional(),
   radio: z.string().nullable().optional(),
+  minFirmwareVersion: z.string().nullable().optional(),
+  supportsMultibytePaths: z.boolean().optional(),
+  supportsMultibyteTraces: z.boolean().optional(),
+  // MeshMapper metadata is an optional enrichment, never required for ingestion.
+  meshmapper: z
+    .object({
+      iata: z.string().optional(),
+      fetchedAt: z.number().optional(),
+      carpeater: z.boolean().optional(),
+      defaultScope: z
+        .object({name: z.string().optional(), state: z.string().optional()})
+        .optional(),
+      scopes: z.array(z.object({scope: z.string()})).optional(),
+    })
+    .nullish()
+    .catch(undefined),
 })
 export type BeaconNode = z.infer<typeof beaconNodeSchema>
 
@@ -128,6 +144,7 @@ const wsObservationSchema = z.object({
   pathLength: pathLengthSchema.default({raw: '', hashSize: 1, hopCount: 0}),
   propagationTimeMs: z.number().default(0),
   resolvedSource: resolvedHopSchema.nullable().optional(),
+  resolvedDestination: resolvedHopSchema.nullable().optional().catch(undefined),
   resolvedPath: z.array(resolvedHopSchema).nullable().optional(),
 })
 
@@ -187,6 +204,29 @@ const detailObservationSchema = z.object({
   sourceBroker: z.string().nullable().optional(),
 })
 export type BeaconDetailObservation = z.infer<typeof detailObservationSchema>
+
+export const beaconChannelSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string().nullable().optional(),
+  channelHash: z.string(),
+  keyKnown: z.boolean(),
+  isHashtag: z.boolean(),
+})
+export const beaconChannelMessagesSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        packetHash: z.string().regex(/^[0-9a-f]{16}$/i),
+        channelHash: z.string(),
+        senderName: z.string().nullable().optional(),
+        content: z.string().nullable().optional(),
+        sentAt: z.number(),
+      }),
+    )
+    .max(50),
+})
+export type BeaconChannel = z.infer<typeof beaconChannelSchema>
+export type BeaconChannelMessage = z.infer<typeof beaconChannelMessagesSchema>['items'][number]
 
 export const beaconPacketDetailSchema = z.object({
   packetHash: z.string().regex(/^[0-9a-f]{16}$/i),

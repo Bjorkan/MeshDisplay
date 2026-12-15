@@ -1,7 +1,7 @@
 import {VectorTile} from '@mapbox/vector-tile'
 import {PbfReader} from 'pbf'
 import {
-  chooseBuildings,
+  nonOverlappingBuildings,
   outerRings,
   quantizePalette,
   retroBuilding,
@@ -10,6 +10,7 @@ import {
 } from './retro'
 import {
   DRAPE,
+  terrainDrapeSize,
   GRID,
   buildingBudget,
   clamp,
@@ -166,11 +167,12 @@ async function heightsFor(request: ChunkRequest) {
 }
 
 async function landscape(request: ChunkRequest) {
-  const canvas = new OffscreenCanvas(DRAPE, DRAPE)
+  const drape = terrainDrapeSize(request.tile.z)
+  const canvas = new OffscreenCanvas(drape, drape)
   const ctx = canvas.getContext('2d', {willReadFrequently: true})
   if (!ctx) throw new Error('Landscape rasterization unavailable')
   ctx.fillStyle = RETRO_PALETTE.ground
-  ctx.fillRect(0, 0, DRAPE, DRAPE)
+  ctx.fillRect(0, 0, drape, drape)
   const buildings: Building[] = []
   let vectorReady = !request.vectorUrl
   if (request.vectorUrl) {
@@ -181,8 +183,8 @@ async function landscape(request: ChunkRequest) {
       const data = await rawTile(s, parent.tile)
       const vt = new VectorTile(new PbfReader(data))
       const transform = (p: {x: number; y: number}, extent: number) => ({
-        x: ((p.x / extent - parent.u) / parent.scale) * DRAPE,
-        y: ((p.y / extent - parent.v) / parent.scale) * DRAPE,
+        x: ((p.x / extent - parent.u) / parent.scale) * drape,
+        y: ((p.y / extent - parent.v) / parent.scale) * drape,
       })
       // Landcover and roads are painted only once, on a small CPU bitmap.
       // No full-resolution GPU terrain drapes, vector buckets or symbol collisions.
@@ -197,7 +199,7 @@ async function landscape(request: ChunkRequest) {
         ctx.fillStyle = color
         ctx.strokeStyle = color
         const line = lineWidth > 0
-        ctx.lineWidth = lineWidth || 1
+        ctx.lineWidth = ((lineWidth || 1) * drape) / DRAPE
         ctx.lineJoin = 'round'
         ctx.lineCap = 'round'
         // Bound worst-case work on pathological downtown tiles.
@@ -220,7 +222,7 @@ async function landscape(request: ChunkRequest) {
             const footprint = rings.map((ring) =>
               ring.map((point) => {
                 const p = transform(point, f.extent)
-                return {x: p.x / DRAPE, y: p.y / DRAPE}
+                return {x: p.x / drape, y: p.y / drape}
               }),
             )
             for (const ring of outerRings(footprint)) {
@@ -266,8 +268,8 @@ async function landscape(request: ChunkRequest) {
     }
   }
   return {
-    colors: quantizePalette(ctx.getImageData(0, 0, DRAPE, DRAPE).data),
-    buildings: chooseBuildings(buildings, buildingBudget(request.tile.z)),
+    colors: quantizePalette(ctx.getImageData(0, 0, drape, drape).data),
+    buildings: nonOverlappingBuildings(buildings, buildingBudget(request.tile.z)),
     vectorReady,
   }
 }

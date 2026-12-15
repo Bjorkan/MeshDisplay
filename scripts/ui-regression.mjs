@@ -94,8 +94,14 @@ async function scenario(name, viewport, snapshot, run) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: 1,
+    hasTouch: name === 'touch-presentation',
     reducedMotion:
-      name === 'miniature-city-pan' || name.startsWith('retro-assets-')
+      name === 'miniature-city-pan' ||
+      name === 'continuous-orbit' ||
+      name === 'smooth-focus' ||
+      name === 'camera-tour' ||
+      name === 'packet-follow-live' ||
+      name.startsWith('retro-assets-')
         ? 'no-preference'
         : 'reduce',
   })
@@ -112,7 +118,7 @@ async function scenario(name, viewport, snapshot, run) {
       ? route.continue()
       : route.abort()
   })
-  if (snapshot) await page.route('**/api/snapshot', (route) => route.fulfill({json: snapshot}))
+  if (snapshot) await page.route('**/api/snapshot*', (route) => route.fulfill({json: snapshot}))
   try {
     await run(page)
     assert.deepEqual(errors, [], 'Browser page errors')
@@ -141,12 +147,22 @@ async function scenario(name, viewport, snapshot, run) {
     await context.close()
   }
 }
+// The toolbar no longer has a selector. Exercise the supported station deep
+// link without reloading the scene (so camera-flight assertions still apply).
+async function selectStation(page, id) {
+  await page.evaluate((id) => {
+    const url = new URL(location.href)
+    url.searchParams.set('selected', id)
+    history.pushState(history.state, '', url.href)
+    dispatchEvent(new PopStateEvent('popstate', {state: history.state}))
+  }, id)
+}
+
 async function ready(page, path, title) {
   const url = new URL(path, base)
   if (!url.searchParams.has('quality')) url.searchParams.set('quality', 'quality')
   const response = await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000})
   assert(response?.ok(), 'Document HTTP response failed')
-  await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
   const canvas = page.locator('.scene canvas')
   await canvas.waitFor({state: 'visible', timeout: 30000})
   const bounds = await canvas.boundingBox()
@@ -164,6 +180,11 @@ async function ready(page, path, title) {
     undefined,
     {timeout: 15000},
   )
+  // Test setup enters the real temporary Explore mode by pressing the map.
+  if (url.searchParams.get('kiosk') !== 'true') {
+    if (await page.locator('.display.presenting').count()) await page.mouse.click(24, 80)
+    await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
+  }
   await page.evaluate(() => document.fonts.ready)
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
@@ -276,6 +297,7 @@ try {
         const h = document.querySelector('.map-host')?.dataset
         return (
           h?.engine === 'miniature' &&
+          h.fog === 'disabled' &&
           Number(h.miniatureChunks) === 25 &&
           Number(h.centerElevation) > 0 &&
           Number(h.miniatureVectorTiles) === 25 &&
@@ -323,9 +345,9 @@ try {
     })
     await writeFile(resolve(output, 'miniature-city-pan.json'), JSON.stringify(metrics, null, 2))
     console.log('Miniature city pan metrics:', metrics)
-    assert.equal(await host.getAttribute('data-terrain-drape-size'), '128')
+    assert.equal(await host.getAttribute('data-terrain-drape-size'), '256')
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '32')
-    assert.ok(metrics.cachedChunks <= 64)
+    assert.ok(metrics.cachedChunks <= 112)
     assert.ok(metrics.buildingCount <= 25 * 512)
     assert.ok(
       metrics.buildingCount >= 25 * 400,
@@ -350,12 +372,10 @@ try {
     }
     assert.ok(colors.size > 20, 'Expected visible landscape and station colors')
     await fetch(fixtureOrigin + '/control', {method: 'POST'})
-    await page.getByRole('combobox', {name: 'Select station'}).selectOption(cityNodes[20].id)
-    await page.locator('.focus-card').waitFor()
+    await selectStation(page, cityNodes[20].id)
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
-    await page.getByRole('combobox', {name: 'Link display'}).selectOption('quality')
-    await page.getByText('Network quality · SNR', {exact: false}).waitFor()
-    await page.getByRole('region', {name: 'Connection quality'}).waitFor()
+    assert.equal(await page.getByRole('combobox', {name: 'Link display'}).count(), 0)
+    assert.equal(await page.getByRole('button', {name: 'Station details'}).count(), 0)
     await page.waitForFunction(
       () => Number(document.querySelector('.map-host')?.dataset.linkCount) > 0,
     )
@@ -421,7 +441,7 @@ try {
         let phase = 0
         let sentPhase = 0
         let trafficEvents = []
-        await page.route('**/api/snapshot', (route) => {
+        await page.route('**/api/snapshot*', (route) => {
           const timestamp = Date.now()
           if (phase !== sentPhase) {
             sentPhase = phase
@@ -434,6 +454,10 @@ try {
               heardAt: timestamp - 4500 + i * 100,
               payloadType,
               confidence: link.confidence,
+              metadata: {
+                updatedAt: timestamp,
+                sender: {id: ids[1], name: 'Retro companion', evidence: 'origin'},
+              },
             }))
           }
           return route.fulfill({
@@ -446,7 +470,7 @@ try {
         })
         await ready(
           page,
-          '/?quality=quality&orbit=false&packetSize=12#map=16.3/57.78005/14.16028/-55/40',
+          '/?quality=quality&orbit=false&packetDisplay=off#map=16.3/57.78005/14.16028/-55/40',
           fixture.site.name,
         )
         await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
@@ -471,6 +495,14 @@ try {
         phase = 1
         await page.waitForFunction(
           () => {
+            const count = Number(document.querySelector('.map-host')?.dataset.nodeReactions)
+            return count > 0 && count <= 24
+          },
+          undefined,
+          {timeout: 35000},
+        )
+        await page.waitForFunction(
+          () => {
             const h = document.querySelector('.map-host')?.dataset
             return (
               Number(h?.packetModels) > 0 &&
@@ -482,28 +514,19 @@ try {
           {timeout: 35000},
         )
         await page.screenshot({path: resolve(output, 'retro-packets-miniature.png')})
+        assert.ok(Number(await page.locator('.map-host').getAttribute('data-packet-labels')) <= 8)
         const metrics = await page.locator('.map-host').evaluate((host) => ({...host.dataset}))
         await writeFile(
           resolve(output, 'retro-assets-miniature.json'),
           JSON.stringify(metrics, null, 2),
         )
         await page.getByRole('button', {name: 'Settings', exact: true}).click()
-        await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('off')
-        await page.waitForFunction(
-          () => {
-            const h = document.querySelector('.map-host')?.dataset
-            return h?.packetModels === '0' && h.packetPulses === '0' && Number(h.linkCount) >= 2
-          },
-          undefined,
-          {timeout: 10000},
-        )
-        await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('pulse')
+        assert.equal(await page.getByRole('combobox', {name: 'Packet animation'}).count(), 0)
+        // The obsolete URL cannot disable packet models. Fresh traffic still
+        // animates while the settings panel is open.
         phase = 2
         await page.waitForFunction(
-          () => {
-            const h = document.querySelector('.map-host')?.dataset
-            return h?.packetModels === '0' && Number(h.packetPulses) >= 2
-          },
+          () => Number(document.querySelector('.map-host')?.dataset.packetModels) > 0,
           undefined,
           {timeout: 35000},
         )
@@ -547,15 +570,15 @@ try {
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
     assert.equal(await page.getByRole('combobox', {name: 'Map engine'}).count(), 0)
     await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('night')
-    await page.locator('.map-host[data-theme="night"]').waitFor()
+    await page.locator('.map-host[data-theme="night"][data-daylight="0.000"]').waitFor()
     await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('day')
-    await page.locator('.map-host[data-theme="day"]').waitFor()
-    await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('false')
-    await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 45000})
-    await page.waitForFunction(
-      () => document.querySelector('.map-host')?.dataset.centerElevation === '0',
-    )
-    await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('true')
+    await page.locator('.map-host[data-theme="day"][data-daylight="1.000"]').waitFor()
+    await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('auto')
+    await page.locator('.map-host[data-theme="auto"]').waitFor()
+    const daylight = Number(await page.locator('.map-host').getAttribute('data-daylight'))
+    assert.ok(daylight >= 0 && daylight <= 1)
+    await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('day')
+    assert.equal(await page.getByRole('combobox', {name: 'Terrain detail'}).count(), 0)
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })
   await scenario('terrain-recovery', desktop, fixture, async (page) => {
@@ -568,6 +591,38 @@ try {
     }
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })
+  await scenario('typography', desktop, fixture, async (page) => {
+    const fontRequests = new Set()
+    page.on('request', (request) => {
+      if (request.resourceType() === 'font') fontRequests.add(request.url())
+    })
+    await ready(page, '/?kiosk=false&orbit=false&tour=false', fixture.site.name)
+    const result = await page.evaluate(async () => {
+      const text = 'ÅÄÖ åäö MeshDisplay'
+      const pixel = await document.fonts.load('600 18px "Pixelify Sans"', text)
+      const rubik = await document.fonts.load('400 14px "Rubik"', text)
+      return {
+        body: getComputedStyle(document.body).fontFamily,
+        heading: getComputedStyle(document.querySelector('h1')).fontFamily,
+        button: getComputedStyle(document.querySelector('button')).fontFamily,
+        pixel: pixel.some((face) => face.status === 'loaded'),
+        rubik: rubik.some((face) => face.status === 'loaded'),
+        families: [...document.fonts].map((face) =>
+          face.family.replaceAll('"', '').replaceAll("'", ''),
+        ),
+      }
+    })
+    assert.match(result.body, /^"?Rubik"?$/)
+    assert.match(result.heading, /Pixelify Sans/)
+    assert.match(result.button, /^"?Rubik"?$/)
+    assert.ok(result.pixel && result.rubik, 'Both local faces must load')
+    assert.deepEqual([...new Set(result.families)].sort(), ['Pixelify Sans', 'Rubik'])
+    assert.equal(fontRequests.size, 2)
+    for (const url of fontRequests) {
+      assert.equal(new URL(url).origin, new URL(base).origin)
+      assert.match(new URL(url).pathname, /^\/fonts\/(PixelifySans|Rubik)-Variable\.ttf$/)
+    }
+  })
   await scenario('desktop', desktop, fixture, async (page) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
     await page.getByText('CONNECTED', {exact: true}).waitFor()
@@ -576,6 +631,19 @@ try {
       'true',
     )
     await page.locator('.miniature-label:not([hidden])').first().waitFor({timeout: 30000})
+    assert.ok(
+      await page.locator('.miniature-label:not([hidden])').evaluateAll((labels) =>
+        labels.every((label) => {
+          const style = getComputedStyle(label)
+          return (
+            style.maxWidth === 'none' &&
+            style.textOverflow !== 'ellipsis' &&
+            label.scrollWidth <= label.clientWidth
+          )
+        }),
+      ),
+      'Visible node names must never be truncated',
+    )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     // Overview scale shows lightweight markers for every station; sculptures
     // appear only when their projected extent warrants a GLB LOD.
@@ -585,66 +653,315 @@ try {
           document.querySelector('[data-station-markers]')?.getAttribute('data-station-markers'),
         ) > 0,
     )
+    assert.equal(await page.locator('.map-host').getAttribute('data-station-marker-size'), '14')
+    assert.equal(await page.locator('.map-host').getAttribute('data-terrain-exaggeration'), '2')
     await page.waitForFunction(
       () =>
         Number(document.querySelector('[data-link-count]')?.getAttribute('data-link-count')) > 0,
     )
-    await page.getByRole('button', {name: /fullscreen/i}).waitFor()
+    assert.equal(await page.getByRole('button', {name: /fullscreen/i}).count(), 0)
     await page.locator('.miniature-credits').waitFor()
     await page.locator('.header').waitFor({state: 'visible'})
-    await page.getByRole('button', {name: 'Activity', exact: true}).click()
-    await page.locator('.activity').waitFor({state: 'visible'})
-    await page.getByRole('button', {name: 'Close radio activity'}).click()
     await page.locator('footer').waitFor({state: 'visible'})
+    assert.equal(await page.getByRole('combobox', {name: 'Select station'}).count(), 0)
+    for (const selector of ['.header', 'footer']) {
+      const bounds = await page.locator(selector).boundingBox()
+      assert.ok(Math.abs(bounds.x + bounds.width / 2 - page.viewportSize().width / 2) <= 2)
+    }
     await page.getByRole('button', {name: 'labels', exact: true}).click()
     await page.locator('.map-host[data-label-mode="dots"]').waitFor()
-    await page.getByRole('button', {name: 'traffic', exact: true}).click()
-    await page
-      .locator('button[aria-pressed="false"]')
-      .filter({hasText: /^traffic$/})
-      .waitFor()
-    assert.equal(
-      await page.getByRole('button', {name: 'traffic', exact: true}).getAttribute('aria-pressed'),
-      'false',
-    )
-    await page.waitForFunction(
-      () => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0',
-    )
-    await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
-    await page.locator('.focus-card').waitFor()
-    await page.getByRole('heading', {name: 'North repeater', exact: true}).waitFor()
+    for (const name of ['traffic', 'orbit', 'Autopilot', 'Exit presentation', 'Station details']) {
+      assert.equal(await page.getByRole('button', {name, exact: true}).count(), 0)
+    }
+    await selectStation(page, ids[0])
+    await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
+    await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
+    await page.locator('.station-bubble').click()
+    assert.equal(new URL(page.url()).searchParams.get('selected'), ids[0])
+    const panel = await page.locator('.station-info-panel').boundingBox()
+    assert.ok(panel && panel.x < 30)
+    await page.mouse.click(1180, 120)
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('selected'))
+    await page.locator('.station-bubble').waitFor({state: 'hidden'})
+    assert.equal(await page.locator('.focus-card').count(), 0)
   })
   await scenario('kiosk', desktop, fixture, async (page) => {
-    await ready(page, '/?kiosk=true&orbit=false&labels=true&traffic=true', fixture.site.name)
-    await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
-    assert.equal(await page.getByRole('button', {name: 'labels', exact: true}).count(), 0)
-    // Idle hides secondary controls, but exiting kiosk must remain possible.
-    await page.waitForTimeout(6000)
-    await page.locator('.display.idle').waitFor()
-    const exit = page.getByRole('button', {name: 'Exit kiosk'})
-    const idlePosition = await exit.boundingBox()
-    await exit.hover()
-    await page.locator('.display:not(.idle)').waitFor()
-    assert.deepEqual(
-      await exit.boundingBox(),
-      idlePosition,
-      'Waking kiosk must not move Exit kiosk',
+    await ready(
+      page,
+      '/?kiosk=true&tour=false&orbit=false&labels=true&traffic=true',
+      fixture.site.name,
     )
-    await exit.click()
-    await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
-    await page.getByRole('button', {name: 'Kiosk', exact: true}).click()
-    await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
+    await page.locator('.display.presenting').waitFor()
+    await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
+    assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
+    assert.ok((await page.locator('.miniature-label:not([hidden])').count()) <= 8)
+    const bookmark = new URL(page.url()).hash
+    await page.mouse.move(400, 300)
+    await page.mouse.wheel(0, -180)
     await page.keyboard.press('Escape')
-    await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('.display.presenting').count(), 1)
+    assert.equal(new URL(page.url()).hash, bookmark)
+    await page.mouse.click(400, 300)
+    await page.getByRole('button', {name: 'Resume presentation'}).waitFor()
+    await page.getByRole('button', {name: 'Resume presentation'}).click()
+    await page.locator('.display.presenting').waitFor()
+    assert.equal(await page.locator('.header, footer').count(), 0)
+    await page.mouse.click(400, 300)
+    await page.getByRole('button', {name: 'Resume presentation'}).waitFor()
+    await page.clock.install()
+    await selectStation(page, ids[0])
+    await page.getByRole('button', {name: 'Settings', exact: true}).click()
+    assert.equal(
+      await page.getByRole('checkbox', {name: 'Resume presentation after 2 minutes'}).count(),
+      0,
+    )
+    await page.clock.fastForward(121000)
+    await page.locator('.display.presenting').waitFor()
+    assert.equal(await page.locator('.header, footer, .settings-panel').count(), 0)
+    await page.waitForFunction(() => !new URL(location.href).searchParams.has('selected'))
   })
+  await scenario('freeze-view', desktop, fixture, async (page) => {
+    await ready(page, '/?labels=true#map=16/57.782/14.162/-28/40', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    const host = page.locator('.map-host')
+    await page.getByRole('button', {name: 'Freeze view', exact: true}).click()
+    await page.locator('.display.frozen').waitFor()
+    await page.locator('.map-host[data-camera-frozen="true"]').waitFor()
+    const pose = async () => [
+      await host.getAttribute('data-camera-position'),
+      await host.getAttribute('data-camera-target'),
+      await host.getAttribute('data-camera-bearing'),
+      await host.getAttribute('data-camera-pitch'),
+    ]
+    const frozenPose = await pose()
+    assert.equal(await page.locator('.header, footer, .settings-panel').count(), 0)
+    assert.equal(await host.getAttribute('data-camera-tour'), 'off')
+    await page.clock.install()
+    await page.mouse.wheel(0, -180)
+    await page.clock.fastForward(181000)
+    assert.equal(await page.locator('.display.frozen').count(), 1)
+    assert.deepEqual(await pose(), frozenPose)
+    await page.mouse.click(640, 400)
+    await page.locator('.display.explore').waitFor()
+    await page.locator('.map-host[data-camera-frozen="false"]').waitFor()
+    assert.deepEqual(await pose(), frozenPose)
+    await page.clock.fastForward(119000)
+    assert.equal(await page.locator('.display.explore').count(), 1)
+    await page.clock.fastForward(2000)
+    await page.locator('.display.presenting').waitFor()
+  })
+  await scenario('touch-presentation', {width: 1280, height: 800}, fixture, async (page) => {
+    await ready(page, '/?kiosk=true&tour=false&orbit=false', fixture.site.name)
+    await page.locator('.display.presenting').waitFor()
+    await page.touchscreen.tap(640, 400)
+    await page.getByRole('button', {name: 'Resume presentation'}).waitFor()
+    await page.getByRole('button', {name: 'Resume presentation'}).click()
+    await page.locator('.display.presenting').waitFor()
+  })
+  await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
+  await scenario('low-camera-angle', desktop, fixture, async (page) => {
+    await ready(
+      page,
+      '/?kiosk=false&orbit=false&tour=false#map=16/57.782/14.162/-28/78',
+      fixture.site.name,
+    )
+    const host = page.locator('.map-host')
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 77.9,
+    )
+    await page.mouse.move(960, 540)
+    await page.mouse.down({button: 'right'})
+    await page.mouse.move(960, 420, {steps: 12})
+    await page.mouse.up({button: 'right'})
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 81.9,
+    )
+    assert.ok(Number(await host.getAttribute('data-camera-pitch')) <= 82.1)
+    await page.waitForFunction(() => Number(location.hash.split('/').at(-1)) >= 81.9)
+    await page.reload({waitUntil: 'domcontentloaded'})
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.cameraPitch) >= 81.9,
+    )
+  })
+  await fetch(fixtureOrigin + '/control', {method: 'POST'})
+  await scenario('continuous-orbit', desktop, fixture, async (page) => {
+    await ready(
+      page,
+      '/?kiosk=true&orbit=false&tour=false#map=14/57.782/14.162/-28/40',
+      fixture.site.name,
+    )
+    const host = page.locator('.map-host')
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'true',
+    )
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    const bearing = Number(await host.getAttribute('data-camera-bearing'))
+    const range = Number(await host.getAttribute('data-camera-range'))
+    const bookmark = new URL(page.url()).hash
+    await page.waitForFunction(
+      (start) =>
+        Math.abs(Number(document.querySelector('.map-host')?.dataset.cameraBearing) - start) > 0.25,
+      bearing,
+      {timeout: 15000},
+    )
+    assert.ok(Math.abs(Number(await host.getAttribute('data-camera-range')) - range) < 0.1)
+    assert.equal(new URL(page.url()).hash, bookmark, 'Orbit must not rewrite a camera bookmark')
+    await page.mouse.move(desktop.width / 2, desktop.height / 2)
+    await page.mouse.wheel(0, -100)
+    assert.equal(await host.getAttribute('data-camera-orbit'), 'true')
+    await page.mouse.click(24, 80)
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'false',
+    )
+    await page.locator('.display.explore').waitFor()
+  })
+  await scenario('smooth-focus', desktop, fixture, async (page) => {
+    await ready(page, '/?orbit=false#map=14/57.782/14.162/-28/40', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    const host = page.locator('.map-host')
+    const range = Number(await host.getAttribute('data-camera-range'))
+    await selectStation(page, ids[0])
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraFlight !== 'idle',
+      undefined,
+      {timeout: 10000},
+    )
+    await page.waitForFunction(
+      (start) => {
+        const d = document.querySelector('.map-host')?.dataset
+        return d?.cameraFlight !== 'idle' && Number(d?.cameraRange) < start * 0.9
+      },
+      range,
+      {timeout: 25000},
+    )
+    await page.mouse.move(desktop.width / 2, desktop.height / 2)
+    await page.mouse.wheel(0, -100)
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraFlight === 'idle',
+    )
+  })
+  await scenario('camera-tour', desktop, fixture, async (page) => {
+    await ready(
+      page,
+      '/?kiosk=true&tour=false&orbit=false#map=14/57.782/14.162/-28/40',
+      fixture.site.name,
+    )
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraTour === 'overview',
+    )
+    assert.equal(new URL(page.url()).searchParams.get('selected'), null)
+    await page.mouse.move(desktop.width / 2, desktop.height / 2)
+    await page.mouse.wheel(0, -100)
+    assert.equal(await page.locator('.display.presenting').count(), 1)
+    await page.mouse.click(24, 80)
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraTour === 'off',
+    )
+    await page.getByRole('button', {name: 'Resume presentation'}).click()
+    await page.locator('.map-host[data-camera-tour="overview"]').waitFor()
+  })
+  await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
+  const followNodes = [
+    {id: ids[0], kind: 'repeater', name: 'West', lat: 57.7826, lon: 14.1598, lastSeen: now},
+    {id: ids[1], kind: 'repeater', name: 'Centre', lat: 57.7826, lon: 14.1618, lastSeen: now},
+    {id: ids[2], kind: 'room', name: 'East', lat: 57.7834, lon: 14.1638, lastSeen: now},
+  ]
+  await scenario(
+    'packet-follow-live',
+    {width: 1024, height: 768},
+    {...fixture, nodes: followNodes, links: [], observers: [], trafficEvents: []},
+    async (page) => {
+      let socket
+      await page.routeWebSocket('**/live', (ws) => {
+        socket = ws
+      })
+      await ready(
+        page,
+        '/?kiosk=true&quality=performance#map=15.7/57.7826/14.1618/-28/40',
+        fixture.site.name,
+      )
+      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+      await page.locator('.map-host[data-camera-tour="overview"]').waitFor()
+      let sequence = 0
+      const emit = () => {
+        if (!socket) return
+        const timestamp = Date.now()
+        const hash = (++sequence).toString(16).padStart(16, '0')
+        const packetRef = hash + '@' + Math.floor(timestamp / 30000)
+        const first = {
+          id: packetRef + ':first',
+          packetRef,
+          from: ids[0],
+          to: ids[1],
+          heardAt: timestamp,
+          receivedAt: timestamp,
+          payloadType: 4,
+          confidence: 'inferred',
+          metadata: {updatedAt: timestamp, sender: {id: ids[0], name: 'West', evidence: 'origin'}},
+        }
+        socket.send(
+          JSON.stringify({
+            type: 'traffic-events',
+            generatedAt: timestamp,
+            events: [
+              first,
+              {...first, id: packetRef + ':second', previousId: first.id, from: ids[1], to: ids[2]},
+            ],
+          }),
+        )
+      }
+      emit()
+      const timer = setInterval(emit, 1400)
+      try {
+        await page.locator('.map-host[data-camera-following="true"]').waitFor({timeout: 90000})
+        assert.equal(new URL(page.url()).searchParams.get('selected'), null)
+        const host = page.locator('.map-host')
+        const range = Number(await host.getAttribute('data-camera-range'))
+        const bookmark = new URL(page.url()).hash
+        await page.waitForTimeout(300)
+        assert.ok(Math.abs(Number(await host.getAttribute('data-camera-range')) - range) < 0.1)
+        assert.equal(new URL(page.url()).hash, bookmark)
+        await page.mouse.move(512, 384)
+        await page.mouse.click(24, 80)
+        await page
+          .locator('.map-host[data-camera-following="false"][data-camera-tour="off"]')
+          .waitFor()
+      } finally {
+        clearInterval(timer)
+      }
+    },
+  )
+  await fetch(fixtureOrigin + '/control', {method: 'POST'})
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(
       page,
-      `/?orbit=false&labels=true&traffic=true&kiosk=false&selected=${ids[0]}`,
+      `/?orbit=false&labels=true&traffic=true&kiosk=false&selected=${ids[0]}&terrain=false&bubbles=false&textScale=2&packetSize=12&linkMode=quality&packetFollow=false&historicalReplays=false`,
       fixture.site.name,
     )
-    await page.locator('.focus-card').waitFor({timeout: 15000})
-    await page.getByText('North repeater', {exact: true}).first().waitFor()
+    await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
+    await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
+    await page.getByRole('button', {name: 'Settings', exact: true}).click()
+    for (const name of ['World text size', 'Packet size', 'Terrain detail', 'Link display']) {
+      assert.equal(await page.getByRole('combobox', {name}).count(), 0)
+    }
+    for (const name of [
+      'Station bubbles',
+      'Follow live packets during tours',
+      'Historical packet highlights (last 24h)',
+    ]) {
+      assert.equal(await page.getByRole('checkbox', {name, exact: true}).count(), 0)
+    }
+    await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
+    await page.setViewportSize({width: 1280, height: 720})
+    await page.locator('.map-host[data-text-scale="1"]').waitFor()
+    assert.equal(
+      await page.locator('.station-bubble').evaluate((bubble) => getComputedStyle(bubble).fontSize),
+      '13px',
+    )
+    await page.setViewportSize(desktop)
+    await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
+    await page.getByRole('button', {name: 'Close map settings'}).click()
     await page.waitForFunction(
       () =>
         Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) >= 50 &&
@@ -654,6 +971,58 @@ try {
       {timeout: 30000},
     )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+  })
+  await scenario('presentation-4k', {width: 3840, height: 2160}, fixture, async (page) => {
+    await ready(page, '/?kiosk=true&tour=false&quality=performance&theme=day', fixture.site.name)
+    await page.locator('.map-host[data-text-scale="2"]').waitFor()
+    assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
+    await page.screenshot({path: resolve(output, 'presentation-4k.png')})
+  })
+  await scenario('region-picker', desktop, fixture, async (page) => {
+    const regions = [
+      {iata: 'JKG', displayName: 'Jönköpings län', lat: 57.5, lon: 14.4},
+      {iata: 'STO', displayName: 'Stockholms län', lat: 59.8, lon: 17.9},
+    ]
+    await page.route('**/api/regions', (r) =>
+      r.fulfill({json: {items: regions, defaultSelection: 'JKG', ready: true}}),
+    )
+    const requested = new Set()
+    await page.route('**/api/snapshot?iata=*', (r) => {
+      const scope = new URL(r.request().url()).searchParams.get('iata')
+      requested.add(scope)
+      return r.fulfill({json: {...fixture, site: {...fixture.site, name: scope}}})
+    })
+    await page.goto(base, {waitUntil: 'domcontentloaded'})
+    await page.locator('.scene canvas').waitFor()
+    await page.mouse.click(24, 80)
+    await page.getByRole('button', {name: 'Select regions', exact: true}).click()
+    await page.getByRole('dialog', {name: 'Select regions'}).waitFor()
+    const all = page.locator('.region-all')
+    const jkg = page.getByRole('button', {name: 'JKG Jönköpings län'})
+    const sto = page.getByRole('button', {name: 'STO Stockholms län'})
+    await all.click()
+    assert.equal(await all.getAttribute('aria-pressed'), 'true')
+    assert.equal(await jkg.getAttribute('aria-pressed'), 'true')
+    assert.equal(await sto.getAttribute('aria-pressed'), 'true')
+    await all.click()
+    assert.equal(await all.getAttribute('aria-pressed'), 'false')
+    assert.equal(await jkg.getAttribute('aria-pressed'), 'false')
+    assert.equal(await sto.getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.getByRole('button', {name: 'Apply regions'}).isDisabled(), true)
+    await jkg.click()
+    await sto.click()
+    await page.getByRole('button', {name: 'Apply regions'}).click()
+    await page.locator('.display.presenting').waitFor()
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.sky === 'gradient',
+    )
+    assert.ok(requested.has('JKG,STO'))
+    await page.goto(new URL('/?iata=jkg', base).href, {waitUntil: 'domcontentloaded'})
+    await page.locator('.scene canvas').waitFor()
+    await page.mouse.click(24, 80)
+    assert.equal(await page.getByRole('button', {name: 'Select regions', exact: true}).count(), 0)
+    assert.ok(requested.has('JKG'))
+    assert.equal(await page.locator('.map-host').getAttribute('data-sky'), 'gradient')
   })
   await scenario('mobile', {width: 390, height: 844}, fixture, async (page) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)

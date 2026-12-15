@@ -36,6 +36,7 @@ test('camera-relative size keeps models readable without mid-hop LOD changes', (
   expect(packetModelPresentation(12, 4, 0.5)?.extentPx).toBe(96)
   expect(packetModelPresentation(12, 0.1, 0.5)?.extentPx).toBe(96)
   expect(packetModelPresentation(12, 0.1, 0)?.useModel).toBe(true)
-  expect(packetModelPresentation(12, 0.01, 0.5)?.useModel).toBe(false)
+  expect(packetModelPresentation(12, 0.01, 0.5)?.useModel).toBe(true)
+  expect(packetModelPresentation(12, 0.0001, 0.5)?.extentPx).toBeCloseTo(96)
   expect(packetModelPresentation(12, 0, 0.5)).toBeNull()
 })

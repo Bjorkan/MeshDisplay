@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {InstanceSpotlight} from './instanceSpotlight'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {
   createInstanceBatch,
@@ -89,6 +90,7 @@ export function cableTransform(
 
 export class RetroCableBatch {
   private meshes: THREE.InstancedMesh[] = []
+  private spotlights: InstanceSpotlight[] = []
   private primitives: StationPrimitive[] = []
   private requested = false
   private disposed = false
@@ -100,7 +102,7 @@ export class RetroCableBatch {
     private readonly ready: () => void,
   ) {}
 
-  update(matrices: THREE.Matrix4[]) {
+  update(matrices: THREE.Matrix4[], owners: string[] = []) {
     if (this.disposed) return
     if (matrices.length && !this.requested) {
       this.requested = true
@@ -109,6 +111,7 @@ export class RetroCableBatch {
           if (this.disposed) return
           this.primitives = primitives
           this.meshes = primitives.map((p) => createInstanceBatch(p, 500))
+          this.spotlights = this.meshes.map((mesh) => new InstanceSpotlight(mesh))
           this.root.add(...this.meshes)
           this.signature = ''
           this.ready()
@@ -117,7 +120,7 @@ export class RetroCableBatch {
           /* Keep the terminal and station visible on asset failure. */
         })
     }
-    const sig = JSON.stringify(matrices.map((matrix) => matrix.elements))
+    const sig = JSON.stringify([owners, matrices.map((matrix) => matrix.elements)])
     if (sig === this.signature) return
     this.signature = sig
     this.count = this.meshes.length ? Math.min(500, matrices.length) : 0
@@ -127,12 +130,18 @@ export class RetroCableBatch {
         mesh.setMatrixAt(j, scratch.multiplyMatrices(matrices[j], this.primitives[i].matrix))
       mesh.count = this.count
       mesh.visible = this.count > 0
+      this.spotlights[i].capture(owners.slice(0, this.count))
       if (mesh.count) updateBatchBounds(mesh)
     }
   }
 
+  spotlight(keep: ReadonlySet<string>, others: number, jump?: {id: string; matrix: THREE.Matrix4}) {
+    for (const spotlight of this.spotlights) spotlight.apply(keep, others, jump)
+  }
+
   dispose() {
     this.disposed = true
+    for (const spotlight of this.spotlights) spotlight.dispose()
     for (const mesh of this.meshes) {
       mesh.removeFromParent()
       mesh.dispose()

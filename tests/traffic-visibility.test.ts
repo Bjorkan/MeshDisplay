@@ -70,3 +70,24 @@ test('incoming, outgoing and crossing links survive viewport culling and live li
   expect(route.v0.equals(nodes.get('west')!)).toBe(true)
   expect(route.v2.equals(nodes.get('visible')!)).toBe(true)
 })
+
+test('miniature shows one arc per pair in the most recent packet direction', () => {
+  const a = new THREE.Vector3(0, 0, 0)
+  const b = new THREE.Vector3(100, 0, 0)
+  const data = {
+    links: [
+      {id: 'ab', from: 'a', to: 'b', time: 100, confidence: 'inferred'},
+      {id: 'ba', from: 'b', to: 'a', time: 101, confidence: 'inferred'},
+    ],
+  } as Snapshot
+  const candidates = visibleTrafficCandidates(
+    data,
+    102,
+    (id) => (id === 'a' ? a : b),
+    () => true,
+    20,
+    true,
+  )
+  expect(candidates.map(({key}) => key)).toEqual(['b>a'])
+  expect(candidates[0].curve.v0.equals(b)).toBe(true)
+})

@@ -1,30 +1,29 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {ClientOnly, createFileRoute} from '@tanstack/react-router'
-import {lazy, Suspense, useEffect, useMemo, useRef, useState} from 'react'
+import {lazy, Suspense, useCallback, useEffect, useMemo, useState} from 'react'
 import {z} from 'zod'
-import {FocusCard, resolveFocus} from '../components/FocusCard'
 import {applySnapshotDelta, parseSnapshot, trafficMessageSchema} from '../shared/api'
 import {mergeTrafficMessages, trafficView, type TrafficBatch} from '../shared/liveTraffic'
 import {mapConfigSchema} from '../shared/mapConfig'
-import {effectiveTerrain, qualitySchema} from '../shared/quality'
+import {qualitySchema} from '../shared/quality'
+import {PRESENTATION_IDLE_MS, worldTextScale} from '../shared/displayDefaults'
 import {themeSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
-import {QUALITY_COLORS, QUALITY_LABELS} from '../shared/linkQuality'
+import {normalizeIatas, regionCatalogSchema} from '../shared/regions'
+import {RetroIcon} from '../components/RetroIcon'
+import {RegionPicker} from '../components/RegionPicker'
 
 const MiniatureScene = lazy(() =>
   import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})),
 )
 const search = z.object({
-  kiosk: z.boolean().catch(false),
   labels: z.boolean().catch(true),
-  traffic: z.boolean().catch(true),
-  packetDisplay: z.enum(['auto', 'pulse', 'off']).catch('auto'),
-  packetSize: z.number().min(3).max(12).catch(6),
-  linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
-  orbit: z.boolean().catch(false),
+  packetNames: z.boolean().catch(true),
+  publicChat: z.boolean().catch(true),
+  iata: z.unknown().optional().transform(normalizeIatas),
+  nodeReactions: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
-  terrain: z.boolean().optional().catch(undefined),
-  theme: themeSchema.catch('day'),
+  theme: themeSchema.optional().catch(undefined),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -39,18 +38,53 @@ export const Route = createFileRoute('/')({
     </ClientOnly>
   ),
 })
-const key = ['snapshot'] as const
 function Display() {
   const prefs = Route.useSearch(),
     navigate = Route.useNavigate(),
     client = useQueryClient()
   const [live, setLive] = useState(false)
-  const [trafficBatch, setTrafficBatch] = useState<TrafficBatch | undefined>(undefined)
+  const [trafficBatch, setTrafficBatch] = useState<
+    {scope: string; batch: TrafficBatch} | undefined
+  >(undefined)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
-  const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
-  const [idle, setIdle] = useState(false)
+  const [mode, setMode] = useState<'explore' | 'presentation' | 'frozen'>(
+    prefs.selected ? 'explore' : 'presentation',
+  )
+  const presenting = mode === 'presentation'
+  const frozen = mode === 'frozen'
+  const hidden = mode !== 'explore'
+  const theme = prefs.theme ?? 'auto'
+  const [textScale, setTextScale] = useState(() =>
+    worldTextScale(window.innerWidth, window.innerHeight),
+  )
+  useEffect(() => {
+    const resize = () => setTextScale(worldTextScale(window.innerWidth, window.innerHeight))
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [activityOpen, setActivityOpen] = useState(false)
+  const [regionsOpen, setRegionsOpen] = useState(false)
+  const [localScope, setLocalScope] = useState<string | undefined>(() => {
+    try {
+      return normalizeIatas(localStorage.getItem('meshdisplay.regions'))
+    } catch {
+      return undefined
+    }
+  })
+  const catalog = useQuery({
+    queryKey: ['regions'],
+    queryFn: async ({signal}) => {
+      const response = await fetch('/api/regions', {signal})
+      if (!response.ok) throw Error('Region catalogue unavailable')
+      return regionCatalogSchema.parse(await response.json())
+    },
+    refetchInterval: (query) => (query.state.data?.ready ? 60000 : 5000),
+    staleTime: 10000,
+  })
+  const lockedScope = prefs.iata
+  const scope = lockedScope ?? localScope ?? catalog.data?.defaultSelection ?? ''
+  const scopeQuery = scope ? '?iata=' + encodeURIComponent(scope) : ''
+  const key = useMemo(() => ['snapshot', scope] as const, [scope])
   const mapSettings = useQuery({
     queryKey: ['map-config'],
     queryFn: async ({signal}) => {
@@ -67,22 +101,26 @@ function Display() {
     return {
       ...mapSettings.data,
       quality,
-      terrainEnabled: effectiveTerrain(mapSettings.data.terrainEnabled, quality, prefs.terrain),
+      terrainEnabled: true,
     }
-  }, [mapSettings.data, prefs.quality, prefs.terrain])
+  }, [mapSettings.data, prefs.quality])
   const query = useQuery({
     queryKey: key,
-    queryFn: async ({signal}) => {
-      const r = await fetch('/api/snapshot', {signal})
+    enabled: Boolean(scope),
+    queryFn: async ({signal, queryKey}) => {
+      const r = await fetch('/api/snapshot?iata=' + encodeURIComponent(queryKey[1]), {signal})
       if (!r.ok) throw new Error('Snapshot unavailable')
       const next = parseSnapshot(await r.json()) as Snapshot
-      const current = client.getQueryData<Snapshot>(key)
+      const current = client.getQueryData<Snapshot>(queryKey)
       return current && current.generatedAt > next.generatedAt ? current : next
     },
     refetchInterval: live ? 15000 : 5000,
     staleTime: 1000,
   })
   useEffect(() => {
+    setTrafficBatch(undefined)
+    setLive(false)
+    if (!scope) return
     let socket: WebSocket | undefined,
       timer: ReturnType<typeof setTimeout> | undefined,
       stopped = false
@@ -90,16 +128,29 @@ function Display() {
     const connect = () => {
       if (stopped) return
       socket = new WebSocket(
-        (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/live',
+        (location.protocol === 'https:' ? 'wss:' : 'ws:') +
+          '//' +
+          location.host +
+          '/live' +
+          scopeQuery,
       )
-      socket.onopen = () => setLive(true)
+      socket.onopen = () => {
+        if (!stopped) setLive(true)
+      }
       socket.onmessage = (event) => {
+        if (stopped) return
         if (typeof event.data === 'string' && event.data !== 'changed') {
           try {
             const payload: unknown = JSON.parse(event.data)
             const traffic = trafficMessageSchema.safeParse(payload)
             if (traffic.success) {
-              setTrafficBatch((previous) => mergeTrafficMessages(previous, traffic.data))
+              setTrafficBatch((previous) => ({
+                scope,
+                batch: mergeTrafficMessages(
+                  previous?.scope === scope ? previous.batch : undefined,
+                  traffic.data,
+                ),
+              }))
               return
             }
             const next = applySnapshotDelta(client.getQueryData<Snapshot>(key), payload)
@@ -118,7 +169,7 @@ function Display() {
         }, 100)
       }
       socket.onclose = () => {
-        setLive(false)
+        if (!stopped) setLive(false)
         if (!stopped) timer = setTimeout(connect, 3000)
       }
       socket.onerror = () => socket?.close()
@@ -130,369 +181,304 @@ function Display() {
       clearTimeout(refresh)
       socket?.close()
     }
-  }, [client])
-  const data = query.data
+  }, [client, key, scopeQuery, scope])
+  const data = scope ? query.data : undefined
   const mapData = useMemo(
-    () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
-    [data, trafficBatch, prefs.linkMode],
+    () =>
+      data
+        ? trafficView(
+            data,
+            trafficBatch?.scope === scope ? trafficBatch.batch : undefined,
+            'traffic',
+          )
+        : data,
+    [data, trafficBatch, scope],
   )
-  const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>
+  const toggle = (name: 'labels' | 'packetNames' | 'publicChat' | 'nodeReactions') =>
     void navigate({search: (old) => ({...old, [name]: !old[name]}), replace: true})
-  const select = (id: string | null) =>
+  const select = (id: string | null) => {
+    setMode('explore')
     void navigate({search: (old) => ({...old, selected: id ?? undefined}), replace: true})
-  const exitKiosk = () => void navigate({search: (old) => ({...old, kiosk: false}), replace: true})
-  const prefsRef = useRef(prefs)
-  prefsRef.current = prefs
+  }
+  const resumePresentation = useCallback(() => {
+    setSettingsOpen(false)
+    setRegionsOpen(false)
+    setMode('presentation')
+    void navigate({search: (old) => ({...old, selected: undefined}), replace: true})
+  }, [navigate])
+  const freezeView = () => {
+    setSettingsOpen(false)
+    setRegionsOpen(false)
+    setMode('frozen')
+    void navigate({search: (old) => ({...old, selected: undefined}), replace: true})
+  }
+  useEffect(() => {
+    if (frozen) return
+    if (presenting) {
+      const wake = () => setMode('explore')
+      window.addEventListener('pointerdown', wake)
+      return () => window.removeEventListener('pointerdown', wake)
+    }
+    // Always return after inactivity, including an open settings panel or
+    // selected station. Hover alone must not hold a public screen awake.
+    let timer: ReturnType<typeof setTimeout>
+    const restartIdle = () => {
+      clearTimeout(timer)
+      timer = setTimeout(resumePresentation, PRESENTATION_IDLE_MS)
+    }
+    restartIdle()
+    window.addEventListener('pointerdown', restartIdle)
+    window.addEventListener('wheel', restartIdle, {passive: true})
+    window.addEventListener('keydown', restartIdle)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pointerdown', restartIdle)
+      window.removeEventListener('wheel', restartIdle)
+      window.removeEventListener('keydown', restartIdle)
+    }
+  }, [frozen, presenting, resumePresentation])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      const current = prefsRef.current
-      if (current.selected) select(null)
-      else if (current.kiosk) exitKiosk()
+      if (e.key !== 'Escape' || presenting) return
+      e.preventDefault()
+      if (frozen) setMode('explore')
+      else if (regionsOpen) setRegionsOpen(false)
+      else if (settingsOpen) setSettingsOpen(false)
+      else if (prefs.selected) select(null)
+      else resumePresentation()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  // Kiosk burn-in/idle: hide the cursor and control buttons after 5 s
-  // without interaction. Any pointer, touch or key activity wakes them.
-  useEffect(() => {
-    if (!prefs.kiosk) {
-      setIdle(false)
-      return
+  }, [regionsOpen, settingsOpen, prefs.selected, presenting, frozen, resumePresentation])
+  const applyRegions = (selection: string) => {
+    if (lockedScope) return
+    try {
+      localStorage.setItem('meshdisplay.regions', selection)
+    } catch {
+      /* optional persistence */
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const wake = () => {
-      setIdle(false)
-      clearTimeout(timer)
-      timer = setTimeout(() => setIdle(true), 5000)
-    }
-    timer = setTimeout(() => setIdle(true), 5000)
-    window.addEventListener('pointermove', wake)
-    window.addEventListener('pointerdown', wake)
-    window.addEventListener('keydown', wake)
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('pointermove', wake)
-      window.removeEventListener('pointerdown', wake)
-      window.removeEventListener('keydown', wake)
-    }
-  }, [prefs.kiosk])
+    setLocalScope(selection)
+    setRegionsOpen(false)
+    setSettingsOpen(false)
+    setMode('presentation')
+    void navigate({search: (old) => ({...old, selected: undefined}), hash: '', replace: true})
+  }
   if (!data)
     return (
       <main className="loading">
         {query.isError ? 'Waiting for the local server. Retrying…' : 'Loading network…'}
       </main>
     )
-  const active = data.siteStats.liveObservers
-  const labels: Record<number, string> = {
-    0: 'Request',
-    1: 'Response',
-    2: 'Text',
-    3: 'ACK',
-    4: 'Advert',
-    5: 'Group text',
-    6: 'Group data',
-    7: 'Anon req',
-    8: 'Path',
-    9: 'Trace',
-    10: 'Multipart',
-    11: 'Control',
-    15: 'Custom',
-  }
   return (
     <main
       className={
         'display ' +
         (effectiveMapConfig?.quality ?? 'performance') +
-        (prefs.kiosk ? ' kiosk' : '') +
-        (idle && prefs.kiosk ? ' idle' : '')
+        ' kiosk' +
+        (frozen ? ' frozen idle' : presenting ? ' presenting idle' : ' explore')
       }
     >
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           {effectiveMapConfig ? (
             <MiniatureScene
+              key={scope}
               data={mapData ?? data}
               creditsHost={creditsHost}
-              fullscreenHost={fullscreenHost}
               mapConfig={effectiveMapConfig}
-              appearance={{theme: prefs.theme}}
-              labels={prefs.labels}
-              traffic={prefs.traffic}
-              packetDisplay={prefs.packetDisplay}
-              packetSize={prefs.packetSize}
-              orbit={prefs.orbit && !prefs.selected}
-              selectedId={prefs.selected}
+              appearance={{theme}}
+              labels={!frozen && (presenting || prefs.labels)}
+              presentationLocked={hidden}
+              frozen={frozen}
+              textScale={textScale}
+              traffic={true}
+              packetDisplay="auto"
+              packetSize={6}
+              packetNames={prefs.packetNames}
+              nodeReactions={prefs.nodeReactions}
+              publicChat={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
+              orbit={false}
+              tour={presenting}
+              selectedId={
+                hidden || !data.nodes.some((node) => node.id === prefs.selected)
+                  ? undefined
+                  : prefs.selected
+              }
               onSelect={select}
+              onOrbitInterrupt={() => setMode('explore')}
             />
           ) : (
             <div className="loading">Waiting for map configuration…</div>
           )}
         </Suspense>
       </div>
-      <header className="header">
-        <div>
-          <div className="eyebrow">MESHCORE / LIVE</div>
+      {!hidden && (
+        <header className="header">
           <h1>{data.site.name}</h1>
-          <div className="muted">{data.site.radiusKm} km radius</div>
-        </div>
-        <div className="metrics">
-          <div>
-            <strong>{data.siteStats.nodes}</strong>
-            <span>Nodes*</span>
+          <div
+            className="connection"
+            data-online={data.source === 'connected' && live && !query.isError}
+          >
+            {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.source.toUpperCase()}
           </div>
-          <div>
-            <strong>{active}</strong>
-            <span>Observers*</span>
-          </div>
-          <div>
-            <strong>{data.siteStats.receptionsPerMinute}</strong>
-            <span>Rx/min*</span>
-          </div>
-        </div>
-        <div
-          className="connection"
-          data-online={data.source === 'connected' && live && !query.isError}
-        >
-          {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.source.toUpperCase()}
-        </div>
-      </header>
-      {!prefs.kiosk && activityOpen && (
-        <aside className="activity" aria-label="Radio activity">
-          <div className="panel-heading">
-            <h2>Radio activity</h2>
-            <button
-              type="button"
-              aria-label="Close radio activity"
-              onClick={() => setActivityOpen(false)}
-            >
-              ×
-            </button>
-          </div>
-          <p className="muted">Upstream feed · all subscribed observers</p>
-          {data.recent.length ? (
-            data.recent.slice(0, 7).map((p) => (
-              <div className="event" key={p.id}>
-                <span>
-                  {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
-                </span>
-                <small>
-                  {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}
-                  {p.rssi === null ? 'RSSI —' : p.rssi + ' dBm'}
-                </small>
-              </div>
-            ))
-          ) : (
-            <p className="muted">Waiting for observer traffic</p>
-          )}
-        </aside>
+        </header>
       )}
-      {(() => {
-        const focus = resolveFocus(
-          data.nodes,
-          data.observers,
-          data.recent,
-          prefs.selected,
-          data.site,
-        )
-        return focus ? (
-          <FocusCard
-            focus={focus}
-            now={data.generatedAt}
-            onClose={() => select(null)}
-            links={data.qualityLinks ?? data.links}
-            nodes={data.nodes}
-          />
-        ) : null
-      })()}
-      {!data.nodes.length && (
+      {!hidden && !data.nodes.length && (
         <div className="empty">
           No mapped infrastructure yet.
           <br />
           <small>Waiting for signed adverts or configured observer locations.</small>
         </div>
       )}
-      <footer>
-        <div className="legend">
-          <div className="quality-legend" aria-label="Link SNR quality">
-            {QUALITY_COLORS.map((color, i) => (
-              <span key={color} style={{color}}>
-                ■ {QUALITY_LABELS[i]}
-              </span>
-            ))}
-            <span style={{color: '#fff1ca'}}>■ Packet</span>
-          </div>
-          <small>
-            {prefs.linkMode === 'quality' ? 'Network quality' : 'Live traffic'} · SNR (dB), 24h
-            received-packet mean or last reported neighbor SNR · Gray = unknown
-          </small>
-          <small>
-            * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
-            observers · Illustrative links
-          </small>
-        </div>
-        <div className="controls">
-          {!prefs.kiosk &&
-            (['labels', 'traffic', 'orbit'] as const).map((n) => (
-              <button type="button" key={n} onClick={() => toggle(n)} aria-pressed={prefs[n]}>
-                {n}
-              </button>
-            ))}
-          {!prefs.kiosk && (
-            <>
-              <button
-                type="button"
-                aria-expanded={activityOpen}
-                onClick={() => setActivityOpen((open) => !open)}
-              >
-                Activity
-              </button>
-              <button
-                type="button"
-                aria-expanded={settingsOpen}
-                onClick={() => setSettingsOpen((open) => !open)}
-              >
-                Settings
-              </button>
-            </>
-          )}
-          {!prefs.kiosk && settingsOpen && (
-            <section className="settings-panel" aria-label="Map settings">
-              <div className="panel-heading">
-                <h2>Map settings</h2>
-                <button
-                  type="button"
-                  aria-label="Close map settings"
-                  onClick={() => setSettingsOpen(false)}
-                >
-                  ×
-                </button>
-              </div>
-              <label>Link display</label>
-              <select
-                aria-label="Link display"
-                value={prefs.linkMode}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      linkMode: event.target.value === 'quality' ? 'quality' : 'traffic',
-                    }),
-                    replace: true,
-                  })
-                }
-              >
-                <option value="traffic">Live traffic</option>
-                <option value="quality">Network quality (24h)</option>
-              </select>
-              <label>Packet animation</label>
-              <select
-                aria-label="Packet animation"
-                value={prefs.packetDisplay}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value),
-                    }),
-                    replace: true,
-                  })
-                }
-              >
-                <option value="auto">3D models / outlined pulses</option>
-                <option value="pulse">Outlined pulses only</option>
-                <option value="off">Off (keep links)</option>
-              </select>
-              <label>Packet size</label>
-              <select
-                aria-label="Packet size"
-                value={prefs.packetSize}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, packetSize: Number(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                <option value={3}>Small (40 px peak)</option>
-                <option value={6}>Normal (64 px peak)</option>
-                <option value={12}>Large (96 px peak)</option>
-              </select>
-              <label>Graphics quality</label>
-              <select
-                aria-label="Graphics quality"
-                value={effectiveMapConfig?.quality ?? 'performance'}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, quality: qualitySchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {qualitySchema.options.map((quality) => (
-                  <option key={quality}>{quality}</option>
-                ))}
-              </select>
-              <label>Terrain</label>
-              <select
-                aria-label="Terrain detail"
-                disabled={!mapSettings.data?.terrainEnabled}
-                value={prefs.terrain === undefined ? 'auto' : String(prefs.terrain)}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      terrain:
-                        event.target.value === 'auto' ? undefined : event.target.value === 'true',
-                    }),
-                    replace: true,
-                  })
-                }
-              >
-                <option value="auto">Profile default</option>
-                <option value="false">Flat map</option>
-                <option value="true">Real 3D terrain</option>
-              </select>
-              <label>Lighting</label>
-              <select
-                aria-label="Lighting theme"
-                value={prefs.theme}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, theme: themeSchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {themeSchema.options.map((theme) => (
-                  <option key={theme}>{theme}</option>
-                ))}
-              </select>
-            </section>
-          )}
-          {!prefs.kiosk && data.nodes.length > 0 && (
-            <select
-              aria-label="Select station"
-              value={prefs.selected ?? ''}
-              onChange={(event) => select(event.target.value || null)}
+      {!hidden && (
+        <footer>
+          <div className="controls">
+            <button
+              type="button"
+              className="retro-button"
+              title="Station labels"
+              aria-label="labels"
+              onClick={() => toggle('labels')}
+              aria-pressed={prefs.labels}
             >
-              <option value="">Select station…</option>
-              {data.nodes
-                .filter((node) => node.lat != null && node.lon != null)
-                .map((node) => (
-                  <option key={node.id} value={node.id}>
-                    {node.name}
-                  </option>
-                ))}
-            </select>
-          )}
-          <button type="button" onClick={prefs.kiosk ? exitKiosk : () => toggle('kiosk')}>
-            {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
-          </button>
-          <div className="map-fullscreen" ref={setFullscreenHost} />
-        </div>
-        <div className="map-meta" ref={setCreditsHost} />
-      </footer>
+              <RetroIcon name="labels" />
+            </button>
+            {!lockedScope && (
+              <button
+                type="button"
+                className="retro-button"
+                title="Select regions"
+                aria-label="Select regions"
+                aria-expanded={regionsOpen}
+                onClick={() => {
+                  setSettingsOpen(false)
+                  setRegionsOpen(true)
+                }}
+              >
+                <RetroIcon name="regions" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="retro-button"
+              title="Settings"
+              aria-label="Settings"
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen((open) => !open)}
+            >
+              <RetroIcon name="settings" />
+            </button>
+            {settingsOpen && (
+              <section className="settings-panel" aria-label="Map settings">
+                <div className="panel-heading">
+                  <h2>Map settings</h2>
+                  <button
+                    type="button"
+                    className="retro-button"
+                    title="Close map settings"
+                    aria-label="Close map settings"
+                    onClick={() => setSettingsOpen(false)}
+                  >
+                    <RetroIcon name="close" />
+                  </button>
+                </div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={prefs.packetNames}
+                    onChange={() => toggle('packetNames')}
+                  />
+                  Packet names and addresses
+                </label>
+                {mapSettings.data?.publicChatEnabled && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.publicChat}
+                      onChange={() => toggle('publicChat')}
+                    />
+                    Public channel text (reported sender)
+                  </label>
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={prefs.nodeReactions}
+                    onChange={() => toggle('nodeReactions')}
+                  />
+                  Station activity lights
+                </label>
+                <label>Graphics quality</label>
+                <select
+                  aria-label="Graphics quality"
+                  value={effectiveMapConfig?.quality ?? 'performance'}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({...old, quality: qualitySchema.parse(event.target.value)}),
+                      replace: true,
+                    })
+                  }
+                >
+                  {qualitySchema.options.map((quality) => (
+                    <option key={quality}>{quality}</option>
+                  ))}
+                </select>
+                <label>Lighting</label>
+                <select
+                  aria-label="Lighting theme"
+                  value={theme}
+                  onChange={(event) =>
+                    void navigate({
+                      search: (old) => ({...old, theme: themeSchema.parse(event.target.value)}),
+                      replace: true,
+                    })
+                  }
+                >
+                  {themeSchema.options.map((theme) => (
+                    <option key={theme}>{theme}</option>
+                  ))}
+                </select>
+              </section>
+            )}
+            <button
+              type="button"
+              className="retro-button"
+              aria-label="Freeze view"
+              title="Freeze view (tap anywhere to explore)"
+              onClick={freezeView}
+            >
+              <RetroIcon name="freeze" />
+            </button>
+            <button
+              type="button"
+              className="retro-button"
+              aria-label="Resume presentation"
+              title="Resume presentation"
+              onClick={resumePresentation}
+            >
+              <RetroIcon name="play" />
+            </button>
+          </div>
+        </footer>
+      )}
+      {!hidden && regionsOpen && !lockedScope && (
+        <RegionPicker
+          items={catalog.data?.items ?? []}
+          selection={scope || catalog.data?.defaultSelection || 'all'}
+          ready={catalog.data?.ready ?? false}
+          onApply={applyRegions}
+          onClose={() => setRegionsOpen(false)}
+        />
+      )}
+      <div className="map-meta" ref={setCreditsHost} />
+      {frozen && (
+        <button
+          type="button"
+          className="frozen-wake"
+          aria-label="Return to explore"
+          onClick={() => setMode('explore')}
+        />
+      )}
     </main>
   )
 }

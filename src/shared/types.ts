@@ -1,4 +1,18 @@
+import type {RegionBoundary} from './regionBoundaries'
 export type Site = {name: string; lat: number; lon: number; radiusKm: number}
+export type StationDetails = {
+  radio?: string
+  minFirmwareVersion?: string
+  supportsMultibytePaths?: boolean
+  supportsMultibyteTraces?: boolean
+  meshmapper?: {
+    iata: string
+    fetchedAt?: number
+    carpeater?: boolean
+    defaultScope?: string
+    scopes?: string[]
+  }
+}
 export type Node = {
   id: string
   name: string
@@ -11,6 +25,7 @@ export type Node = {
   assoc?: string | null
   /** Associated observer keys for a primary node radio. */
   observerIds?: string[]
+  details?: StationDetails
 }
 /**
  * Independently derived display state. A node not heard recently is stale,
@@ -81,6 +96,16 @@ export type SiteStats = {
   liveObservers: number
   receptionsPerMinute: number
 }
+/** End-to-end identity evidence, independent of the displayed radio leg.
+ * null means conflicting attribution; undefined means no usable evidence. */
+export type PacketIdentity = {id: string; name?: string; evidence: 'origin' | 'resolved'}
+export type PacketMetadata = {
+  updatedAt: number
+  sender?: PacketIdentity | null
+  recipient?: PacketIdentity | null
+  publicMessage?: {channel: 'Public'; sender?: string; preview: string} | null
+}
+
 /** One identifiable, geographically attributable packet leg; not a link refresh. */
 export type TrafficEvent = {
   id: string
@@ -91,18 +116,44 @@ export type TrafficEvent = {
   confidence: Link['confidence']
   /** Previous consecutive resolved hop of the same packet, if available. */
   previousId?: string
+  packetRef?: string
+  metadata?: PacketMetadata
   /** MeshDisplay receipt time for a genuine live WebSocket observation. */
   receivedAt?: number
 }
+/** Historical, scoped observations. Never inserted into the live timeline. */
+export type PacketHighlight = {
+  kind: 'distance' | 'observers'
+  packetRef: string
+  heardAt: number
+  payloadType: number | null
+  distanceKm: number
+  observerCount: number
+  observerIds: string[]
+  route: {from: string; to: string}[]
+  /** Distinct contiguous, resolved segments from each recorded reception. */
+  observationRoutes?: {observerId: string; route: {from: string; to: string}[]}[]
+  sampled: boolean
+  source?: 'beacon' | 'sqlite'
+}
+
+/** Ranked upstream activity, not a local RF transmission counter. */
+export type DirectorSubject = {nodeId: string; kind: 'node' | 'observer'; observations: number}
+
 export type Snapshot = {
   version: number
   site: Site
+  boundaries?: RegionBoundary[]
+  boundaryFallbackIds?: string[]
+  publicMessages?: {ref: string; firstHeard: number; sender?: string; preview: string}[]
   source: 'unconfigured' | 'connecting' | 'connected' | 'offline'
   nodes: Node[]
   observers: Observer[]
   recent: Reception[]
   links: Link[]
   trafficEvents?: TrafficEvent[]
+  highlights?: PacketHighlight[]
+  directorSubjects?: DirectorSubject[]
   /** Client-only live delivery clock, separate from snapshot generation. */
   trafficGeneratedAt?: number
   qualityLinks?: Link[]

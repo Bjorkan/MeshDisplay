@@ -36,6 +36,7 @@ const {
   upsertObservers,
   upsertPackets,
   insertObservations,
+  liveTrafficEvents,
   replaceNeighbors,
   resolveObserverUuid,
   setObserverNode,
@@ -699,4 +700,95 @@ test('traffic event batches retain different packets on the same geographic link
   expect(events.every((event) => event.from === R1 && event.to === obsA)).toBe(true)
   expect(s.links.filter((link) => link.from === R1 && link.to === obsA)).toHaveLength(1)
   expect(parseSnapshot(JSON.parse(JSON.stringify(s))).trafficEvents).toEqual(s.trafficEvents!)
+})
+
+test('regional snapshots and live events use actual reception IATA, including a roaming observer', () => {
+  const west = 'ab'.repeat(32)
+  const east = 'ba'.repeat(32)
+  const t = Date.now()
+  upsertNodes([
+    nodeRow(
+      beaconNode({
+        publicKey: west,
+        iatas: [
+          {iata: 'JKG', lastHeard: t},
+          {iata: 'STO', lastHeard: t},
+        ],
+      }),
+    ),
+    nodeRow(
+      beaconNode({
+        publicKey: east,
+        lat: 59.3,
+        lng: 18.1,
+        iatas: [{iata: 'STO', lastHeard: t}],
+      }),
+    ),
+  ])
+  const base = {
+    serverId: null,
+    time: t,
+    observerId: obsA,
+    kind: 4,
+    route: 'F',
+    hops: 0,
+    hashSize: 2,
+    rssi: -80,
+    snr: 8,
+    senderId: west,
+    lastHop: null,
+    resolvedSource: null,
+    resolvedConfidence: null,
+    live: true,
+    receivedAt: t,
+  }
+  const jkg = {...base, packetHash: 'ab'.repeat(8), iata: 'JKG'}
+  const sto = {...base, snr: -12, packetHash: 'ba'.repeat(8), iata: 'STO'}
+  insertObservations([jkg, sto])
+  const a = snapshot('connected', false, 'JKG')
+  const b = snapshot('connected', false, 'STO')
+  const both = snapshot('connected', false, 'JKG,STO')
+  expect(a.nodes.some((n) => n.id === east)).toBe(false)
+  expect(a.qualityLinks?.find((link) => [link.from, link.to].includes(west))?.quality?.snr).toBe(8)
+  expect(b.qualityLinks?.find((link) => [link.from, link.to].includes(west))?.quality?.snr).toBe(
+    -12,
+  )
+  expect(a.directorSubjects).toBeUndefined()
+  expect(b.nodes.some((n) => n.id === east)).toBe(true)
+  expect(a.recent.some((r) => r.packetHash === jkg.packetHash)).toBe(true)
+  expect(a.recent.some((r) => r.packetHash === sto.packetHash)).toBe(false)
+  expect(b.recent.some((r) => r.packetHash === sto.packetHash)).toBe(true)
+  expect(b.recent.some((r) => r.packetHash === jkg.packetHash)).toBe(false)
+  expect(
+    both.recent.filter((r) => r.packetHash === jkg.packetHash || r.packetHash === sto.packetHash),
+  ).toHaveLength(2)
+  expect(a.trafficEvents?.some((r) => r.packetRef?.startsWith(sto.packetHash))).toBe(false)
+  expect(b.trafficEvents?.some((r) => r.packetRef?.startsWith(jkg.packetHash))).toBe(false)
+  expect(
+    liveTrafficEvents([jkg, sto], a.nodes, t, 'JKG').map((r) => r.packetRef?.split('@')[0]),
+  ).toEqual([jkg.packetHash])
+})
+
+test('MeshMapper enrichment is optional, persisted and filtered by its own IATA', () => {
+  const id = 'ef'.repeat(32)
+  upsertNodes([
+    nodeRow(
+      beaconNode({
+        publicKey: id,
+        iatas: [
+          {iata: 'JKG', lastHeard: NOW},
+          {iata: 'GOT', lastHeard: NOW},
+        ],
+        radio: '869.618,62.5,8',
+        meshmapper: {iata: 'JKG', scopes: [{scope: 'se-jkp'}]},
+      }),
+    ),
+  ])
+  upsertNodes([nodeRow(beaconNode({publicKey: id, iatas: [{iata: 'JKG', lastHeard: NOW}]}))])
+  expect(snapshot('connected', false, 'JKG').nodes.find((n) => n.id === id)?.details).toMatchObject(
+    {radio: '869.618,62.5,8', meshmapper: {iata: 'JKG', scopes: ['se-jkp']}},
+  )
+  expect(
+    snapshot('connected', false, 'GOT').nodes.find((n) => n.id === id)?.details?.meshmapper,
+  ).toBeUndefined()
 })

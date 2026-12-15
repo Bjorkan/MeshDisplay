@@ -1,18 +1,18 @@
 /** The deliberately limited miniature palette, applied in the chunk worker. */
 export const RETRO_PALETTE = {
-  ground: '#83a477',
-  meadow: '#a4ba91',
-  woodland: '#497556',
-  park: '#8fb087',
-  settlement: '#b3b0aa',
-  industry: '#a0a1a0',
-  water: '#3e7893',
-  road: '#c6c5c1',
-  mainRoad: '#e0e0dc',
-  footprint: '#918b84',
+  ground: '#76a47f',
+  meadow: '#94ba9b',
+  woodland: '#42765a',
+  park: '#85af92',
+  settlement: '#b0b4b6',
+  industry: '#9fa4a8',
+  water: '#377c9c',
+  road: '#c5c9cc',
+  mainRoad: '#e0e3e5',
+  footprint: '#8a8e92',
 } as const
 
-export const BUILDING_COLORS = ['#c7beb2', '#b2a79c', '#b48e80', '#a5aba8'] as const
+export const BUILDING_COLORS = ['#c4c7c9', '#a8aeb4', '#b08e85', '#a4abb0'] as const
 const rgb = Object.values(RETRO_PALETTE).map((hex) => [
   Number.parseInt(hex.slice(1, 3), 16),
   Number.parseInt(hex.slice(3, 5), 16),
@@ -63,6 +63,40 @@ export type RetroBuilding = {
 }
 type Point = {x: number; y: number}
 
+// A concave footprint must not become a box spanning the courtyard or street.
+function containsPoint(ring: Point[], x: number, y: number) {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i],
+      b = ring[j]
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+
+// Does a polygon edge enter the open interior of a rectangle? The small
+// inset permits exact boundary contact without treating it as an overlap.
+function crossesInterior(a: Point, b: Point, x: number, y: number, w: number, h: number) {
+  const epsilon = 1e-10
+  let lo = 0,
+    hi = 1
+  for (const [start, delta, min, max] of [
+    [a.x, b.x - a.x, x - w + epsilon, x + w - epsilon],
+    [a.y, b.y - a.y, y - h + epsilon, y + h - epsilon],
+  ]) {
+    if (Math.abs(delta) < epsilon) {
+      if (start <= min || start >= max) return false
+      continue
+    }
+    const t0 = (min - start) / delta,
+      t1 = (max - start) / delta
+    lo = Math.max(lo, Math.min(t0, t1))
+    hi = Math.min(hi, Math.max(t0, t1))
+    if (lo >= hi) return false
+  }
+  return hi > lo
+}
+
 /** Oriented rectangle from the longest footprint edge, with quantized
  * dimensions. Keep the centre geographic, rather than snapping its location. */
 export function retroBuilding(
@@ -110,9 +144,36 @@ export function retroBuilding(
   const w = (maxX - minX) * size
   const d = (maxZ - minZ) * size
   if (!Number.isFinite(w + d) || Math.min(w, d) < 0.75) return null
-  const snap = (metres: number) => Math.max(2, Math.round(metres / 2) * 2)
-  const width = snap(Math.min(w, d, size * 0.85))
-  const depth = snap(Math.min(Math.max(w, d), size * 0.85))
+  // Never round beyond the footprint. A small inward margin avoids shared
+  // coplanar walls between terraced houses. Keep the centre geographic.
+  const snap = (metres: number) => Math.max(0.75, Math.floor((metres + 1e-7) / 2) * 2)
+  const ring = rings[0].map((p) => ({x: cos * p.x - sin * p.y, y: sin * p.x + cos * p.y}))
+  if (!containsPoint(ring, x, z)) return null
+  let fittedW = 0,
+    fittedD = 0
+  for (const factor of [1, 0.85, 0.7, 0.55, 0.4, 0.25]) {
+    const a = Math.min(w * factor, snap(w * factor), size * 0.85) * 0.99
+    const b = Math.min(d * factor, snap(d * factor), size * 0.85) * 0.99
+    if (Math.min(a, b) < 0.7) break
+    const hw = a / size / 2,
+      hd = b / size / 2
+    if (ring.some((p, i) => crossesInterior(p, ring[(i + 1) % ring.length], x, z, hw, hd))) continue
+    // Do not let clipped/buffered MVT features overlap their neighbouring
+    // tile's independent instances. The original ground footprint remains.
+    const corners = [-hw, hw].flatMap((dx) =>
+      [-hd, hd].map((dz) => ({
+        u: u + cos * dx + sin * dz,
+        v: v - sin * dx + cos * dz,
+      })),
+    )
+    if (corners.some((p) => p.u < 0 || p.u > 1 || p.v < 0 || p.v > 1)) continue
+    fittedW = a
+    fittedD = b
+    break
+  }
+  if (!fittedW || !fittedD) return null
+  const width = Math.min(fittedW, fittedD)
+  const depth = Math.max(fittedW, fittedD)
   const rawHeight = Number(properties.render_height)
   const height = Math.min(
     99,
@@ -133,7 +194,7 @@ export function retroBuilding(
     width: width / size,
     depth: depth / size,
     height,
-    rotation: angle + (w > d ? Math.PI / 2 : 0),
+    rotation: angle + (fittedW > fittedD ? Math.PI / 2 : 0),
     roof,
     color,
   }
@@ -186,4 +247,62 @@ export function outerRings(rings: Point[][]): Point[][] {
     if (!sign) sign = Math.sign(area)
     return Math.sign(area) === sign
   })
+}
+
+type BuildingBounds = {
+  building: RetroBuilding
+  axes: [Point, Point]
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+function bounds(building: RetroBuilding): BuildingBounds {
+  const c = Math.cos(building.rotation),
+    s = Math.sin(building.rotation)
+  const hx = (Math.abs(c) * building.width) / 2 + (Math.abs(s) * building.depth) / 2
+  const hy = (Math.abs(s) * building.width) / 2 + (Math.abs(c) * building.depth) / 2
+  return {
+    building,
+    axes: [
+      {x: c, y: -s},
+      {x: s, y: c},
+    ],
+    minX: building.u - hx,
+    maxX: building.u + hx,
+    minY: building.v - hy,
+    maxY: building.v + hy,
+  }
+}
+function intersects(a: BuildingBounds, b: BuildingBounds) {
+  if (a.maxX <= b.minX || b.maxX <= a.minX || a.maxY <= b.minY || b.maxY <= a.minY) return false
+  const dx = a.building.u - b.building.u,
+    dy = a.building.v - b.building.v
+  const radius = (box: BuildingBounds, axis: Point) =>
+    (Math.abs(axis.x * box.axes[0].x + axis.y * box.axes[0].y) * box.building.width +
+      Math.abs(axis.x * box.axes[1].x + axis.y * box.axes[1].y) * box.building.depth) /
+    2
+  return [...a.axes, ...b.axes].every(
+    (axis) => Math.abs(dx * axis.x + dy * axis.y) < radius(a, axis) + radius(b, axis) - 1e-10,
+  )
+}
+
+/** Remove duplicate/overlapping approximations from OSM building parts.
+ * Keep the existing neighbourhood/size fairness, with bounded spatial bins
+ * and at most three candidate attempts per instance budget. */
+export function nonOverlappingBuildings(buildings: RetroBuilding[], limit: number) {
+  const cells: BuildingBounds[][] = Array.from({length: 16 * 16}, () => [])
+  const chosen: RetroBuilding[] = []
+  const cell = (n: number) => Math.max(0, Math.min(15, Math.floor(n * 16)))
+  for (const building of chooseBuildings(buildings, limit * 3)) {
+    const box = bounds(building)
+    const bins: BuildingBounds[][] = []
+    for (let y = cell(box.minY); y <= cell(box.maxY); y++)
+      for (let x = cell(box.minX); x <= cell(box.maxX); x++) bins.push(cells[y * 16 + x])
+    if (bins.some((bin) => bin.some((other) => intersects(box, other)))) continue
+    chosen.push(building)
+    for (const bin of bins) bin.push(box)
+    if (chosen.length >= limit) break
+  }
+  return chosen
 }

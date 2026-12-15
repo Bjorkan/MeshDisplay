@@ -16,7 +16,6 @@ jobs:
     timeout-minutes: 12
     env:
       BEACON_URL: ''
-      TERRAIN_ENABLED: 'true'
       VECTOR_ENABLED: 'true'
       MAP_DEM_URL: http://127.0.0.1:3001/dem.json
       MAP_VECTOR_URL: http://127.0.0.1:3001/vector.json
@@ -50,6 +49,7 @@ jobs:
           curl --retry 30 --retry-all-errors --retry-delay 1 --max-time 3 -fsS http://127.0.0.1:3000/healthz
           set -o pipefail
           bun run ui:regression 2>&1 | tee ui-regression-artifacts/browser.log
+          UI_SOAK_DURATION_MS=30000 UI_SOAK_INTERVAL_MS=2000 UI_SOAK_RECONNECT_MS=10000 UI_SOAK_SOFTWARE=true UI_ARTIFACT_DIR=ui-regression-artifacts/soak bun run ui:soak 2>&1 | tee ui-regression-artifacts/soak.log
       - name: Upload regression logs
         id: upload
         if: always()
@@ -61,5 +61,7 @@ jobs:
             ui-regression-artifacts/*.json
             ui-regression-artifacts/*.html
             ui-regression-artifacts/*.png
+            ui-regression-artifacts/soak/*.json
+            ui-regression-artifacts/soak/*.ndjson
           if-no-files-found: warn
           retention-days: 14

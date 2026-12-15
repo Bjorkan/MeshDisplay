@@ -1,4 +1,5 @@
 import {config, site} from '../config'
+import {regionCatalog, updateRegionCatalog, updateRegionBoundary} from '../regions'
 import {withinRadius} from '../../src/shared/geo'
 import {
   insertObservations,
@@ -7,6 +8,8 @@ import {
   readPollWatermark,
   savePollWatermark,
   nodeRow,
+  nodeDetails,
+  storeNodeDetails,
   observerRow,
   packetRow,
   resolveNodeUuid,
@@ -31,6 +34,10 @@ import {
 } from '../diagnostics'
 import {createBeaconClient, BeaconHttpError, type FetchFn} from './client'
 import {startBeaconStream} from './stream'
+import {approvedPublicChannel, packetMetadata} from './packetMetadata'
+import type {BeaconChannel} from './types'
+import {packetReference} from '../../src/shared/packetMetadata'
+import {highlightProvider} from './highlightProvider'
 import type {
   BeaconDetailObservation,
   BeaconNode,
@@ -101,6 +108,7 @@ export function adaptWsObservation(
     serverId: null,
     packetHash: e.packetHash.toLowerCase(),
     time: e.observation.heardAt,
+    iata: e.observation.iata,
     observerId: observerPublicKey.toLowerCase(),
     kind: e.packet.payloadType,
     route: e.packet.routeType === 2 || e.packet.routeType === 3 ? 'D' : 'F',
@@ -142,6 +150,7 @@ export function adaptDetailObservation(
     serverId: o.id,
     packetHash: packetHash.toLowerCase(),
     time: o.heardAt,
+    iata: o.iata,
     observerId: observerPublicKey.toLowerCase(),
     kind,
     route,
@@ -169,6 +178,7 @@ export function adaptNodeUpdate(u: {
   lng?: number | null
   lastSeen?: number | null
   lastAdvertAt?: number | null
+  iatas?: BeaconNode['iatas']
 }): NodeRow | null {
   if (!u.publicKey || !FULL_KEY.test(u.publicKey)) return null
   const previous = knownNode(u.publicKey.toLowerCase())
@@ -184,7 +194,7 @@ export function adaptNodeUpdate(u: {
     lastSeen: seen,
     lastAdvertAt: u.lastAdvertAt ?? (previous ? previous.advertTs * 1000 : seen),
     firstSeen: seen,
-    iatas: [],
+    iatas: u.iatas ?? [],
     isObserver: false,
     knownNeighborCount: 0,
     stale: false,
@@ -235,6 +245,7 @@ export function startBeaconSync(
     fetchFn?: FetchFn
     pollIntervalMs?: number
     onLiveRows?: (rows: ObservationRow[]) => void
+    allRegions?: boolean
   },
 ) {
   const enabled = config.BEACON_URL !== ''
@@ -252,10 +263,18 @@ export function startBeaconSync(
       lastPollAt: null,
       diagnostics: readDiagnostics(),
     })
-    return {state: () => 'unconfigured' as const, details, stop: async () => {}}
+    return {
+      state: () => 'unconfigured' as const,
+      details,
+      ensureBorders: () => {},
+      stop: async () => {},
+    }
   }
 
-  const iatas = parseIatas(config.BEACON_IATAS)
+  const iatas =
+    overrides?.allRegions || /^(all|\*)$/i.test(config.BEACON_IATAS.trim())
+      ? []
+      : parseIatas(config.BEACON_IATAS)
   const checkpointKey = JSON.stringify([config.BEACON_URL, [...iatas].sort()])
   lastPollAt = readPollWatermark(checkpointKey) ?? Date.now() - 600000
   savePollWatermark(checkpointKey, lastPollAt)
@@ -266,6 +285,48 @@ export function startBeaconSync(
     fetchFn: overrides?.fetchFn,
   })
 
+  const borderDue = new Map<string, number>()
+  const borderQueue = new Set<string>()
+  let fetchingBorders = false
+  async function fetchBorders() {
+    if (fetchingBorders || stopping) return
+    fetchingBorders = true
+    try {
+      for (const code of borderQueue) {
+        borderQueue.delete(code)
+        if (stopping) break
+        borderDue.set(code, Date.now() + 10 * 60000)
+        try {
+          const feature = await client.getIataBorder(code)
+          if (stopping) break
+          updateRegionBoundary(code, feature?.geometry ?? null)
+          borderDue.set(code, Date.now() + 86400000)
+          onChange()
+        } catch (error) {
+          if (error instanceof BeaconHttpError && error.status === 404) {
+            updateRegionBoundary(code, null)
+            borderDue.set(code, Date.now() + 86400000)
+            onChange()
+          } else if (error instanceof BeaconHttpError && error.status === 429) {
+            borderDue.set(code, Date.now() + Math.max(600, error.retryAfterSec ?? 0) * 1000)
+            break
+          }
+        }
+      }
+    } finally {
+      fetchingBorders = false
+    }
+  }
+  function ensureBorders(scope: string) {
+    if (!scope || scope === 'all' || stopping) return
+    for (const code of scope.split(',')) {
+      if (/^[A-Z0-9]{3}$/.test(code) && (borderDue.get(code) ?? 0) <= Date.now()) {
+        borderQueue.add(code)
+        borderDue.set(code, Date.now() + 600000)
+      }
+    }
+    void fetchBorders()
+  }
   // UUID (Beacon row id) -> public key, seeded from the database on boot.
   const observerKeys = new Map<string, string>()
   const pendingObserverEvents: {uuid: string; resolve: (key: string) => void}[] = []
@@ -273,6 +334,99 @@ export function startBeaconSync(
 
   const queue: ObservationRow[] = []
   let consecutiveDbFailures = 0
+  const lookupName = (id: string) => knownNode(id)?.name
+  const detailQueue = new Map<string, {hash: string; queuedAt: number}>()
+  const detailSeen = new Map<string, number>()
+  let enriching = false
+  let enrichNotBefore = 0
+  let publicChannel: BeaconChannel | undefined
+  let publicVerifiedAt = 0
+  let publicNotBefore = 0
+
+  // One bounded, coalesced metadata lookup per recent packet occurrence.
+  // Share the existing HTTP client's rate limit and in-flight requests.
+  function queueMetadata(row: ObservationRow) {
+    const ref = packetReference(row.packetHash, row.time)
+    const now = Date.now()
+    if (!ref || Math.abs(now - row.time) > 30000 || detailSeen.has(ref)) return
+    if (detailQueue.size >= 64) return
+    detailSeen.set(ref, now)
+    detailQueue.set(ref, {hash: row.packetHash, queuedAt: now})
+  }
+  async function enrichMetadata() {
+    if (stopping || enriching || polling || Date.now() < enrichNotBefore) return
+    const now = Date.now()
+    for (const [ref, at] of detailSeen) if (now - at > 90000) detailSeen.delete(ref)
+    for (const [ref, item] of detailQueue) {
+      detailQueue.delete(ref)
+      if (now - item.queuedAt > 15000) continue
+      enriching = true
+      try {
+        const detail = await client.getPacketDetail(item.hash)
+        if (!stopping && detail.packetHash.toLowerCase() === item.hash.toLowerCase()) {
+          packetMetadata.detail(detail, lookupName, resolveNodeUuid)
+          onChange()
+        }
+      } catch (error) {
+        enrichNotBefore =
+          Date.now() +
+          (error instanceof BeaconHttpError && error.status === 429
+            ? Math.max(1000, (error.retryAfterSec ?? 5) * 1000)
+            : 5000)
+      } finally {
+        enriching = false
+      }
+      break
+    }
+  }
+
+  async function enrichPublicMessages() {
+    const now = Date.now()
+    if (
+      stopping ||
+      polling ||
+      enriching ||
+      now < publicNotBefore ||
+      !packetMetadata.hasRecentGroups(now)
+    )
+      return
+    enriching = true
+    publicNotBefore = now + 1500
+    try {
+      if (!publicChannel || now - publicVerifiedAt > 60000) {
+        const explicit = config.PUBLIC_CHAT_CHANNEL_ID
+        const candidates = explicit
+          ? [await client.getChannel(explicit)]
+          : await client.listPublicChannels().then((page) => (page.hasMore ? [] : page.items))
+        const approved = candidates.filter((channel) =>
+          approvedPublicChannel(channel, explicit || channel.id),
+        )
+        publicVerifiedAt = Date.now()
+        publicChannel = approved.length === 1 ? approved[0] : undefined
+        if (!publicChannel) {
+          publicNotBefore = Date.now() + 60000
+          return
+        }
+      }
+      const messages = await client.listChannelMessages(
+        publicChannel.id,
+        iatas.length ? iatas.join(',') : undefined,
+      )
+      if (
+        !stopping &&
+        packetMetadata.publicMessages(publicChannel, publicChannel.id, messages.items)
+      )
+        onChange()
+    } catch (error) {
+      publicNotBefore =
+        Date.now() +
+        (error instanceof BeaconHttpError && error.status === 429
+          ? Math.max(1000, (error.retryAfterSec ?? 5) * 1000)
+          : 15000)
+    } finally {
+      enriching = false
+    }
+  }
 
   function flush() {
     if (!queue.length) return
@@ -296,6 +450,7 @@ export function startBeaconSync(
     onChange()
     try {
       overrides?.onLiveRows?.(items)
+      for (const row of items) queueMetadata(row)
     } catch (error) {
       // Persisted rows remain available through snapshot recovery.
       console.error('Live traffic publication failed', error)
@@ -376,6 +531,7 @@ export function startBeaconSync(
         ? e.observation.observerPublicKey.toLowerCase()
         : (observerKeys.get(uuid) ?? resolveObserverKey(uuid))
     const row = key ? adaptWsObservation(e, key) : null
+    packetMetadata.observe(e, lookupName, resolveNodeUuid, receivedAt)
     if (row) {
       row.receivedAt = receivedAt
       const existing = resolveObserverKey(uuid)
@@ -426,11 +582,19 @@ export function startBeaconSync(
     void ensureObserverKey(uuid)
   }
 
+  let detailNodes: BeaconNode[] = []
+  let nodeDetailCursor = 0
+  let enrichingNodes = false
+  let nodeDetailNotBefore = 0
   let neighborNodes: BeaconNode[] = []
   let neighborCursor = 0
   let refreshingNeighbors = false
   let neighborNotBefore = 0
   function updateNeighborInventory(nodes: BeaconNode[]) {
+    detailNodes = nodes
+      .filter((n) => n.nodeTypeName === 'repeater' || n.nodeType === 2)
+      .sort((a, b) => a.id.localeCompare(b.id))
+    nodeDetailCursor %= Math.max(1, detailNodes.length)
     neighborNodes = nodes
       .filter(
         (n) =>
@@ -438,6 +602,33 @@ export function startBeaconSync(
       )
       .sort((a, b) => a.id.localeCompare(b.id))
     neighborCursor %= Math.max(1, neighborNodes.length)
+  }
+  async function refreshNodeDetails() {
+    if (
+      stopping ||
+      enrichingNodes ||
+      !detailNodes.length ||
+      Date.now() < Math.max(notBefore, nodeDetailNotBefore)
+    )
+      return
+    enrichingNodes = true
+    try {
+      // Bounded background directory enrichment, never an API call per frame.
+      for (let i = 0; i < Math.min(4, detailNodes.length) && !stopping; i++) {
+        const node = detailNodes[nodeDetailCursor++ % detailNodes.length]
+        const detail = await client.getNode(node.id)
+        if (stopping) return
+        if (detail.publicKey.toLowerCase() === node.publicKey.toLowerCase())
+          storeNodeDetails(node.publicKey.toLowerCase(), nodeDetails(detail))
+      }
+      onChange()
+    } catch (e) {
+      if (e instanceof BeaconHttpError && e.status === 429)
+        nodeDetailNotBefore = Date.now() + (e.retryAfterSec ?? 60) * 1000
+      noteRejected(classifyError(e))
+    } finally {
+      enrichingNodes = false
+    }
   }
   async function refreshNeighbors() {
     if (
@@ -475,7 +666,19 @@ export function startBeaconSync(
     }
   }
 
+  async function refreshRegions() {
+    try {
+      const rows = await client.listIatas()
+      if (!stopping) {
+        updateRegionCatalog(rows)
+        onChange()
+      }
+    } catch (error) {
+      noteRejected(classifyError(error))
+    }
+  }
   async function boot() {
+    if (overrides?.allRegions) await refreshRegions()
     try {
       const nodes = await client.collectNodes({
         iatas: iatas.length ? iatas.join(',') : undefined,
@@ -522,9 +725,12 @@ export function startBeaconSync(
       if (stopping) return
       const detail = await client.getPacketDetail(s.packetHash)
       if (stopping) return
+      if (detail.packetHash.toLowerCase() === s.packetHash.toLowerCase())
+        packetMetadata.detail(detail, lookupName, resolveNodeUuid)
       const route = s.routeType === 2 || s.routeType === 3 ? 'D' : 'F'
       const rows: ObservationRow[] = []
       for (const o of detail.observations) {
+        if (iatas.length && (!o.iata || !iatas.includes(o.iata.toUpperCase()))) continue
         let key = observerKeys.get(o.observerId) ?? resolveObserverKey(o.observerId)
         if (!key) {
           const d = await client.getObserver(o.observerId)
@@ -546,6 +752,8 @@ export function startBeaconSync(
       }
       if (rows.length) {
         insertObservations(rows)
+        for (const row of rows)
+          if (row.kind === 5) packetMetadata.observeGroup(row.packetHash, row.time)
         upsertPackets([
           packetRow(
             s,
@@ -699,26 +907,101 @@ export function startBeaconSync(
   })
 
   const flushTimer = setInterval(flush, FLUSH_INTERVAL_MS)
+  const metadataTimer = setInterval(() => {
+    if (Date.now() >= publicNotBefore && packetMetadata.hasRecentGroups())
+      void enrichPublicMessages()
+    else void enrichMetadata()
+  }, 1000)
+  const highlightTimer = setInterval(() => {
+    const highlightIatas = iatas.length ? iatas : regionCatalog().items.map((item) => item.iata)
+    if (stopping || polling || enriching || !highlightIatas.length) return
+    enriching = true
+    void highlightProvider
+      .step(
+        client,
+        highlightIatas.join(','),
+        (packet, detail) => {
+          const rows = []
+          for (const observation of detail.observations) {
+            if (!observation.iata || !highlightIatas.includes(observation.iata.toUpperCase()))
+              continue
+            const key =
+              observerKeys.get(observation.observerId) ?? resolveObserverKey(observation.observerId)
+            if (!key) continue
+            const row = adaptDetailObservation(
+              packet.packetHash,
+              packet.payloadType,
+              packet.routeType === 2 || packet.routeType === 3 ? 'D' : 'F',
+              detail.originPubkey ?? null,
+              key,
+              observation,
+            )
+            if (row)
+              rows.push({
+                ...row,
+                id: observation.id,
+                resolvedConfidence: row.resolvedConfidence ?? null,
+                resolvedPath: row.resolvedPath ?? null,
+              })
+            else
+              rows.push({
+                id: observation.id,
+                packetHash: packet.packetHash,
+                time: observation.heardAt,
+                iata: observation.iata,
+                observerId: key,
+                kind: packet.payloadType,
+                resolvedConfidence: observation.resolvedSource?.confidence ?? null,
+                hops: -1,
+                hashSize: 0,
+                senderId: null,
+                resolvedPath: null,
+              })
+          }
+          return rows
+        },
+        resolveNodeUuid,
+        resolveObserverKey,
+      )
+      .then((changed) => {
+        if (changed && !stopping) onChange()
+      })
+      .finally(() => {
+        enriching = false
+      })
+  }, 5000)
   const pollTimer = setInterval(
     () => void poll(),
     overrides?.pollIntervalMs ?? config.BEACON_POLL_INTERVAL_MS,
   )
   const nodeTimer = setInterval(() => void refreshNodes(), 10 * 60000)
   const observerTimer = setInterval(() => void refreshObservers(), 5 * 60000)
+  const regionTimer = overrides?.allRegions
+    ? setInterval(() => void refreshRegions(), 10 * 60000)
+    : undefined
 
   const neighborTimer = setInterval(() => void refreshNeighbors(), 2 * 60000)
+  const nodeDetailTimer = setInterval(() => void refreshNodeDetails(), 2 * 60000)
   void boot().then(() => {
     void poll()
     void refreshNeighbors()
+    void refreshNodeDetails()
   })
 
   async function stop() {
     stopping = true
     clearInterval(flushTimer)
+    clearInterval(metadataTimer)
+    clearInterval(highlightTimer)
+    highlightProvider.clear()
+    detailQueue.clear()
+    detailSeen.clear()
     clearInterval(pollTimer)
     clearInterval(nodeTimer)
     clearInterval(observerTimer)
+    clearInterval(regionTimer)
     clearInterval(neighborTimer)
+    clearInterval(nodeDetailTimer)
     flush()
     await stream.stop()
   }
@@ -733,6 +1016,7 @@ export function startBeaconSync(
       lastPollAt,
       diagnostics: readDiagnostics(),
     }),
+    ensureBorders,
     stop,
   }
 }

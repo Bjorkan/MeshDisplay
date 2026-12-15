@@ -6,6 +6,7 @@ import {
   DEFAULT_DEM_ATTRIBUTION,
   DEFAULT_VECTOR_ATTRIBUTION,
   mapConfigSchema,
+  TERRAIN_RELIEF,
   publicTileJsonUrl,
 } from '../src/shared/mapConfig'
 
@@ -18,6 +19,7 @@ const schema = z.object({
     .refine((v) => !v || /^https?:\/\//.test(v), 'Invalid Beacon URL'),
   BEACON_IATAS: z.string().default('JKG'),
   BEACON_API_KEY: z.string().default(''),
+  PUBLIC_CHAT_CHANNEL_ID: num(0, 0, 2147483647).pipe(z.number().int()),
   BEACON_TIMEOUT_MS: num(15000, 1000, 60000).pipe(z.number().int()),
   BEACON_POLL_INTERVAL_MS: num(60000, 15000, 600000).pipe(z.number().int()),
   MAP_QUALITY: qualitySchema.default('performance'),
@@ -29,15 +31,10 @@ const schema = z.object({
   MAP_VECTOR_URL: publicTileJsonUrl.default(DEFAULT_VECTOR_URL),
   MAP_DEM_ATTRIBUTION: z.string().max(512).default(''),
   MAP_VECTOR_ATTRIBUTION: z.string().max(512).default(''),
-  MAP_TERRAIN_EXAGGERATION: num(1, 0.5, 4),
-  TERRAIN_ENABLED: z
-    .string()
-    .default('true')
-    .transform((v) => !['', '0', 'false', 'no'].includes(v.toLowerCase()))
-    .pipe(z.boolean()),
   PORT: num(3000, 1, 65535).pipe(z.number().int()),
   DATA_DIR: z.string().default('./data'),
   SITE_NAME: z.string().default('MeshDisplay'),
+  SITE_TIME_ZONE: z.string().max(80).default(''),
   SITE_LAT: num(57.7826, -85, 85),
   SITE_LON: num(14.1618, -180, 180),
   SITE_RADIUS_KM: num(50, 1, 250),
@@ -47,7 +44,9 @@ const schema = z.object({
 export const config = schema.parse(process.env)
 export const mapConfig = mapConfigSchema.parse({
   quality: config.MAP_QUALITY,
-  terrainEnabled: config.TERRAIN_ENABLED,
+  publicChatEnabled: Boolean(config.BEACON_URL),
+  timeZone: config.SITE_TIME_ZONE,
+  terrainEnabled: true,
   vectorEnabled: config.VECTOR_ENABLED,
   demUrl: config.MAP_DEM_URL,
   vectorUrl: config.MAP_VECTOR_URL,
@@ -57,7 +56,7 @@ export const mapConfig = mapConfigSchema.parse({
   vectorAttribution:
     config.MAP_VECTOR_ATTRIBUTION ||
     (config.MAP_VECTOR_URL === DEFAULT_VECTOR_URL ? DEFAULT_VECTOR_ATTRIBUTION : ''),
-  exaggeration: config.MAP_TERRAIN_EXAGGERATION,
+  exaggeration: TERRAIN_RELIEF,
 })
 export const site = {
   name: config.SITE_NAME,

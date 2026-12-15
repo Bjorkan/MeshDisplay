@@ -1,3 +1,4 @@
+import {regionBoundarySchema} from './regionBoundaries'
 import {z} from 'zod'
 
 /**
@@ -26,6 +27,21 @@ const siteSchema = z.object({
   lon: z.number(),
   radiusKm: z.number(),
 })
+export const stationDetailsSchema = z.object({
+  radio: z.string().max(80).optional(),
+  minFirmwareVersion: z.string().max(80).optional(),
+  supportsMultibytePaths: z.boolean().optional(),
+  supportsMultibyteTraces: z.boolean().optional(),
+  meshmapper: z
+    .object({
+      iata: z.string().regex(/^[A-Z0-9]{3}$/),
+      fetchedAt: z.number().optional(),
+      carpeater: z.boolean().optional(),
+      defaultScope: z.string().max(80).optional(),
+      scopes: z.array(z.string().max(80)).max(12).optional(),
+    })
+    .optional(),
+})
 const nodeSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -38,6 +54,7 @@ const nodeSchema = z.object({
   assoc: z.string().nullable().optional(),
   /** Associated observer keys for a primary node radio. */
   observerIds: z.array(z.string()).optional(),
+  details: stationDetailsSchema.optional(),
 })
 const observerSchema = z.object({
   id: z.string(),
@@ -81,6 +98,24 @@ const linkSchema = z.object({
   trafficAt: z.number().nullable().optional(),
   payloadType: z.number().int().nullable().optional(),
 })
+const packetIdentitySchema = z.object({
+  id: z.string().regex(/^[0-9a-f]{64}$/i),
+  name: z.string().max(80).optional(),
+  evidence: z.enum(['origin', 'resolved']),
+})
+const packetMetadataSchema = z.object({
+  updatedAt: z.number(),
+  sender: packetIdentitySchema.nullable().optional(),
+  recipient: packetIdentitySchema.nullable().optional(),
+  publicMessage: z
+    .object({
+      channel: z.literal('Public'),
+      sender: z.string().max(80).optional(),
+      preview: z.string().max(120),
+    })
+    .nullable()
+    .optional(),
+})
 const trafficEventSchema = z.object({
   id: z.string(),
   from: z.string(),
@@ -89,6 +124,11 @@ const trafficEventSchema = z.object({
   payloadType: z.number().int().nullable(),
   confidence: z.enum(['inferred', 'direct-advert']),
   previousId: z.string().optional(),
+  packetRef: z
+    .string()
+    .regex(/^[0-9a-f]{16}@\d+$/i)
+    .optional(),
+  metadata: packetMetadataSchema.optional(),
   receivedAt: z.number().optional(),
 })
 export const trafficMessageSchema = z.object({
@@ -111,15 +151,62 @@ const siteStatsSchema = z.object({
   liveObservers: z.number(),
   receptionsPerMinute: z.number(),
 })
+export const packetHighlightSchema = z.object({
+  kind: z.enum(['distance', 'observers']),
+  packetRef: z.string().regex(/^[0-9a-f]{16}@\d+$/i),
+  heardAt: z.number(),
+  payloadType: z.number().int().nullable(),
+  distanceKm: z.number().nonnegative(),
+  observerCount: z.number().int().positive(),
+  observerIds: z.array(z.string()).max(500),
+  route: z
+    .array(z.object({from: z.string(), to: z.string()}))
+    .min(1)
+    .max(24),
+  observationRoutes: z
+    .array(
+      z.object({
+        observerId: z.string(),
+        route: z.array(z.object({from: z.string(), to: z.string()})).min(1),
+      }),
+    )
+    .optional(),
+  sampled: z.boolean(),
+  source: z.enum(['beacon', 'sqlite']).optional(),
+})
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
   site: siteSchema,
+  boundaries: z.array(regionBoundarySchema).max(256).optional(),
+  boundaryFallbackIds: z.array(z.string()).max(500).optional(),
+  publicMessages: z
+    .array(
+      z.object({
+        ref: z.string(),
+        firstHeard: z.number(),
+        sender: z.string().max(80).optional(),
+        preview: z.string().max(120),
+      }),
+    )
+    .max(100)
+    .optional(),
   source: z.enum(['unconfigured', 'connecting', 'connected', 'offline']),
   nodes: z.array(nodeSchema),
   observers: z.array(observerSchema),
   recent: z.array(receptionSchema),
   links: z.array(linkSchema),
   trafficEvents: z.array(trafficEventSchema).max(MAX_TRAFFIC_EVENTS).optional(),
+  highlights: z.array(packetHighlightSchema).max(2).optional(),
+  directorSubjects: z
+    .array(
+      z.object({
+        nodeId: z.string(),
+        kind: z.enum(['node', 'observer']),
+        observations: z.number().int().nonnegative(),
+      }),
+    )
+    .max(40)
+    .optional(),
   qualityLinks: z.array(linkSchema).optional(),
   packets: z.array(logicalPacketSchema),
   siteStats: siteStatsSchema,

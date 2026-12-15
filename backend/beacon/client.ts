@@ -1,6 +1,10 @@
+import {boundaryGeometrySchema} from '../../src/shared/regionBoundaries'
 import {z} from 'zod'
+import {regionSchema} from '../../src/shared/regions'
 import {
   beaconInfoSchema,
+  beaconChannelSchema,
+  beaconChannelMessagesSchema,
   beaconNodeSchema,
   beaconObserverSchema,
   beaconPacketDetailSchema,
@@ -152,6 +156,7 @@ export function createBeaconClient(config: BeaconClientConfig) {
           `Beacon request failed: ${path} (${response.status})`,
         )
       }
+      if (response.status === 204) return schema.parse(null)
       const body = await readCapped(response)
       return schema.parse(JSON.parse(body.toString('utf8')))
     })()
@@ -165,6 +170,28 @@ export function createBeaconClient(config: BeaconClientConfig) {
 
   return {
     getInfo: (): Promise<BeaconInfo> => get('/info', {}, beaconInfoSchema),
+    listIatas: () => get('/iatas', {}, z.array(regionSchema).max(256)),
+    getIataBorder: (iata: string) =>
+      get(
+        '/iatas/' + encodeURIComponent(iata) + '/border',
+        {},
+        z.object({type: z.literal('Feature'), geometry: boundaryGeometrySchema}).nullable(),
+      ),
+    listPublicChannels: () =>
+      get(
+        '/channels',
+        {hash: '11', keyKnown: 'true', limit: 50},
+        z
+          .object({
+            items: z.array(beaconChannelSchema).max(50),
+            hasMore: z.boolean().optional(),
+            pagination: z.object({hasMore: z.boolean()}).optional(),
+          })
+          .transform((page) => ({
+            items: page.items,
+            hasMore: page.pagination?.hasMore ?? page.hasMore ?? false,
+          })),
+      ),
 
     listNodes: (opts: {
       iatas?: string
@@ -302,6 +329,42 @@ export function createBeaconClient(config: BeaconClientConfig) {
       }
       return out
     },
+
+    listTopNodes: (iatas: string, since: number) =>
+      get(
+        '/stats/top-nodes',
+        {iatas, since, limit: 20},
+        z.object({
+          items: z
+            .array(
+              z.object({
+                publicKey: z.string().nullable().optional(),
+                nodeId: z.string().nullable().optional(),
+                observationCount: z.number().int().nonnegative(),
+              }),
+            )
+            .max(50),
+        }),
+      ),
+    listTopObservers: (iatas: string, since: number) =>
+      get(
+        '/stats/top-observers',
+        {iatas, since, limit: 20},
+        z.object({
+          items: z
+            .array(
+              z.object({
+                observerId: z.string(),
+                observationCount: z.number().int().nonnegative(),
+              }),
+            )
+            .max(50),
+        }),
+      ),
+
+    getChannel: (id: number) => get('/channels/' + id, {}, beaconChannelSchema),
+    listChannelMessages: (id: number, iatas?: string) =>
+      get('/channels/' + id + '/messages', {iatas, limit: 50}, beaconChannelMessagesSchema),
 
     getPacketDetail: (hash: string): Promise<BeaconPacketDetail> =>
       get(`/packets/${encodeURIComponent(hash)}`, {}, beaconPacketDetailSchema),

@@ -112,6 +112,7 @@ export class PacketInstances {
     for (const batch of this.batches.values()) {
       for (const mesh of batch.meshes) {
         mesh.count = batch.used
+        mesh.frustumCulled = false
         mesh.visible = batch.used > 0
         if (batch.used) mesh.instanceMatrix.needsUpdate = true
       }
