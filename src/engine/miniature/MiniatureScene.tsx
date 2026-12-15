@@ -21,11 +21,17 @@ import {
   type CameraPose,
 } from './cameraController'
 import {CameraDirector} from './cameraDirector'
+import {chooseStationView, stationVisible} from './stationSight'
 import {neighborBearing, REPEATER_FOCUS_RANGE} from './repeaterNeighbors'
 import {flyoverPlan} from './neighborhood'
 import {replayFrame, replayRange} from './historicalReplay'
 import {chooseFollow, PacketFollow} from './packetFollow'
-import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
+import {
+  STATION_WORLD_HEIGHT_M,
+  STATION_FOCUS_SCALE,
+  familyForKind,
+  tipHeightM,
+} from '../map/stationModelCatalogue'
 import {
   clamp,
   frameAt,
@@ -200,6 +206,9 @@ export function MiniatureScene(props: Props) {
     let flightKind: 'manual' | 'tour' = 'manual'
     let lastFlightRequest = -Infinity
     let lastPresentationFrame = -Infinity
+    let stationFocus: {id: string; keepBearing: boolean} | undefined
+    let sightCheckedAt = -Infinity
+    let sightState: 'off' | 'clear' | 'blocked' = 'off'
 
     function rangeFor(zoom: number) {
       return (
@@ -322,6 +331,7 @@ export function MiniatureScene(props: Props) {
       d.cameraFlyover = areaGlide ? 'approach' : flight && glideActive ? 'glide' : 'off'
       d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraFrozen = String(latest.current.frozen)
+      d.stationSight = sightState
       d.cameraPosition = camera.position.toArray().join(',')
       d.cameraTarget = controls.target.toArray().join(',')
       d.cameraOrbit = String(orbiting)
@@ -452,6 +462,7 @@ export function MiniatureScene(props: Props) {
           const [x, z] = local(frame, stop.lon, stop.lat)
           const repeater = view.data.nodes.find((node) => node.id === stop.nodeId)?.kind === 'repeater'
           startFlight(x, z, repeater ? REPEATER_FOCUS_RANGE : 650, 'tour', TOUR_PITCH.station)
+          stationFocus = {id: stop.nodeId, keepBearing: false}
         } else if (stop?.kind === 'neighbor') {
           const neighbor = view.data.nodes.find((node) => node.id === stop.neighborId)
           if (!neighbor || neighbor.lon == null || neighbor.lat == null) director.complete(false)
@@ -459,6 +470,7 @@ export function MiniatureScene(props: Props) {
             const [x, z] = local(frame, stop.lon, stop.lat)
             const [nx, nz] = local(frame, neighbor.lon, neighbor.lat)
             startFlight(x, z, readPose().range, 'tour', 76, neighborBearing(nx - x, nz - z))
+            stationFocus = {id: stop.nodeId, keepBearing: true}
           }
         } else if (stop?.kind === 'neighborhood') {
           const [x, z] = local(frame, stop.lon, stop.lat)
@@ -518,6 +530,11 @@ export function MiniatureScene(props: Props) {
       }
       if (flight && !document.hidden) {
         const previous = readPose()
+        const destination = flight.approachTarget
+        if (destination && stationFocus) {
+          const aim = stationView(destination)
+          if (aim) flight.aimApproach(aim)
+        }
         const pose = flight.advance(now, (candidate, phase) => {
           // Camera moves are not manual gestures: allow the chunk worker to
           // commit covers during a flight, and leave the old cover until ready.
@@ -612,6 +629,46 @@ export function MiniatureScene(props: Props) {
         } else if (!network.replay.advance(tourDt, camera, element!.clientHeight)) finishReplay()
         invalidate()
       }
+      // Recheck the rendered subject after arriving and as finer terrain or
+      // building meshes load. Do not change the manually panned/frozen camera.
+      if (
+        stationFocus &&
+        !flight &&
+        !following &&
+        !replay &&
+        !moving &&
+        !gesture &&
+        !latest.current.frozen &&
+        now - sightCheckedAt >= 500
+      ) {
+        sightCheckedAt = now
+        const pose = readPose()
+        const target = sightTarget(pose)
+        if (target && stationVisible(pose, target, sightHeight, sightBuildings)) {
+          sightState = 'clear'
+        } else {
+          sightState = 'blocked'
+          const aim = stationView(pose)
+          if (aim) {
+            if (motionPreference.matches) applyPose(aim)
+            else {
+              // No new director stop: this is a local correction of the
+              // current station shot, with the usual swept terrain gate.
+              const focus = stationFocus
+              startFlight(
+                aim.x,
+                aim.z,
+                aim.range,
+                touring ? 'tour' : 'manual',
+                (aim.pitch * 180) / Math.PI,
+                aim.bearing,
+                1800,
+              )
+              stationFocus = focus
+            }
+          }
+        }
+      }
       // Pure rotation keeps the target, range and tile cover unchanged. Do
       // not route this programmatic update through the manual gesture handler.
       if (
@@ -621,6 +678,7 @@ export function MiniatureScene(props: Props) {
         moving ||
         gesture ||
         wheelGoal !== undefined ||
+        (stationFocus !== undefined && sightState !== 'clear') ||
         document.hidden ||
         motionPreference.matches
       ) {
@@ -640,10 +698,18 @@ export function MiniatureScene(props: Props) {
             .copy(camera.position)
             .sub(controls.target)
             .applyAxisAngle(orbitAxis, sample.radians)
-          adjusting = true
-          camera.position.copy(controls.target).add(orbitOffset)
-          controls.update()
-          adjusting = false
+          const pose = readPose()
+          const target = stationFocus ? sightTarget(pose) : undefined
+          const rotated = {...pose, bearing: pose.bearing + sample.radians}
+          if (stationFocus && (!target || !stationVisible(rotated, target, sightHeight, sightBuildings))) {
+            cameraController.interrupt()
+            orbiting = false
+          } else {
+            adjusting = true
+            camera.position.copy(controls.target).add(orbitOffset)
+            controls.update()
+            adjusting = false
+          }
         }
         if (sample.needsFrame) invalidate()
       }
@@ -842,6 +908,43 @@ export function MiniatureScene(props: Props) {
       needsNetwork = true
       invalidate()
     }
+    const sightHeight = (x: number, z: number) => chunks.cameraHeight(x, z)
+    const sightBuildings = (
+      from: {x: number; y: number; z: number},
+      to: {x: number; y: number; z: number},
+    ) => chunks.buildingBlocksSight(from, to)
+
+    function sightTarget(pose: CameraPose) {
+      if (!stationFocus) return undefined
+      const data = latest.current.data
+      const selectedNode = data.nodes.find((node) => node.id === stationFocus?.id)
+      const node = selectedNode?.assoc
+        ? data.nodes.find((entry) => entry.id === selectedNode.assoc)
+        : selectedNode
+      if (!node || node.lon == null || node.lat == null) return undefined
+      const actual = network.stationSightTarget(node.id)
+      if (actual) return actual
+      const [x, z] = local(frame, node.lon, node.lat)
+      const ground = sightHeight(x, z)
+      if (ground === null) return undefined
+      const factor = pose.range <= 1350 ? 0.5 : 1
+      return {x, y: ground + tipHeightM(familyForKind(node.kind)) * factor * 0.3, z}
+    }
+
+    function stationView(pose: CameraPose) {
+      const target = sightTarget(pose)
+      if (!target || !stationFocus) return undefined
+      const ground = sightHeight(target.x, target.z)
+      if (ground === null) return undefined
+      return chooseStationView(
+        {...pose, x: target.x, y: ground, z: target.z},
+        target,
+        sightHeight,
+        sightBuildings,
+        stationFocus.keepBearing,
+      )
+    }
+
     function startFlight(
       x: number,
       z: number,
@@ -852,6 +955,8 @@ export function MiniatureScene(props: Props) {
       glideMs?: number,
     ) {
       cancelFlight()
+      stationFocus = undefined
+      sightState = 'off'
       clearTimeout(settle)
       moving = false
       chunks.setMoving(false)
@@ -874,6 +979,8 @@ export function MiniatureScene(props: Props) {
       invalidate()
     }
     function interruptOrbit() {
+      stationFocus = undefined
+      sightState = 'off'
       finishReplay()
       finishFollow()
       cancelFlight()
@@ -983,6 +1090,8 @@ export function MiniatureScene(props: Props) {
         lastFrozen = p.frozen
         controls.enabled = !p.frozen
         if (p.frozen) {
+          stationFocus = undefined
+          sightState = 'off'
           // Cancel all automatic motion, including unfinished manual focus,
           // wheel easing and DEM height settling, without changing the pose.
           clearTimeout(settle)
@@ -1002,6 +1111,8 @@ export function MiniatureScene(props: Props) {
         }
       }
       if (lastTour !== p.tour) {
+        stationFocus = undefined
+        sightState = 'off'
         finishReplay()
         finishFollow()
         lastTour = p.tour
@@ -1015,6 +1126,8 @@ export function MiniatureScene(props: Props) {
       }
       updateLighting()
       if (selected !== p.selectedId) {
+        stationFocus = undefined
+        sightState = 'off'
         cancelFlight()
         selected = p.selectedId
         needsNetwork = true
@@ -1040,6 +1153,8 @@ export function MiniatureScene(props: Props) {
           } else {
             startFlight(x, z, node.kind === 'repeater' ? REPEATER_FOCUS_RANGE : 650, 'manual')
           }
+          stationFocus = {id: node.id, keepBearing: false}
+          sightCheckedAt = -Infinity
         }
       }
       reconcile()

@@ -468,3 +468,7 @@ Live miniature links retain full visibility for the existing five-minute lifetim
 ### Frozen view and region selection
 
 Explore includes a pause-shaped Freeze view control. It cancels all camera movement at the current pose, hides the same chrome as presentation, and keeps live packet traffic and lighting updates running. Frozen mode has no inactivity timeout. A tap or click anywhere (or Escape) returns to Explore without selecting a station; the normal two-minute inactivity deadline starts again. Terrain height corrections are suspended while frozen to preserve the exact view. The All regions control toggles all selections off when already active; an empty selection cannot be applied.
+
+### Unobstructed station focus
+
+Automatic station shots and explicit station selection check the line of sight to the lower visible part of the rendered model, not just camera clearance or the floating label. Sample real DEM along the sightline and conservatively test rendered building roof envelopes. Prefer the requested view, then try alternative bearings and progressively steeper angles at the same range; neighbor shots retain their directional bearing. Recheck after terrain/model updates and glide to a clear viewpoint when necessary. Do not orbit into a blocked view. Unknown elevation is not proof of visibility. Manual map movement and frozen mode are exempt. Building envelopes are conservative approximations, not full scene-wide mesh collision detection.

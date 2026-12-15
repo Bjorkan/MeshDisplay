@@ -154,6 +154,18 @@ export class CameraFlight {
     return this.legs[this.index]?.phase ?? 'approach'
   }
 
+  /** Refine a station shot once the destination DEM is resident, before
+   * the approach clock advances. Never jump an already-moving camera. */
+  get approachTarget(): CameraPose | undefined {
+    return this.phase === 'approach' && this.elapsed === 0
+      ? this.legs[this.index]?.to
+      : undefined
+  }
+
+  aimApproach(to: CameraPose) {
+    if (this.approachTarget) this.legs[this.index].to = to
+  }
+
   suspend() {
     this.lastAt = undefined
     this.blockedAt = undefined

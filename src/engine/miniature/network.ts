@@ -649,6 +649,14 @@ export class MiniatureNetwork {
     if (this.packets.hasWork || growing || reacting) this.invalidate()
   }
 
+  /** Use the real rendered placement (including collision layout and scale),
+   * not the label, which can remain visible above an obscured sculpture. */
+  stationSightTarget(id: string) {
+    const placement = this.placements.get(id)
+    if (!placement) return undefined
+    return placement.ground.clone().lerp(placement.tip, 0.3)
+  }
+
   positionLabels(
     width: number,
     height: number,

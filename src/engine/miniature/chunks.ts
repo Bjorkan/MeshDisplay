@@ -29,6 +29,8 @@ type Chunk = {
   ground: THREE.Mesh
   fadeMode: FadeMode
   buildings: THREE.InstancedMesh[]
+  buildingBounds: THREE.Box3[]
+  footprint: THREE.Box2
 }
 type Result = {key: string; data?: ChunkData; error?: string}
 
@@ -264,6 +266,7 @@ export class MiniatureChunks {
     // building instances need the old tile-local translation.
     group.add(ground, buildingGroup)
     const buildings: THREE.InstancedMesh[] = []
+    const buildingBounds: THREE.Box3[] = []
     for (const roof of ['flat', 'gable'] as const) {
       const items = data.buildings.filter((building) => building.roof === roof)
       if (!items.length) continue
@@ -277,6 +280,14 @@ export class MiniatureChunks {
         dummy.rotation.set(0, b.rotation, 0)
         dummy.scale.set(b.width * size, top - base, b.depth * size)
         dummy.updateMatrix()
+        // The conservative roof envelope shares the rendered instance transform.
+        const bounds = new THREE.Box3(
+          new THREE.Vector3(-0.5, 0, -0.5),
+          new THREE.Vector3(0.5, 1, 0.5),
+        )
+          .applyMatrix4(dummy.matrix)
+          .translate(buildingGroup.position)
+        buildingBounds.push(bounds)
         batch.setMatrixAt(i, dummy.matrix)
         batch.setColorAt(i, color.set(BUILDING_COLORS[b.color]))
       }
@@ -286,7 +297,9 @@ export class MiniatureChunks {
       buildingGroup.add(batch)
       buildings.push(batch)
     }
-    return {data, positions, group, texture, ground, fadeMode, buildings}
+    const min = new THREE.Vector2(buildingGroup.position.x, buildingGroup.position.z)
+    const footprint = new THREE.Box2(min, min.clone().addScalar(size))
+    return {data, positions, group, texture, ground, fadeMode, buildings, buildingBounds, footprint}
   }
 
   private commit() {
@@ -443,6 +456,34 @@ export class MiniatureChunks {
       return surfaceHeight(data.heights, wx * 2 ** level - tile.x, wy * 2 ** level - tile.y)
     }
     return null
+  }
+
+  /** Conservative ray/roof-envelope intersection over visible detailed tiles.
+   * Outer terrain has no rendered buildings; never infer missing structures. */
+  buildingBlocksSight(
+    from: {x: number; y: number; z: number},
+    to: {x: number; y: number; z: number},
+  ) {
+    const start = new THREE.Vector3(from.x, from.y, from.z)
+    const direction = new THREE.Vector3(to.x, to.y, to.z).sub(start)
+    const distance = direction.length()
+    if (distance < 1) return false
+    const ray = new THREE.Ray(start, direction.normalize())
+    const extent = new THREE.Box2().setFromPoints([
+      new THREE.Vector2(from.x, from.z),
+      new THREE.Vector2(to.x, to.z),
+    ])
+    const point = new THREE.Vector3()
+    for (const key of this.active) {
+      const chunk = this.cache.get(key)
+      if (!chunk || !chunk.footprint.intersectsBox(extent)) continue
+      for (const bounds of chunk.buildingBounds) {
+        if (bounds.containsPoint(start)) return true
+        const hit = ray.intersectBox(bounds, point)
+        if (hit && start.distanceTo(hit) < distance - 1) return true
+      }
+    }
+    return false
   }
 
   /** Replay and packet-follow shots require a fully committed cover. */
