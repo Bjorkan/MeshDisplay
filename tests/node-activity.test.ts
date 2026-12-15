@@ -2,7 +2,14 @@ import {expect, test} from 'bun:test'
 import {NodeActivity, REACTION_MS, MAX_NODE_REACTIONS} from '../src/engine/miniature/nodeActivity'
 import type {TrafficEvent} from '../src/shared/types'
 
-const event: TrafficEvent = {id: 'packet', from: 'a', to: 'b', heardAt: 100, payloadType: 4, confidence: 'inferred'}
+const event: TrafficEvent = {
+  id: 'packet',
+  from: 'a',
+  to: 'b',
+  heardAt: 100,
+  payloadType: 4,
+  confidence: 'inferred',
+}
 
 test('node activity is short-lived, direction-specific and bounded', () => {
   const activity = new NodeActivity()

@@ -120,7 +120,12 @@ export class PacketTraffic {
     this.points.material.size = packetPeakPx(settings.packetSize)
     this.models.begin()
     let pulses = 0
-    for (const {event, path, t} of this.timeline.sample(performance.now(), resolve, refreshPaths, settings.packetDisplay !== 'off' ? onReaction : undefined)) {
+    for (const {event, path, t} of this.timeline.sample(
+      performance.now(),
+      resolve,
+      refreshPaths,
+      settings.packetDisplay !== 'off' ? onReaction : undefined,
+    )) {
       if (settings.packetDisplay === 'off') continue
       path.getPointAt(t, this.point)
       const presentation = packetModelPresentation(settings.packetSize, extentPx(this.point, 1), t)

@@ -155,7 +155,7 @@ function Display() {
       | 'bubbles'
       | 'packetNames'
       | 'publicChat'
-    | 'nodeReactions',
+      | 'nodeReactions',
   ) =>
     void navigate({
       search: (old) => ({

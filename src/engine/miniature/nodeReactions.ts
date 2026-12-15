@@ -53,11 +53,16 @@ export class NodeReactions {
       const point = anchor(event.id)
       if (!point) continue
       this.projected.copy(point).project(camera)
-      if (Math.abs(this.projected.x) > 1 || Math.abs(this.projected.y) > 1 || Math.abs(this.projected.z) > 1) continue
+      if (
+        Math.abs(this.projected.x) > 1 ||
+        Math.abs(this.projected.y) > 1 ||
+        Math.abs(this.projected.z) > 1
+      )
+        continue
       const depth = this.offset.copy(point).sub(camera.position).dot(this.direction)
       if (depth <= 1 || focal <= 0) continue
       const fraction = Math.max(0, 1 - (now - event.at) / REACTION_MS)
-      const size = Math.min(42, Math.max(2, 6 * depth / focal)) * (0.4 + 0.6 * fraction)
+      const size = Math.min(42, Math.max(2, (6 * depth) / focal)) * (0.4 + 0.6 * fraction)
       this.position.copy(point)
       this.position.x += event.phase === 'arrival' ? -size * 0.65 : size * 0.65
       this.position.y += size * 0.75

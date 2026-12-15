@@ -28,7 +28,11 @@ export const publicTileJsonUrl = z.string().refine((value) => {
 export const mapConfigSchema = z.object({
   quality: qualitySchema.default('performance'),
   publicChatEnabled: z.boolean().optional(),
-  timeZone: z.string().max(80).refine((value) => !value || validTimeZone(value), 'Invalid IANA timezone').optional(),
+  timeZone: z
+    .string()
+    .max(80)
+    .refine((value) => !value || validTimeZone(value), 'Invalid IANA timezone')
+    .optional(),
   terrainEnabled: z.boolean(),
   vectorEnabled: z.boolean(),
   demUrl: publicTileJsonUrl,

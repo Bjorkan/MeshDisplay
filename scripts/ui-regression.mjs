@@ -480,6 +480,14 @@ try {
         phase = 1
         await page.waitForFunction(
           () => {
+            const count = Number(document.querySelector('.map-host')?.dataset.nodeReactions)
+            return count > 0 && count <= 24
+          },
+          undefined,
+          {timeout: 35000},
+        )
+        await page.waitForFunction(
+          () => {
             const h = document.querySelector('.map-host')?.dataset
             return (
               Number(h?.packetModels) > 0 &&
@@ -502,7 +510,12 @@ try {
         await page.waitForFunction(
           () => {
             const h = document.querySelector('.map-host')?.dataset
-            return h?.packetModels === '0' && h.packetPulses === '0' && Number(h.linkCount) >= 2
+            return (
+              h?.packetModels === '0' &&
+              h.packetPulses === '0' &&
+              h.nodeReactions === '0' &&
+              Number(h.linkCount) >= 2
+            )
           },
           undefined,
           {timeout: 10000},
@@ -557,9 +570,14 @@ try {
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
     assert.equal(await page.getByRole('combobox', {name: 'Map engine'}).count(), 0)
     await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('night')
-    await page.locator('.map-host[data-theme="night"]').waitFor()
+    await page.locator('.map-host[data-theme="night"][data-daylight="0.000"]').waitFor()
     await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('day')
-    await page.locator('.map-host[data-theme="day"]').waitFor()
+    await page.locator('.map-host[data-theme="day"][data-daylight="1.000"]').waitFor()
+    await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('auto')
+    await page.locator('.map-host[data-theme="auto"]').waitFor()
+    const daylight = Number(await page.locator('.map-host').getAttribute('data-daylight'))
+    assert.ok(daylight >= 0 && daylight <= 1)
+    await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('day')
     await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('false')
     await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 45000})
     await page.waitForFunction(

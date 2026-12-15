@@ -16,7 +16,8 @@ export class NodeActivity {
     const key = id + ':' + phase
     this.events.delete(key)
     this.events.set(key, {id, phase, at})
-    while (this.events.size > MAX_NODE_REACTIONS) this.events.delete(this.events.keys().next().value!)
+    while (this.events.size > MAX_NODE_REACTIONS)
+      this.events.delete(this.events.keys().next().value!)
   }
 
   active(now: number) {

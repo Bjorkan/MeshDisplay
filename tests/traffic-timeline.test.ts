@@ -92,13 +92,13 @@ test('active packet paths follow moved station anchors without restarting time',
   expect(timeline.sample(1100, () => 'new', true)[0]).toMatchObject({path: 'new', t: 0.5})
 })
 
-
 test('only actual animated legs emit one departure and arrival; successors start after arrival', () => {
   const timeline = new TrafficTimeline<string>()
   const first = event('first')
   const second = {...event('second'), from: 'b', to: 'c', previousId: first.id}
   const phases: string[] = []
-  const reaction = (e: TrafficEvent, phase: 'departure' | 'arrival') => phases.push(e.id + ':' + phase)
+  const reaction = (e: TrafficEvent, phase: 'departure' | 'arrival') =>
+    phases.push(e.id + ':' + phase)
   timeline.ingest(batch([first, second]), 0, true)
   timeline.sample(0, () => undefined, false, reaction)
   expect(phases).toEqual([])
@@ -113,9 +113,23 @@ test('only actual animated legs emit one departure and arrival; successors start
 
 test('fallback legacy links cannot produce node reactions', () => {
   const timeline = new TrafficTimeline<string>()
-  timeline.ingest({generatedAt: 14000, links: [{...event('legacy'), time: 10000}]} as unknown as Snapshot, 0, true)
+  timeline.ingest(
+    {generatedAt: 14000, links: [{...event('legacy'), time: 10000}]} as unknown as Snapshot,
+    0,
+    true,
+  )
   const phases: string[] = []
-  timeline.sample(0, () => 'path', false, (_, phase) => phases.push(phase))
-  timeline.sample(PACKET_DURATION_MS, () => 'path', false, (_, phase) => phases.push(phase))
+  timeline.sample(
+    0,
+    () => 'path',
+    false,
+    (_, phase) => phases.push(phase),
+  )
+  timeline.sample(
+    PACKET_DURATION_MS,
+    () => 'path',
+    false,
+    (_, phase) => phases.push(phase),
+  )
   expect(phases).toEqual([])
 })

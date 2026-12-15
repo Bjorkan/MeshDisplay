@@ -266,7 +266,9 @@ export class MiniatureNetwork {
           const observer = new THREE.Vector3(ax, altitude, az)
           if (assign(node.id + '#acc', 'observer', observer, yaw, factor)) {
             this.accessoryCount++
-            const anchor = observer.clone().add(new THREE.Vector3(0, tipHeightM('observer') * factor, 0))
+            const anchor = observer
+              .clone()
+              .add(new THREE.Vector3(0, tipHeightM('observer') * factor, 0))
             for (const id of node.observerIds ?? []) this.observerAnchors.set(id, anchor)
             const cable = cableTransform(family, ground, observer, yaw, factor)
             if (cable) cables.push(cable)
@@ -541,7 +543,10 @@ export class MiniatureNetwork {
     }
     const reacting = this.reactions.render(
       now,
-      enabled && settings.packetDisplay !== 'off' && settings.nodeReactions !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      enabled &&
+        settings.packetDisplay !== 'off' &&
+        settings.nodeReactions !== false &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches,
       quality,
       this.camera,
       height,
