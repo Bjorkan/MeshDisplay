@@ -27,6 +27,7 @@ const search = z.object({
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
   packetFollow: z.boolean().catch(true),
+  historicalReplays: z.boolean().catch(true),
   textScale: z
     .union([z.literal(1), z.literal(1.5), z.literal(2)])
     .optional()
@@ -162,7 +163,8 @@ function Display() {
       | 'packetNames'
       | 'publicChat'
       | 'nodeReactions'
-      | 'packetFollow',
+      | 'packetFollow'
+      | 'historicalReplays',
   ) =>
     void navigate({
       search: (old) => ({
@@ -276,6 +278,7 @@ function Display() {
               orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
               tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
               packetFollow={prefs.packetFollow}
+              historicalReplays={prefs.historicalReplays}
               selectedId={presenting ? undefined : prefs.selected}
               onSelect={select}
               onOrbitInterrupt={interruptOrbit}
@@ -388,6 +391,10 @@ function Display() {
                     onChange={() => toggle('packetFollow')}
                   />
                   Follow live packets during tours
+                </label>
+                <label>
+                  <input type="checkbox" checked={prefs.historicalReplays} onChange={() => toggle('historicalReplays')} />
+                  Historical packet highlights (last 24h)
                 </label>
                 <label>World text size</label>
                 <select

@@ -619,3 +619,23 @@ select:focus-visible {
   line-height: calc(18px * var(--world-text-scale, 1));
   padding: calc(4px * var(--world-text-scale, 1)) calc(7px * var(--world-text-scale, 1));
 }
+
+/* Only mounted during an explicitly historical camera shot. */
+.historical-replay {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 8px 12px;
+  background: #27333f;
+  color: #edf2ff;
+  border: 1px solid #b7c8ff;
+  font-size: calc(12px * var(--world-text-scale, 1));
+  line-height: 1.4;
+  pointer-events: none;
+  z-index: 3;
+}
+.historical-replay strong,
+.historical-replay span { display: block; }
+.historical-replay[hidden] { display: none; }

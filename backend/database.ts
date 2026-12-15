@@ -548,7 +548,8 @@ export function liveTrafficEvents(
 let highlightCache: {key: string; expires: number; data: Snapshot['highlights']} | undefined
 function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
   const key = nodes.map((n) => n.id + ':' + n.lat + ':' + n.lon).sort().join(',')
-  if (highlightCache?.key === key && now < highlightCache.expires) return highlightCache.data
+  if (highlightCache && now < highlightCache.expires)
+    return highlightCache.key === key ? highlightCache.data : highlightCache.data?.filter((item) => item.route.every((leg) => nodes.some((n) => n.id === leg.from) && nodes.some((n) => n.id === leg.to)))
   const ids = new Set(nodes.map((n) => n.id))
   const rows = db.query<TrafficObservation & HistoricalObservation & {hashSize: number}, [number, number, number]>(
     `SELECT id,observerId,time,kind,hops,hashSize,senderId,packetHash,resolvedPath,resolvedConfidence

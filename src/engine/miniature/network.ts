@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import type {Node, Snapshot} from '../../shared/types'
+import type {Node, PacketHighlight, Snapshot} from '../../shared/types'
+import {HistoricalReplay} from './historicalReplay'
 import {stationBubbleContent} from './stationBubble'
 import {PacketLabels, type ScreenBox} from './packetLabels'
 import {NodeReactions} from './nodeReactions'
@@ -94,6 +95,7 @@ export class MiniatureNetwork {
   private readonly growth = new LinkGrowth()
   private readonly labels = new Map<string, HTMLDivElement>()
   private readonly packetLabels: PacketLabels
+  readonly replay: HistoricalReplay
   readonly followSamples: FollowSample[] = []
   followSampledAt = -Infinity
   private bubbleBox: ScreenBox | undefined
@@ -123,6 +125,7 @@ export class MiniatureNetwork {
     private readonly assetReady: () => void,
   ) {
     this.packetLabels = new PacketLabels(host, camera, height)
+    this.replay = new HistoricalReplay(this.group, host)
     this.group.add(this.markers)
     scene.add(this.group)
     this.markers.frustumCulled = false
@@ -490,6 +493,19 @@ export class MiniatureNetwork {
     this.invalidate()
   }
 
+  startReplay(highlight: PacketHighlight, data: Snapshot, timeZone?: string) {
+    const nodes = new Map(data.nodes.map((node) => [node.id, node]))
+    return this.replay.start(highlight, (id) => {
+      const placement = this.placements.get(id)
+      if (placement) return placement.tip
+      const node = nodes.get(id)
+      if (!node || node.lon === null || node.lat === null) return undefined
+      const [x,z] = local(this.frame, node.lon, node.lat)
+      const ground = this.height(x,z)
+      return ground === null ? undefined : new THREE.Vector3(x, ground + tipHeightM(familyForKind(node.kind)), z)
+    }, timeZone)
+  }
+
   prepareFrame(
     height: number,
     data: Snapshot,
@@ -738,6 +754,7 @@ export class MiniatureNetwork {
     this.trafficHeights.clear()
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
+    this.replay.dispose()
     this.packetLabels.dispose()
     this.observerAnchors.clear()
     this.reactions.dispose()

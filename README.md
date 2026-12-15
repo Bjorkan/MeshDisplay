@@ -35,6 +35,10 @@ Packet names come from confidently resolved Beacon identities, not the intermedi
 
 Presentation defaults to `theme=auto`; Explore retains its daylight default. Explicit `theme=day` and `theme=night` lock the lighting. Set `SITE_TIME_ZONE` to an IANA zone such as `Europe/Stockholm` for the displayed site; an empty value uses the browser's local clock. Auto uses an illustrative local-time dawn (06–08) and dusk (18–20), not measured weather or astronomical sunrise. Lighting and fog blend without rebuilding terrain or resetting traffic.
 
+## Historical highlights
+
+The director can occasionally replay a historic packet from the last 24 hours, ranked by longest resolved contiguous route segment (estimated sum of hop distances) or most distinct mapped receiving observers among packets with a replayable route. It uses locally retained Beacon observations in the configured geographic scope; it is not a global Beacon leaderboard. The query scans at most 20,000 recent retained rows every five minutes and explicitly labels a truncated sample. Each category is considered at most once per tour cycle, with a 20-minute occurrence cooldown. Replays use a separate blue dashed route, voxel pulse and temporary dated Replay caption. Observer highlights show one resolved route and mapped receiver dots, not invented routes to every observer. Real traffic remains live; replay does not update live counters, reactions or links, and never includes chat text. Disable with `historicalReplays=false`. Missing route coordinates or terrain skip the shot.
+
 ## Neighborhood shots
 
 Once per tour cycle, after two station visits, the director can frame a compact group of three to eight real nearby station positions. Associated observers and co-located models do not count as separate positions. The shot uses the existing terrain-gated flight and viewport-aware framing; if there is no suitable group it continues to individual stations. No synthetic links or stations are added.

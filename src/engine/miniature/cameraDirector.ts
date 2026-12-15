@@ -1,4 +1,4 @@
-import type {Node, Snapshot} from '../../shared/types'
+import type {Node, PacketHighlight, Snapshot} from '../../shared/types'
 import type {FollowSubject} from './packetFollow'
 import {chooseNeighborhood, type Neighborhood} from './neighborhood'
 
@@ -12,10 +12,11 @@ export type TourStop =
   | {kind: 'overview'}
   | {kind: 'station'; nodeId: string; lon: number; lat: number}
   | {kind: 'packet'; subject: FollowSubject}
+  | {kind: 'replay'; highlight: PacketHighlight}
   | ({kind: 'neighborhood'} & Neighborhood)
 
 export type DirectorState =
-  'overview' | 'flight' | 'showcase' | 'rest' | 'packet-follow' | 'neighborhood'
+  'overview' | 'flight' | 'showcase' | 'rest' | 'packet-follow' | 'neighborhood' | 'replay'
 
 function family(node: Node) {
   return node.kind === 'room_server' ? 'room' : node.kind
@@ -43,6 +44,9 @@ export class CameraDirector {
   private visits = 0
   private followed = false
   private neighborhoodShown = false
+  private replayShown = false
+  private nextHighlight: PacketHighlight['kind'] = 'distance'
+  private readonly replayed = new Map<string, number>()
   private lastStation: string | undefined
   private kindIndex = 0
   private order = 0
@@ -56,6 +60,7 @@ export class CameraDirector {
     this.visits = 0
     this.followed = false
     this.neighborhoodShown = false
+    this.replayShown = false
     this.lastStation = undefined
     this.kindIndex = 0
     this.order = 0
@@ -66,7 +71,7 @@ export class CameraDirector {
     return !this.pending && !this.followed && this.visits < 3 && this.remaining <= 100
   }
 
-  advance(dt: number, data: Snapshot, packet?: FollowSubject): TourStop | undefined {
+  advance(dt: number, data: Snapshot, packet?: FollowSubject, replayEnabled = false, now = Date.now()): TourStop | undefined {
     if (this.pending) return undefined
     this.remaining -= Math.min(100, Math.max(0, dt))
     if (this.remaining > 0) return undefined
@@ -75,12 +80,18 @@ export class CameraDirector {
       this.visits = 0
       this.followed = false
       this.neighborhoodShown = false
+      this.replayShown = false
       stop = {kind: 'overview'}
     } else if (packet && !this.followed) {
       this.followed = true
       stop = {kind: 'packet', subject: packet}
     } else {
-      if (this.visits >= 2 && !this.neighborhoodShown) {
+      if (replayEnabled && this.visits >= 2 && !this.replayShown) {
+        this.replayShown = true
+        const highlight = this.chooseHighlight(data, now)
+        if (highlight) stop = {kind: 'replay', highlight}
+      }
+      if (!stop && this.visits >= 2 && !this.neighborhoodShown) {
         this.neighborhoodShown = true
         const cluster = chooseNeighborhood(data.nodes, this.lastStation)
         if (cluster) stop = {kind: 'neighborhood', ...cluster}
@@ -103,7 +114,7 @@ export class CameraDirector {
     const stop = this.pending
     if (!stop) return
     this.pending = undefined
-    if (stop.kind === 'packet') {
+    if (stop.kind === 'packet' || stop.kind === 'replay') {
       this.state = 'rest'
       this.remaining = REST_MS
       return
@@ -129,6 +140,29 @@ export class CameraDirector {
       this.state = 'showcase'
       this.remaining = SHOWCASE_MS
     }
+  }
+
+  replayStarted() {
+    if (this.pending?.kind === 'replay') this.state = 'replay'
+  }
+
+  private chooseHighlight(data: Snapshot, now: number) {
+    for (const [ref, at] of this.replayed) {
+      if (now - at >= 20 * 60 * 1000) this.replayed.delete(ref)
+    }
+    const ids = new Set(data.nodes.map((node) => node.id))
+    const pool = (data.highlights ?? []).filter(
+      (item) => now - item.heardAt >= 15000 && now - item.heardAt <= 86400000 &&
+        !this.replayed.has(item.packetRef) &&
+        item.route.every((leg) => ids.has(leg.from) && ids.has(leg.to)),
+    )
+    const chosen = pool.find((item) => item.kind === this.nextHighlight) ?? pool[0]
+    if (chosen) {
+      this.replayed.set(chosen.packetRef, now)
+      while (this.replayed.size > 64) this.replayed.delete(this.replayed.keys().next().value!)
+      this.nextHighlight = chosen.kind === 'distance' ? 'observers' : 'distance'
+    }
+    return chosen
   }
 
   private choose(data: Snapshot): TourStop | undefined {

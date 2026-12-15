@@ -136,7 +136,7 @@ const siteStatsSchema = z.object({
 })
 export const packetHighlightSchema = z.object({
   kind: z.enum(['distance', 'observers']),
-  packetRef: z.string().regex(/^[0-9a-f]{16}@\\d+$/i),
+  packetRef: z.string().regex(/^[0-9a-f]{16}@\d+$/i),
   heardAt: z.number(),
   payloadType: z.number().int().nullable(),
   distanceKm: z.number().nonnegative(),

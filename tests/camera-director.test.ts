@@ -108,3 +108,34 @@ test('a compact neighborhood is shown once between individual station stops', ()
   d.complete(true)
   expect(next(d, snapshot)).toEqual({kind: 'overview'})
 })
+
+test('historical highlights are a separate optional tour stop with a cooldown', () => {
+  const d = new CameraDirector()
+  const now = 100000000
+  const highlight = {kind:'distance' as const,packetRef:'1234567890abcdef@1',heardAt:now-60000,payloadType:4,distanceKm:1,observerCount:2,observerIds:['a','b'],route:[{from:'a',to:'b'}],sampled:false}
+  const snapshot = {...data([node('a','repeater'),node('b','room')]), highlights:[highlight]}
+  function choose() {
+    for (let i = 0; i < 500; i++) {
+      const stop = d.advance(100,snapshot,undefined,true,now)
+      if (stop) return stop
+    }
+  }
+  expect(choose()?.kind).toBe('station')
+  d.complete(true)
+  expect(choose()?.kind).toBe('station')
+  d.complete(true)
+  expect(choose()).toEqual({kind:'replay',highlight})
+  d.replayStarted()
+  expect(d.state).toBe('replay')
+  d.complete(true)
+  expect(d.state).toBe('rest')
+  expect(choose()?.kind).toBe('station')
+  d.complete(true)
+  expect(choose()?.kind).toBe('overview')
+  d.complete(true)
+  expect(choose()?.kind).toBe('station')
+  d.complete(true)
+  expect(choose()?.kind).toBe('station')
+  d.complete(true)
+  expect(choose()?.kind).toBe('station')
+})

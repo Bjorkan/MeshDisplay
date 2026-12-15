@@ -11,6 +11,8 @@ import {StationPresentation} from './stationPresentation'
 import {CameraController, CameraFlight, cameraPosition, type CameraPose} from './cameraController'
 import {CameraDirector} from './cameraDirector'
 import {neighborhoodRange} from './neighborhood'
+import {replayFrame} from './historicalReplay'
+import type {PacketHighlight} from '../../shared/types'
 import {chooseFollow, PacketFollow} from './packetFollow'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
@@ -30,6 +32,7 @@ type Props = PacketPresentation & {
   orbit: boolean
   tour: boolean
   packetFollow: boolean
+  historicalReplays: boolean
   selectedId?: string
   onSelect: (id: string | null) => void
   onOrbitInterrupt: () => void
@@ -170,6 +173,9 @@ export function MiniatureScene(props: Props) {
     let orbiting = false
     let flight: CameraFlight | undefined
     let following: PacketFollow | undefined
+    let replay: PacketHighlight | undefined
+    let replayReady = false
+    let replayWait = 0
     let flightKind: 'manual' | 'tour' = 'manual'
     let lastFlightRequest = -Infinity
     let lastPresentationFrame = -Infinity
@@ -287,6 +293,7 @@ export function MiniatureScene(props: Props) {
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
       d.cameraFollowing = String(!!following)
+      d.cameraReplay = replayReady ? replay?.kind ?? 'off' : 'off'
       d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
@@ -396,7 +403,11 @@ export function MiniatureScene(props: Props) {
           gesture)
       )
         finishFollow()
-      if (touring && !flight && !following && !moving && !gesture) {
+      if (replay && (!touring || !latest.current.historicalReplays || !latest.current.traffic || latest.current.packetDisplay === 'off')) {
+        if (flight) cancelFlight()
+        finishReplay()
+      }
+      if (touring && !flight && !following && !replay && !moving && !gesture) {
         const view = latest.current
         const packet =
           director.canChoosePacket &&
@@ -406,13 +417,23 @@ export function MiniatureScene(props: Props) {
           now - network.followSampledAt <= 250
             ? chooseFollow(network.followSamples, view.data.trafficEvents ?? [], readPose())
             : undefined
-        const stop = director.advance(tourDt, view.data, packet)
+        const stop = director.advance(tourDt, view.data, packet, view.historicalReplays && view.traffic && view.packetDisplay !== 'off')
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
           startFlight(x, z, 650, 'tour')
         } else if (stop?.kind === 'neighborhood') {
           const [x, z] = local(frame, stop.lon, stop.lat)
           startFlight(x, z, neighborhoodRange(stop.radiusM, camera.fov, camera.aspect), 'tour')
+        } else if (stop?.kind === 'replay') {
+          const bounds = replayFrame(stop.highlight, view.data.nodes, frame)
+          const range = bounds && neighborhoodRange(bounds.radiusM, camera.fov, camera.aspect)
+          if (!bounds || !range || range > controls.maxDistance) director.complete(false)
+          else {
+            startFlight(bounds.x, bounds.z, range, 'tour')
+            replay = stop.highlight
+            replayReady = false
+            replayWait = 0
+          }
         } else if (stop?.kind === 'packet') {
           targetHeight = undefined
           cameraController.interrupt()
@@ -505,16 +526,30 @@ export function MiniatureScene(props: Props) {
           chunks.request(controls.target.x, controls.target.z, zoom())
           needsNetwork = true
           reconcile()
-          if (flightKind === 'tour') director.complete(arrived)
-          else if (arrived) saveBookmark()
+          if (flightKind === 'tour') {
+            if (replay) {
+              if (!arrived) finishReplay()
+            } else director.complete(arrived)
+          } else if (arrived) saveBookmark()
           if (touring) invalidate()
         } else invalidate()
+      }
+      if (replay && !flight) {
+        if (!replayReady) {
+          replayWait += tourDt
+          if (chunks.cameraReady(controls.target.x, controls.target.z, zoom()) && network.startReplay(replay, latest.current.data, config.timeZone)) {
+            replayReady = true
+            director.replayStarted()
+          } else if (replayWait > 5000) finishReplay()
+        } else if (!network.replay.advance(tourDt, camera, element!.clientHeight)) finishReplay()
+        invalidate()
       }
       // Pure rotation keeps the target, range and tile cover unchanged. Do
       // not route this programmatic update through the manual gesture handler.
       if (
         flight ||
         following ||
+        replay ||
         moving ||
         gesture ||
         wheelGoal !== undefined ||
@@ -691,9 +726,20 @@ export function MiniatureScene(props: Props) {
       director.complete(true)
       invalidate()
     }
+    function finishReplay() {
+      if (!replay) return
+      replay = undefined
+      replayReady = false
+      network.replay.stop()
+      director.complete(false)
+      invalidate()
+    }
     function cancelFlight() {
       if (!flight) return
-      if (flightKind === 'tour') director.complete(false)
+      if (flightKind === 'tour') {
+        if (replay) finishReplay()
+        else director.complete(false)
+      }
       flight = undefined
       chunks.request(controls.target.x, controls.target.z, zoom())
       needsNetwork = true
@@ -722,6 +768,7 @@ export function MiniatureScene(props: Props) {
       invalidate()
     }
     function interruptOrbit() {
+      finishReplay()
       finishFollow()
       cancelFlight()
       cameraController.interrupt()
@@ -735,6 +782,8 @@ export function MiniatureScene(props: Props) {
       invalidate()
     }
     function resetMotionClock() {
+      if (replay) cancelFlight()
+      finishReplay()
       finishFollow()
       flight?.suspend()
       lastFrame = 0
@@ -816,6 +865,7 @@ export function MiniatureScene(props: Props) {
       const p = latest.current
       element!.style.setProperty('--world-text-scale', String(p.textScale))
       if (lastTour !== p.tour) {
+        finishReplay()
         finishFollow()
         lastTour = p.tour
         tourBlocked = false
@@ -928,6 +978,7 @@ export function MiniatureScene(props: Props) {
     props.orbit,
     props.tour,
     props.packetFollow,
+    props.historicalReplays,
   ])
   return (
     <div className="world" data-terrain={status}>
