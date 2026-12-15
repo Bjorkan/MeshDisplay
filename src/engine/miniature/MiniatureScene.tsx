@@ -256,6 +256,8 @@ export function MiniatureScene(props: Props) {
       d.stationMarkers = String(n.stationMarkers)
       d.linkCount = String(n.linkCount)
       d.packetModels = String(n.packetModels)
+      d.packetAssetNames = n.packetAssetNames
+      d.packetPulses = String(n.packetPulses)
       d.linkTriangles = String(n.linkTriangles)
       d.linkStyle = 'retro-beam'
       d.drawCalls = String(renderer.info.render.calls)
@@ -325,7 +327,7 @@ export function MiniatureScene(props: Props) {
         packetSettings !== lastPacketSettings ||
         p.data.links !== lastTraffic
       ) {
-        network.update(p.data, p.selectedId, p.labels, p.traffic, p, config.quality)
+        network.update(p.data, p.selectedId, p.labels, p.traffic, p, config.quality, needsNetwork || next !== signature || p.selectedId !== selected || p.labels !== lastLabels)
         lastPacketSettings = packetSettings
         signature = next
         lastTraffic = p.data.links

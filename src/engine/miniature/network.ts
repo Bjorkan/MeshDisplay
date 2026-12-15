@@ -80,6 +80,8 @@ export class MiniatureNetwork {
   private readonly representations = new Map<string, StationRepresentation>()
   private readonly cables = new RetroCableBatch(this.group, () => this.assetReady())
   private accessoryCount = 0
+  private lodSummary = ''
+  private pulseCount = 0
   private readonly placements = new Map<string, Placement>()
   private readonly visuals = new Map<string, LinkVisual>()
   private readonly labels = new Map<string, HTMLDivElement>()
@@ -122,11 +124,15 @@ export class MiniatureNetwork {
     return this.assets.get(key) ?? ([2, 1, 0] as const).map((other) => this.assets.get(family + '#' + other)).find(Boolean)
   }
 
-  update(data: Snapshot, selectedId: string | undefined, names: boolean, traffic: boolean, presentation: PacketPresentation = {}, quality: Quality = 'performance') {
+  update(data: Snapshot, selectedId: string | undefined, names: boolean, traffic: boolean, presentation: PacketPresentation = {}, quality: Quality = 'performance', geometryChanged = true) {
     if (this.disposed) return
     this.selectedId = selectedId
     this.packetPresentation = presentation
     this.quality = quality
+    if (!geometryChanged) {
+      this.updateLinks(data, traffic)
+      return
+    }
     this.placements.clear()
     const markerPositions: number[] = []
     const markerColors: number[] = []
@@ -200,6 +206,9 @@ export class MiniatureNetwork {
       }
     }
     for (const id of this.representations.keys()) if (!seen.has(id)) this.representations.delete(id)
+    const counts = new Map<StationRepresentation, number>()
+    for (const lod of this.representations.values()) counts.set(lod, (counts.get(lod) ?? 0) + 1)
+    this.lodSummary = ([0, 1, 2, 'marker'] as const).map((lod) => lod + ':' + (counts.get(lod) ?? 0)).join(' ')
     this.cables.update(cables)
     for (const [family, meshes] of this.batches) {
       if (!assignments.has(family))
@@ -366,6 +375,7 @@ export class MiniatureNetwork {
     this.packets.end()
     this.pulsePositions.needsUpdate = true
     this.pulse.geometry.setDrawRange(0, pulses)
+    this.pulseCount = pulses
     if (animating || fading) this.timer = setTimeout(this.animate, animating ? 33 : 250)
     this.invalidate()
   }
@@ -425,10 +435,12 @@ export class MiniatureNetwork {
       stationCount: this.count,
       stationAccessory: this.accessoryCount,
       stationCables: this.cables.count,
-      stationLod: ([0, 1, 2, 'marker'] as const).map((lod) => lod + ':' + [...this.representations.values()].filter((r) => r === lod).length).join(' '),
+      stationLod: this.lodSummary,
       stationMarkers: this.markers.geometry.getAttribute('position')?.count ?? 0,
       linkCount: this.visuals.size,
       packetModels: this.packets.count,
+      packetAssetNames: this.packets.activeNames,
+      packetPulses: this.pulseCount,
       linkTriangles: this.visuals.size * RETRO_LINK_TRIANGLES,
     }
   }

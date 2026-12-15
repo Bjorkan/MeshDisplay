@@ -440,8 +440,8 @@ class StationLandmarksModule implements LayerModule {
       coordinates.add(`${node.lon},${node.lat}`)
       const family = familyForKind(node.kind)
       if (family && hasObserverAccessory(node)) {
-        const eastM = accessoryOffsetM(family) * stationScale(family)
-        coordinates.add(offsetLngLat(node.lon, node.lat, 0, eastM).join(','))
+        const northM = accessoryOffsetM(family) * stationScale(family)
+        coordinates.add(offsetLngLat(node.lon, node.lat, 0, northM).join(','))
       }
     }
     for (const key of this.lastGood.keys()) if (!coordinates.has(key)) this.lastGood.delete(key)
@@ -466,7 +466,7 @@ class StationLandmarksModule implements LayerModule {
       if (!anchor) continue
       const ground = this.siteFrame.point(...coord, anchor.modelBaseMeters)
       const worldHeightM = family ? STATION_WORLD_HEIGHT_M[family] : tipHeightM(null)
-      const desired = this.evaluate(node.id, worldHeightM, ground, coord, camera, map)
+      const desired = family ? this.evaluate(node.id, worldHeightM, ground, coord, camera, map) : 'marker'
       let representation: StationRepresentation = desired
       if (family && desired !== 'marker') {
         this.ensureAsset(family, desired)
@@ -493,6 +493,8 @@ class StationLandmarksModule implements LayerModule {
       // own terrain sample, same LOD policy. Never a traffic endpoint.
       if (representation !== 'marker' && family && hasObserverAccessory(node)) {
         this.placeAccessory(node, camera, map, assignments, ground)
+      } else {
+        this.representation.delete(node.id + '#acc')
       }
     }
     this.commitAssignments(assignments)
@@ -530,8 +532,8 @@ class StationLandmarksModule implements LayerModule {
     const family = familyForKind(node.kind)
     if (!family) return
     // Clear of the plinth: footprints plus clearance, in world metres.
-    const eastM = accessoryOffsetM(family) * stationScale(family)
-    const [lng, lat] = offsetLngLat(node.lon, node.lat, 0, eastM)
+    const northM = accessoryOffsetM(family) * stationScale(family)
+    const [lng, lat] = offsetLngLat(node.lon, node.lat, 0, northM)
     const altitude = this.groundAltitude([lng, lat])
     if (altitude === null) {
       this.representation.set(accId, 'marker')

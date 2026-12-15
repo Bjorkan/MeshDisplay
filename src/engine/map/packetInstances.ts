@@ -18,6 +18,9 @@ export class PacketInstances {
   private readonly matrix = new THREE.Matrix4()
   private disposed = false
   count = 0
+  get activeNames(): string {
+    return [...this.batches].filter(([, batch]) => batch.used > 0).map(([name]) => name).join(',')
+  }
 
   constructor(private readonly root: THREE.Group, private readonly ready: () => void) {}
 

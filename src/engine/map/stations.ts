@@ -233,7 +233,7 @@ export function stationLayer(
         visual.pulse.visible = showPackets && !reducedMotion && t >= 0 && t <= 1
         if (visual.pulse.visible) {
           visual.curve.getPoint(t, visual.pulse.position)
-          visual.pulse.scale.setScalar(sizeM / (2 * TRAFFIC_PULSE_RADIUS_M))
+          visual.pulse.scale.setScalar(sizeM / 6)
           if (packetCamera && packets.add(visual.payloadType, visual.pulse.position, t, sizeM, projectedExtentPx(sizeM, visual.pulse.position, packetCamera))) visual.pulse.visible = false
         }
         visual.mesh.material.opacity = visual.persistent
@@ -244,6 +244,8 @@ export function stationLayer(
       packets.end()
       if (map) {
         map.getContainer().dataset.packetModels = String(packets.count)
+        map.getContainer().dataset.packetAssetNames = packets.activeNames
+        map.getContainer().dataset.packetPulses = String([...visuals.values()].filter((visual) => visual.pulse.visible).length)
         if (removed) map.getContainer().dataset.linkCount = String(visuals.size)
       }
     },
@@ -252,7 +254,7 @@ export function stationLayer(
       const times = [...visuals.values()].flatMap((visual) =>
         !visual.persistent
           ? [visual.time]
-          : !reducedMotion &&
+          : !reducedMotion && previous?.packetDisplay !== 'off' &&
               visual.trafficAt != null &&
               now - visual.trafficAt < TRAFFIC_PULSE_WINDOW_MS
             ? [visual.trafficAt]
@@ -262,7 +264,7 @@ export function stationLayer(
         times,
         now,
         dirty && !map?.isZooming() && !(config.quality !== 'quality' && map?.isMoving()),
-        reducedMotion,
+        reducedMotion || previous?.packetDisplay === 'off',
         LINK_WINDOW_MS,
         TRAFFIC_PULSE_WINDOW_MS,
       )
