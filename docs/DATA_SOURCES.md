@@ -72,3 +72,8 @@ The approved release checked on 15 December 2026 contained 24 models in the
 Paris area. Swedish views continue to show mapped building extrusions until
 models become available at those locations. The observatory in the synthetic
 browser test is an original fixture.
+
+## Native environmental data (candidate integration)
+
+- Woodland: `https://tiles.jasontally.com/basemap.pmtiles`, public Protomaps schema archive. The provider explicitly offers keyless range access and no quota at https://tiles.jasontally.com/en/. OSM-derived data is ODbL. This is an independently operated service without verified SLA; actual Swedish data, CORS and availability still require live testing. Override `MAP_WOODLAND_URL` with compatible Protomaps TileJSON or PMTiles, or empty to disable.
+- Infrastructure: Overture prebuilt base PMTiles, documented by Landmarks at https://am2222.github.io/maplibre-landmarks/guide/power. Source version 2026-09-23.1, OSM and Overture attribution; https://docs.overturemaps.org/attribution/. These prebuilt tiles are intended for exploration, not a production-ready basemap. Used only for optional environmental props; override or disable with `MAP_INFRASTRUCTURE_URL`. No keys or extra server required. Actual coverage and performance require validation. Both services receive browser IP and geographic range requests; no Beacon payloads.

@@ -71,7 +71,7 @@ function layer(
     ...integer(15, 2),
   ])
 }
-function vectorForTile(featureId: number) {
+function vectorForTile(featureId: number, woodland = false) {
   const encodeLayer = (
     name: string,
     type: number,
@@ -82,7 +82,7 @@ function vectorForTile(featureId: number) {
   ) => layer(name, type, points, key, value, additional, featureId)
   return new Uint8Array([
     ...encodeLayer(
-      'landuse',
+      woodland ? 'settlement_fixture' : 'landuse',
       3,
       [
         [1800, 1700],
@@ -92,6 +92,18 @@ function vectorForTile(featureId: number) {
       ],
       'class',
       'residential',
+    ),
+    ...encodeLayer(
+      woodland ? 'landuse' : 'forest_fixture',
+      3,
+      [
+        [0, 0],
+        [1800, 0],
+        [1800, 1600],
+        [0, 1600],
+      ],
+      'kind',
+      'wood',
     ),
     ...encodeLayer(
       'landcover',
@@ -199,12 +211,13 @@ Bun.serve({
       )
     if (url.pathname === '/observatory.glb')
       return new Response(model, {headers: {...headers, 'Content-Type': 'model/gltf-binary'}})
-    if (url.pathname === '/dem.json' || url.pathname === '/vector.json') {
+    if (['/dem.json', '/vector.json', '/woodland.json'].includes(url.pathname)) {
       const dem = url.pathname === '/dem.json'
+      const woodland = url.pathname === '/woodland.json'
       return Response.json(
         {
           tilejson: '2.2.0',
-          tiles: [origin + (dem ? '/dem/{z}/{x}/{y}.png' : '/vector/{z}/{x}/{y}.pbf')],
+          tiles: [origin + (dem ? '/dem/{z}/{x}/{y}.png' : woodland ? '/woodland/{z}/{x}/{y}.pbf' : '/vector/{z}/{x}/{y}.pbf')],
           minzoom: 0,
           maxzoom: dem ? 16 : 14,
           attribution: dem ? 'Synthetic terrain fixture' : 'Synthetic vector fixture',
@@ -222,12 +235,13 @@ Bun.serve({
         {headers},
       )
     }
-    if (url.pathname.startsWith('/vector/')) {
-      const [z, x, y] = url.pathname.slice('/vector/'.length, -4).split('/').map(Number)
+    if (url.pathname.startsWith('/vector/') || url.pathname.startsWith('/woodland/')) {
+      const woodland = url.pathname.startsWith('/woodland/')
+      const [z, x, y] = url.pathname.split('/').slice(2).join('/').slice(0, -4).split('/').map(Number)
       if (z == null || x == null || y == null || !Number.isInteger(z) || z < 0 || z > 14)
         return new Response('Invalid fixture tile', {status: 400, headers})
       const tileId = (4 ** z - 1) / 3 + x * 2 ** z + y + 1
-      return new Response(vectorForTile(tileId), {
+      return new Response(vectorForTile(tileId, woodland), {
         headers: {...headers, 'Content-Type': 'application/x-protobuf'},
       })
     }

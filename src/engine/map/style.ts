@@ -1,9 +1,14 @@
 import type {StyleSpecification} from 'maplibre-gl'
 import type {MapConfig} from '../../shared/mapConfig'
+import {WOODLAND} from './vegetation'
+import {INFRASTRUCTURE} from './environment'
 
 export const DEM = 'elevation'
 export const RELIEF = 'relief-elevation'
 export const VECTOR = 'landscape'
+
+export const archiveSource = (url: string) =>
+  url.endsWith('.pmtiles') ? 'pmtiles://' + url : url
 
 /** Original miniature-map palette; no satellite imagery or external glyph assets. */
 export function landscapeStyle(config: MapConfig): StyleSpecification {
@@ -145,6 +150,36 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
   if (!config.vectorEnabled) {
     delete style.sources[VECTOR]
     style.layers = style.layers.filter((layer) => !('source' in layer) || layer.source !== VECTOR)
+  }
+  if (config.vectorEnabled && config.woodlandUrl) {
+    style.sources[WOODLAND] = {
+      type: 'vector',
+      url: archiveSource(config.woodlandUrl),
+      attribution: 'Protomaps · © OpenStreetMap contributors',
+    }
+    style.layers.push({
+      id: 'woodland-source',
+      type: 'fill',
+      source: WOODLAND,
+      'source-layer': 'landuse',
+      minzoom: 14,
+      paint: {'fill-opacity': 0},
+    })
+  }
+  if (config.vectorEnabled && config.infrastructureUrl) {
+    style.sources[INFRASTRUCTURE] = {
+      type: 'vector',
+      url: archiveSource(config.infrastructureUrl),
+      attribution: '© OpenStreetMap contributors · Overture Maps Foundation',
+    }
+    style.layers.push({
+      id: 'infrastructure-source',
+      type: 'line',
+      source: INFRASTRUCTURE,
+      'source-layer': 'infrastructure',
+      minzoom: 14,
+      paint: {'line-opacity': 0},
+    })
   }
   return style
 }

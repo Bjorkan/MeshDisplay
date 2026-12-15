@@ -21,6 +21,7 @@
     "@tanstack/react-start": "^1.132.0",
     "maplibre-gl": "6.22.0",
     "maplibre-landmarks": "0.6.1",
+    "pmtiles": "4.5.0",
     "pngjs": "^7.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

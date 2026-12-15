@@ -4,6 +4,9 @@ import {
   WaterLayer,
   RoofsLayer,
   type ModuleLayer,
+  type TreesLayer,
+  type PowerLinesLayer,
+  type StreetFurnitureLayer,
 } from 'maplibre-landmarks'
 import {createPortal} from 'react-dom'
 import {
@@ -14,6 +17,7 @@ import {
   type RasterDEMTileSource,
   type VectorTileSource,
   setWorkerUrl,
+  addProtocol,
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -24,12 +28,15 @@ import {stationLayer, type StationView} from './map/stations'
 import {addStationModels} from './map/stationModels'
 import {cameraRangeAtZoom} from './geo/mapFrame'
 import {addStationLabels, updateStationLabels} from './map/labels'
-import {addWoodland} from './map/vegetation'
+import {woodlandLayer} from './map/vegetation'
+import {infrastructureLayers} from './map/environment'
+import {Protocol} from 'pmtiles'
 import {mountFooterControl} from './map/controls'
 import {DEFAULT_DEM_URL, DEFAULT_VECTOR_URL, type MapConfig} from '../shared/mapConfig'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
 setWorkerUrl(workerUrl)
+addProtocol('pmtiles', new Protocol().tile)
 
 type Props = StationView & {
   creditsHost: HTMLDivElement | null
@@ -95,7 +102,9 @@ export function Scene(props: Props) {
 
     let waterLayer: WaterLayer | undefined
     let roofsLayer: RoofsLayer | undefined
-    let disposeWoodland: (() => void) | undefined
+    let trees: TreesLayer | undefined
+    let power: PowerLinesLayer | undefined
+    let furniture: StreetFurnitureLayer | undefined
     let disposeLabels: (() => void) | undefined
     let disposed = false
     let contextLost = false
@@ -109,8 +118,9 @@ export function Scene(props: Props) {
       disposeLabels = undefined
       stationModelsRef.current?.dispose()
       stationModelsRef.current = null
-      disposeWoodland?.()
-      disposeWoodland = undefined
+      trees = undefined
+      power = undefined
+      furniture = undefined
       for (const layer of customLayers.splice(0).reverse()) {
         if (map.getLayer(layer.id)) map.removeLayer(layer.id)
         else layer.onRemove(map)
@@ -191,6 +201,16 @@ export function Scene(props: Props) {
       )
     }
     map.on('moveend', updateCamera)
+    map.on('render', () => {
+      const diagnostics = map.getContainer().dataset
+      const treeStats = trees?.getStats()
+      diagnostics.treeCount = String(treeStats?.drawn ?? 0)
+      diagnostics.treeScattered = String(treeStats?.scattered ?? 0)
+      diagnostics.powerSupports = String(power?.getStats().supports ?? 0)
+      diagnostics.powerSpans = String(power?.getStats().spans ?? 0)
+      diagnostics.streetLamps = String(power?.getStats().lamps ?? 0)
+      diagnostics.streetObjects = String(furniture?.getStats().total ?? 0)
+    })
     map.on('idle', () => {
       updateStatus()
       updateCamera()
@@ -233,7 +253,17 @@ export function Scene(props: Props) {
           maxBuildings: 500,
         })
         addCustom(roofsLayer)
-        disposeWoodland = addWoodland(map)
+        if (mapConfig.woodlandUrl) {
+          trees = woodlandLayer()
+          addCustom(trees)
+        }
+        if (mapConfig.infrastructureUrl) {
+          const infrastructure = infrastructureLayers()
+          power = infrastructure.power
+          furniture = infrastructure.furniture
+          addCustom(power)
+          addCustom(furniture)
+        }
       }
       stationModelsRef.current = addStationModels(map, () => latest.current.data.nodes, lat)
       addCustom(

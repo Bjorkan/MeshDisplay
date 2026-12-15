@@ -21,7 +21,7 @@ Native `StreetFurnitureLayer` owns the communication tower meshes, instancing, p
 
 ## Necessary application integration
 
-- TreesLayer owns forest scattering and elevation sampling. The only woodland adapter passes existing OpenMapTiles forest polygons through unchanged and maps `class=wood` to `kind=wood`. The library's separate vector water mask is unavailable for this GeoJSON source; polygon holes remain intact. Extra building and per-tree DEM exclusions have been removed at the owner's direction. Station elevation checks are unchanged.
+- TreesLayer owns forest scattering, native models, water masking and elevation sampling using direct Protomaps-schema vector tiles. The old woodland GeoJSON schema adapter has been removed. Overture infrastructure tiles feed PowerLinesLayer and StreetFurnitureLayer directly. Provider availability and coverage must be verified.
 - Keep the terrain coverage check and last-known station anchors. Zero metres is a valid sample, not the missing-data sentinel. MapLibre refreshes failed tiles; the application sets bounded retry and degraded-status policies.
 - Use Landmarks localPosition/originAt for station coordinates. Apply MapLibre's local metre scale at each geographic anchor because the upstream origin-relative height is otherwise insufficient for our sub-metre fixture tolerance.
 - Retain the application camera-distance/framing policy and station symbol-size policy. The libraries perform projection and actual camera rendering.
