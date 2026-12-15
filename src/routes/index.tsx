@@ -27,6 +27,7 @@ const search = z.object({
   orbit: z.boolean().catch(false),
   tour: z.boolean().optional().catch(undefined),
   packetFollow: z.boolean().catch(true),
+  textScale: z.union([z.literal(1), z.literal(1.5), z.literal(2)]).optional().catch(undefined),
   autoResume: z.boolean().catch(true),
   bubbles: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
@@ -60,6 +61,7 @@ function Display() {
   const presenting = prefs.kiosk && !awake
   const autoTour = prefs.tour ?? (prefs.kiosk && !prefs.orbit)
   const theme = prefs.theme ?? (prefs.kiosk ? 'auto' : 'day')
+  const textScale = prefs.textScale ?? (prefs.kiosk ? 1.5 : 1)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const mapSettings = useQuery({
     queryKey: ['map-config'],
@@ -261,6 +263,7 @@ function Display() {
               appearance={{theme}}
               labels={prefs.labels && !presenting}
               bubbles={prefs.bubbles}
+              textScale={textScale}
               traffic={prefs.traffic}
               packetDisplay={prefs.packetDisplay}
               packetSize={prefs.packetSize}
@@ -383,6 +386,26 @@ function Display() {
                   />
                   Follow live packets during tours
                 </label>
+                <label>World text size</label>
+                <select
+                  aria-label="World text size"
+                  value={prefs.textScale ?? 'auto'}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    void navigate({
+                      search: (old) => ({
+                        ...old,
+                        textScale: value === '2' ? 2 : value === '1.5' ? 1.5 : value === '1' ? 1 : undefined,
+                      }),
+                      replace: true,
+                    })
+                  }}
+                >
+                  <option value="auto">Automatic (larger in Presentation)</option>
+                  <option value={1}>Normal · 100%</option>
+                  <option value={1.5}>Large · 150%</option>
+                  <option value={2}>TV · 200%</option>
+                </select>
                 <label>Link display</label>
                 <select
                   aria-label="Link display"

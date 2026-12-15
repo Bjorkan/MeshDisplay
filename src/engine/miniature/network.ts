@@ -101,6 +101,8 @@ export class MiniatureNetwork {
   private bubbleKey = ''
   private bubbleWidth = 0
   private bubbleHeight = 0
+  private bubbleScale = 0
+  private bubbleViewportWidth = 0
   private bubbleData: Snapshot | undefined
   private bubbleUpdatedAt = -Infinity
   private bubbleSubject: string | undefined
@@ -495,6 +497,7 @@ export class MiniatureNetwork {
     settings: PacketPresentation,
     quality: Quality,
     subject?: string,
+    textScale = 1,
   ) {
     this.viewportHeight.value = Math.max(1, height)
     if (
@@ -513,6 +516,7 @@ export class MiniatureNetwork {
       quality,
       subject,
       settings.publicChat === true,
+      textScale,
     )
     const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
     const direction = this.camera.getWorldDirection(new THREE.Vector3())
@@ -563,9 +567,9 @@ export class MiniatureNetwork {
     if (this.packets.hasWork || growing || reacting) this.invalidate()
   }
 
-  positionLabels(width: number, height: number, data: Snapshot, subject?: string) {
+  positionLabels(width: number, height: number, data: Snapshot, subject?: string, textScale = 1) {
     const point = new THREE.Vector3()
-    const bubbleId = this.positionBubble(width, height, data, subject, point)
+    const bubbleId = this.positionBubble(width, height, data, subject, point, textScale)
     const occupied = new Set<string>()
     const avoid: ScreenBox[] = this.bubbleBox ? [this.bubbleBox] : []
     for (const [id, label] of this.labels) {
@@ -574,7 +578,7 @@ export class MiniatureNetwork {
       point.copy(placement.label).project(this.camera)
       const x = ((point.x + 1) * width) / 2
       const y = ((1 - point.y) * height) / 2
-      const cell = Math.floor(x / 100) + ':' + Math.floor(y / 26)
+      const cell = Math.floor(x / (100 * textScale)) + ':' + Math.floor(y / (26 * textScale))
       const visible =
         id !== bubbleId &&
         point.z >= -1 &&
@@ -587,8 +591,8 @@ export class MiniatureNetwork {
       label.hidden = !visible
       if (visible) {
         occupied.add(cell)
-        const half = Math.min(240, Math.max(20, (label.textContent?.length ?? 0) * 4))
-        avoid.push({left: x - half, right: x + half, top: y - 18, bottom: y})
+        const half = Math.min(120, Math.max(20, (label.textContent?.length ?? 0) * 4)) * textScale
+        avoid.push({left: x - half, right: x + half, top: y - 18 * textScale, bottom: y})
         label.style.transform =
           'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
       }
@@ -602,6 +606,7 @@ export class MiniatureNetwork {
     data: Snapshot,
     subject: string | undefined,
     point: THREE.Vector3,
+    textScale: number,
   ) {
     this.bubbleBox = undefined
     const hide = () => {
@@ -636,6 +641,8 @@ export class MiniatureNetwork {
     if (
       this.bubbleSubject !== subject ||
       this.bubbleData !== data ||
+      this.bubbleScale !== textScale ||
+      this.bubbleViewportWidth !== width ||
       now - this.bubbleUpdatedAt >= 500
     ) {
       const content = stationBubbleContent(node, data, Date.now())
@@ -652,7 +659,13 @@ export class MiniatureNetwork {
         this.bubble.hidden = false
         this.bubbleWidth = this.bubble.offsetWidth
         this.bubbleHeight = this.bubble.offsetHeight
+      } else if (this.bubbleScale !== textScale || this.bubbleViewportWidth !== width) {
+        this.bubble.hidden = false
+        this.bubbleWidth = this.bubble.offsetWidth
+        this.bubbleHeight = this.bubble.offsetHeight
       }
+      this.bubbleScale = textScale
+      this.bubbleViewportWidth = width
       this.bubbleSubject = subject
       this.bubbleData = data
       this.bubbleUpdatedAt = now

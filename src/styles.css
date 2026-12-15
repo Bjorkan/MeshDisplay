@@ -591,3 +591,31 @@ select:focus-visible {
   overflow-wrap: anywhere;
   font-weight: 400;
 }
+
+/* World overlays share one scale and use the same dimensions for layout. */
+.miniature-label {
+  font-size: calc(11px * var(--world-text-scale, 1));
+  max-width: min(calc(240px * var(--world-text-scale, 1)), 90vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.miniature-label[data-selected='true'] {
+  font-size: calc(13px * var(--world-text-scale, 1));
+}
+.station-bubble {
+  font-size: calc(13px * var(--world-text-scale, 1));
+  max-width: min(calc(240px * var(--world-text-scale, 1)), 85vw);
+  padding: calc(6px * var(--world-text-scale, 1)) calc(9px * var(--world-text-scale, 1));
+}
+.station-bubble strong {
+  font-size: calc(15px * var(--world-text-scale, 1));
+}
+.packet-label {
+  font-size: calc(13px * var(--world-text-scale, 1));
+  line-height: calc(20px * var(--world-text-scale, 1));
+}
+.packet-label.packet-chat {
+  height: calc(64px * var(--world-text-scale, 1));
+  line-height: calc(18px * var(--world-text-scale, 1));
+  padding: calc(4px * var(--world-text-scale, 1)) calc(7px * var(--world-text-scale, 1));
+}

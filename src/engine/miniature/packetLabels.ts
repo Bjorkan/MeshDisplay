@@ -36,6 +36,7 @@ export class PacketLabels {
   private budget = 0
   private subject: string | undefined
   private publicChat = false
+  private textScale = 1
   count = 0
 
   constructor(
@@ -44,13 +45,15 @@ export class PacketLabels {
     private readonly ground: (x: number, z: number) => number | null,
   ) {}
 
-  begin(nodes: Node[], enabled: boolean, quality: Quality, subject?: string, publicChat = false) {
+  begin(nodes: Node[], enabled: boolean, quality: Quality, subject?: string, publicChat = false, textScale = 1) {
     this.candidates.length = 0
     this.width = this.host.clientWidth
     this.height = this.host.clientHeight
     this.budget = !enabled ? 0 : quality === 'performance' ? 3 : quality === 'balanced' ? 5 : 8
+    if (textScale >= 2) this.budget = Math.min(this.budget, 3)
     this.subject = subject
     this.publicChat = publicChat
+    this.textScale = textScale
     if (nodes !== this.nodes) {
       this.nodes = nodes
       this.names = new Map(nodes.map((node) => [node.id, node.name]))
@@ -90,10 +93,8 @@ export class PacketLabels {
     for (const candidate of this.candidates) {
       if (this.count >= this.budget) break
       if (used.has(candidate.ref)) continue
-      const width = candidate.preview
-        ? Math.min(250, this.width - 12)
-        : Math.min(240, Math.max(50, candidate.text.length * 8 + 12))
-      const labelHeight = candidate.preview ? 64 : 20
+      const width = Math.min(this.width - 12, (candidate.preview ? 250 : Math.min(240, Math.max(50, candidate.text.length * 8 + 12))) * this.textScale)
+      const labelHeight = (candidate.preview ? 64 : 20) * this.textScale
       const box = {
         left: candidate.x - width / 2,
         right: candidate.x + width / 2,

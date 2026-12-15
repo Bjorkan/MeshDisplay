@@ -24,6 +24,7 @@ type Props = PacketPresentation & {
   fullscreenHost: HTMLDivElement | null
   labels: boolean
   bubbles: boolean
+  textScale: number
   traffic: boolean
   orbit: boolean
   tour: boolean
@@ -243,7 +244,7 @@ export function MiniatureScene(props: Props) {
       scene,
       () => {
         const y = chunks.height(controls.target.x, controls.target.z)
-        if (y !== null && !flight) {
+        if (y !== null && !flight && !following) {
           targetHeight = y
         }
         needsNetwork = true
@@ -277,6 +278,7 @@ export function MiniatureScene(props: Props) {
       const n = network.stats()
       d.engine = 'miniature'
       d.quality = config.quality
+      d.textScale = String(latest.current.textScale)
       d.theme = latest.current.appearance.theme
       d.daylight = daylight.toFixed(3)
       d.labelMode = latest.current.labels ? 'names' : 'dots'
@@ -383,7 +385,7 @@ export function MiniatureScene(props: Props) {
       if (touring && !flight && !following && !moving && !gesture) {
         const view = latest.current
         const packet =
-          view.packetFollow && view.traffic && view.packetDisplay !== 'off' &&
+          director.canChoosePacket && view.packetFollow && view.traffic && view.packetDisplay !== 'off' &&
           now - network.followSampledAt <= 250
             ? chooseFollow(network.followSamples, view.data.trafficEvents ?? [], readPose())
             : undefined
@@ -553,6 +555,7 @@ export function MiniatureScene(props: Props) {
         view,
         config.quality,
         view.selectedId ?? director.subject,
+        view.textScale,
       )
       renderer.render(scene, camera)
       network.positionLabels(
@@ -560,6 +563,7 @@ export function MiniatureScene(props: Props) {
         element!.clientHeight,
         view.data,
         view.bubbles ? (view.selectedId ?? (touring ? director.subject : undefined)) : undefined,
+        view.textScale,
       )
       diagnostics()
     }
@@ -778,6 +782,7 @@ export function MiniatureScene(props: Props) {
     motionPreference.addEventListener('change', resetMotionClock)
     function sync() {
       const p = latest.current
+      element!.style.setProperty('--world-text-scale', String(p.textScale))
       if (lastTour !== p.tour) {
         finishFollow()
         lastTour = p.tour
@@ -880,6 +885,7 @@ export function MiniatureScene(props: Props) {
     props.selectedId,
     props.labels,
     props.bubbles,
+    props.textScale,
     props.traffic,
     props.appearance.theme,
     props.packetDisplay,

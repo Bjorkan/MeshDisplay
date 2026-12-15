@@ -647,6 +647,7 @@ try {
       fixture.site.name,
     )
     await page.locator('.display.presenting').waitFor()
+    await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
     assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
     assert.equal(await page.locator('.miniature-label:not([hidden])').count(), 0)
     await page.mouse.move(400, 300)
@@ -730,6 +731,12 @@ try {
     )
     await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
     await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
+    await page.getByRole('button', {name: 'Settings', exact: true}).click()
+    await page.getByRole('combobox', {name: 'World text size'}).selectOption('2')
+    await page.locator('.map-host[data-text-scale="2"]').waitFor()
+    assert.equal(await page.locator('.station-bubble').evaluate((bubble) => getComputedStyle(bubble).fontSize), '26px')
+    await page.getByRole('combobox', {name: 'World text size'}).selectOption('1')
+    await page.getByRole('button', {name: 'Close map settings'}).click()
     await page.waitForFunction(
       () =>
         Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) >= 50 &&

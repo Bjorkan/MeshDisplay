@@ -55,6 +55,10 @@ export class CameraDirector {
     this.visited.clear()
   }
 
+  get canChoosePacket() {
+    return !this.pending && !this.followed && this.visits < 3 && this.remaining <= 100
+  }
+
   advance(dt: number, data: Snapshot, packet?: FollowSubject): TourStop | undefined {
     if (this.pending) return undefined
     this.remaining -= Math.min(100, Math.max(0, dt))
