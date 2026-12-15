@@ -63,5 +63,6 @@ jobs:
             ui-regression-artifacts/*.log
             ui-regression-artifacts/*.json
             ui-regression-artifacts/*.html
+            ui-regression-artifacts/*.png
           if-no-files-found: warn
           retention-days: 14

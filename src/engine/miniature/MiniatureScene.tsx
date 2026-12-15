@@ -30,22 +30,43 @@ function bookmark(site: Snapshot['site']) {
   if (match) {
     const [zoom, lat, lon, bearing = -25, pitch = 40] = match.slice(1).map(Number)
     if ([zoom, lat, lon].every(Number.isFinite) && Math.abs(lat) < 85 && Math.abs(lon) <= 180) {
-      return {zoom: clamp(zoom, 5, 20), lat, lon, bearing: Number.isFinite(bearing) ? bearing : -25, pitch: Number.isFinite(pitch) ? clamp(pitch, 5, 55) : 40}
+      return {
+        zoom: clamp(zoom, 5, 20),
+        lat,
+        lon,
+        bearing: Number.isFinite(bearing) ? bearing : -25,
+        pitch: Number.isFinite(pitch) ? clamp(pitch, 5, 55) : 40,
+      }
     }
   }
-  return {zoom: clamp(Math.log2(32000 / Math.max(1, site.radiusKm)), 5, 15), lat: site.lat, lon: site.lon, bearing: -25, pitch: 40}
+  return {
+    zoom: clamp(Math.log2(32000 / Math.max(1, site.radiusKm)), 5, 15),
+    lat: site.lat,
+    lon: site.lon,
+    bearing: -25,
+    pitch: 40,
+  }
 }
 
 function Credits({config}: {config: MapConfig}) {
-  const parts = [config.terrainEnabled ? config.demAttribution : '', config.vectorEnabled ? config.vectorAttribution : ''].filter(Boolean)
+  const parts = [
+    config.terrainEnabled ? config.demAttribution : '',
+    config.vectorEnabled ? config.vectorAttribution : '',
+  ].filter(Boolean)
   const nodes = parts.flatMap((part, i) => {
     const parsed = new DOMParser().parseFromString(part, 'text/html')
-    return [...parsed.body.childNodes].map((node, j) => {
-      if (node instanceof HTMLAnchorElement && /^https?:\/\//i.test(node.href)) {
-        return <a key={i + ':' + j} href={node.href} target="_blank" rel="noreferrer">{node.textContent}</a>
-      }
-      return <span key={i + ':' + j}>{node.textContent}</span>
-    }).concat(<span key={i + ':space'}> · </span>)
+    return [...parsed.body.childNodes]
+      .map((node, j) => {
+        if (node instanceof HTMLAnchorElement && /^https?:\/\//i.test(node.href)) {
+          return (
+            <a key={i + ':' + j} href={node.href} target="_blank" rel="noreferrer">
+              {node.textContent}
+            </a>
+          )
+        }
+        return <span key={i + ':' + j}>{node.textContent}</span>
+      })
+      .concat(<span key={i + ':space'}> · </span>)
   })
   return <div className="map-credits miniature-credits">{nodes}Miniature (experimental)</div>
 }
@@ -76,13 +97,18 @@ export function MiniatureScene(props: Props) {
     renderer.setPixelRatio(Math.min(1, window.devicePixelRatio || 1))
     renderer.setSize(element.clientWidth, element.clientHeight)
     element.append(renderer.domElement)
-    const camera = new THREE.PerspectiveCamera(40, element.clientWidth / Math.max(1, element.clientHeight), 1, 5000000)
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      element.clientWidth / Math.max(1, element.clientHeight),
+      1,
+      5000000,
+    )
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = false
     controls.enablePan = true
     controls.screenSpacePanning = false
     controls.minPolarAngle = 0.01
-    controls.maxPolarAngle = 55 * Math.PI / 180
+    controls.maxPolarAngle = (55 * Math.PI) / 180
     controls.mouseButtons.LEFT = THREE.MOUSE.PAN
     controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE
     controls.touches.ONE = THREE.TOUCH.PAN
@@ -97,6 +123,8 @@ export function MiniatureScene(props: Props) {
     let raf = 0
     let settle: ReturnType<typeof setTimeout> | undefined
     let moving = false
+    let gesture = false
+    let adjusting = false
     let pointer = {x: 0, y: 0}
     let selected: string | undefined
     let signature = ''
@@ -107,21 +135,38 @@ export function MiniatureScene(props: Props) {
     let needsNetwork = true
 
     function rangeFor(zoom: number) {
-      return element!.clientHeight / (2 * Math.tan(camera.fov * Math.PI / 360)) * frame.metres / (512 * 2 ** zoom)
+      return (
+        ((element!.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))) * frame.metres) /
+        (512 * 2 ** zoom)
+      )
     }
     function zoom() {
-      return Math.log2(element!.clientHeight / (2 * Math.tan(camera.fov * Math.PI / 360)) * frame.metres / (512 * Math.max(1, camera.position.distanceTo(controls.target))))
+      return Math.log2(
+        ((element!.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))) * frame.metres) /
+          (512 * Math.max(1, camera.position.distanceTo(controls.target))),
+      )
     }
     function limits() {
       controls.minDistance = Math.max(8, rangeFor(20))
       controls.maxDistance = rangeFor(5)
     }
-    function placeCamera(x: number, z: number, level: number, bearing: number, pitch: number, height = 0) {
-      const p = pitch * Math.PI / 180
-      const b = bearing * Math.PI / 180
+    function placeCamera(
+      x: number,
+      z: number,
+      level: number,
+      bearing: number,
+      pitch: number,
+      height = 0,
+    ) {
+      const p = (pitch * Math.PI) / 180
+      const b = (bearing * Math.PI) / 180
       const distance = rangeFor(level)
       controls.target.set(x, height, z)
-      camera.position.set(x - Math.sin(b) * Math.sin(p) * distance, height + Math.cos(p) * distance, z + Math.cos(b) * Math.sin(p) * distance)
+      camera.position.set(
+        x - Math.sin(b) * Math.sin(p) * distance,
+        height + Math.cos(p) * distance,
+        z + Math.cos(b) * Math.sin(p) * distance,
+      )
       controls.update()
       camera.updateMatrixWorld()
     }
@@ -133,27 +178,44 @@ export function MiniatureScene(props: Props) {
     const invalidate = () => {
       if (!disposed && !contextLost && !raf) raf = requestAnimationFrame(render)
     }
-    const chunks = new MiniatureChunks(frame, {
-      demUrl: config.terrainEnabled ? config.demUrl : null,
-      vectorUrl: config.vectorEnabled ? config.vectorUrl : null,
-      exaggeration: config.exaggeration,
-    }, scene, () => {
-      const y = chunks.height(controls.target.x, controls.target.z)
-      if (y !== null) {
-        camera.position.y += y - controls.target.y
-        controls.target.y = y
-        controls.update()
-      }
-      needsNetwork = true
-      reconcile()
-      invalidate()
-    }, (next) => {
-      if (!disposed && !contextLost) setStatus(config.terrainEnabled ? next : next === 'ready' ? 'disabled' : next)
-    })
-    const network = new MiniatureNetwork(frame, (x, z) => chunks.height(x, z), camera, element, scene, invalidate, () => {
-      needsNetwork = true
-      if (!moving) reconcile()
-    })
+    const chunks = new MiniatureChunks(
+      frame,
+      {
+        demUrl: config.terrainEnabled ? config.demUrl : null,
+        vectorUrl: config.vectorEnabled ? config.vectorUrl : null,
+        exaggeration: config.exaggeration,
+      },
+      scene,
+      () => {
+        const y = chunks.height(controls.target.x, controls.target.z)
+        if (y !== null) {
+          camera.position.y += y - controls.target.y
+          controls.target.y = y
+          adjusting = true
+          controls.update()
+          adjusting = false
+        }
+        needsNetwork = true
+        reconcile()
+        invalidate()
+      },
+      (next) => {
+        if (!disposed && !contextLost)
+          setStatus(config.terrainEnabled ? next : next === 'ready' ? 'disabled' : next)
+      },
+    )
+    const network = new MiniatureNetwork(
+      frame,
+      (x, z) => chunks.height(x, z),
+      camera,
+      element,
+      scene,
+      invalidate,
+      () => {
+        needsNetwork = true
+        if (!moving) reconcile()
+      },
+    )
 
     function diagnostics() {
       const d = element!.dataset
@@ -163,7 +225,9 @@ export function MiniatureScene(props: Props) {
       d.quality = config.quality
       d.cameraZoom = zoom().toFixed(3)
       d.cameraRange = camera.position.distanceTo(controls.target).toFixed(2)
-      d.centerElevation = String(chunks.height(controls.target.x, controls.target.z) ?? 'unavailable')
+      d.centerElevation = String(
+        chunks.height(controls.target.x, controls.target.z) ?? 'unavailable',
+      )
       d.terrainMeshSize = String(GRID)
       d.terrainDrapeSize = String(DRAPE)
       d.pixelRatio = String(renderer.getPixelRatio())
@@ -194,7 +258,14 @@ export function MiniatureScene(props: Props) {
       if (moving || disposed || contextLost) return
       const p = latest.current
       const next = stationGeometrySignature(p.data.nodes)
-      if (needsNetwork || next !== signature || p.selectedId !== selected || p.labels !== lastLabels || p.traffic !== lastTrafficEnabled || p.data.links !== lastTraffic) {
+      if (
+        needsNetwork ||
+        next !== signature ||
+        p.selectedId !== selected ||
+        p.labels !== lastLabels ||
+        p.traffic !== lastTrafficEnabled ||
+        p.data.links !== lastTraffic
+      ) {
         network.update(p.data, p.selectedId, p.labels, p.traffic)
         signature = next
         lastTraffic = p.data.links
@@ -204,16 +275,34 @@ export function MiniatureScene(props: Props) {
       }
     }
     function saveBookmark() {
-      const [lng, latitude] = geographic(frame.x + controls.target.x / frame.metres, frame.y + controls.target.z / frame.metres)
+      const [lng, latitude] = geographic(
+        frame.x + controls.target.x / frame.metres,
+        frame.y + controls.target.z / frame.metres,
+      )
       const delta = camera.position.clone().sub(controls.target)
-      const bearing = Math.atan2(-delta.x, delta.z) * 180 / Math.PI
-      const pitch = controls.getPolarAngle() * 180 / Math.PI
-      const hash = '#map=' + [zoom().toFixed(2), latitude.toFixed(5), lng.toFixed(5), bearing.toFixed(1), pitch.toFixed(1)].join('/')
+      const bearing = (Math.atan2(-delta.x, delta.z) * 180) / Math.PI
+      const pitch = (controls.getPolarAngle() * 180) / Math.PI
+      const hash =
+        '#map=' +
+        [
+          zoom().toFixed(2),
+          latitude.toFixed(5),
+          lng.toFixed(5),
+          bearing.toFixed(1),
+          pitch.toFixed(1),
+        ].join('/')
       history.replaceState(history.state, '', location.pathname + location.search + hash)
     }
     function settled() {
       if (disposed || contextLost) return
       moving = false
+      // This regional view cannot be panned outside the finite Mercator world.
+      const x = clamp(controls.target.x, -frame.x * frame.metres, (1 - frame.x) * frame.metres)
+      const z = clamp(controls.target.z, -frame.y * frame.metres, (1 - frame.y) * frame.metres)
+      camera.position.x += x - controls.target.x
+      camera.position.z += z - controls.target.z
+      controls.target.x = x
+      controls.target.z = z
       chunks.setMoving(false)
       chunks.request(controls.target.x, controls.target.z, zoom())
       needsNetwork = true
@@ -224,15 +313,22 @@ export function MiniatureScene(props: Props) {
     const changed = () => {
       // OrbitControls emits end for each wheel event. Debounce the expensive
       // chunk/network commit across the whole scroll gesture.
+      if (adjusting) return
       moving = true
       chunks.setMoving(true)
       clearTimeout(settle)
-      settle = setTimeout(settled, 180)
+      if (!gesture) settle = setTimeout(settled, 180)
       invalidate()
     }
     controls.addEventListener('change', changed)
-    controls.addEventListener('start', changed)
-    controls.addEventListener('end', changed)
+    controls.addEventListener('start', () => {
+      gesture = true
+      changed()
+    })
+    controls.addEventListener('end', () => {
+      gesture = false
+      changed()
+    })
     const resize = new ResizeObserver(() => {
       if (disposed) return
       const width = Math.max(1, element.clientWidth)
@@ -244,7 +340,9 @@ export function MiniatureScene(props: Props) {
     })
     resize.observe(element)
     const canvas = renderer.domElement
-    const down = (e: PointerEvent) => { pointer = {x: e.clientX, y: e.clientY} }
+    const down = (e: PointerEvent) => {
+      pointer = {x: e.clientX, y: e.clientY}
+    }
     const up = (e: PointerEvent) => {
       if (e.button !== 0 || Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 5) return
       const rect = canvas.getBoundingClientRect()
@@ -253,8 +351,16 @@ export function MiniatureScene(props: Props) {
     }
     canvas.addEventListener('pointerdown', down)
     canvas.addEventListener('pointerup', up)
-    const lost = (event: Event) => { event.preventDefault(); contextLost = true; setStatus('fallback') }
-    const restored = () => { contextLost = false; setStatus(config.terrainEnabled ? 'ready' : 'disabled'); settled() }
+    const lost = (event: Event) => {
+      event.preventDefault()
+      contextLost = true
+      setStatus('fallback')
+    }
+    const restored = () => {
+      contextLost = false
+      setStatus(config.terrainEnabled ? 'ready' : 'disabled')
+      settled()
+    }
     canvas.addEventListener('webglcontextlost', lost)
     canvas.addEventListener('webglcontextrestored', restored)
     function sync() {
@@ -310,16 +416,30 @@ export function MiniatureScene(props: Props) {
     }
   }, [lat, lon, radiusKm, config])
 
-  useEffect(() => { update.current?.() }, [props.data, props.selectedId, props.labels, props.traffic, props.appearance.theme])
+  useEffect(() => {
+    update.current?.()
+  }, [props.data, props.selectedId, props.labels, props.traffic, props.appearance.theme])
   return (
     <div className="world" data-terrain={status}>
       <div className="map-host miniature-host" ref={host} data-engine="miniature" />
-      {status === 'fallback' && <div className="loading">Miniature terrain unavailable. Retrying…</div>}
+      {status === 'fallback' && (
+        <div className="loading">Miniature terrain unavailable. Retrying…</div>
+      )}
       {props.creditsHost && createPortal(<Credits config={config} />, props.creditsHost)}
-      {props.fullscreenHost && createPortal(<button type="button" aria-label="Toggle fullscreen" onClick={() => {
-        if (document.fullscreenElement) void document.exitFullscreen()
-        else void document.documentElement.requestFullscreen()
-      }}>Fullscreen</button>, props.fullscreenHost)}
+      {props.fullscreenHost &&
+        createPortal(
+          <button
+            type="button"
+            aria-label="Toggle fullscreen"
+            onClick={() => {
+              if (document.fullscreenElement) void document.exitFullscreen()
+              else void document.documentElement.requestFullscreen()
+            }}
+          >
+            Fullscreen
+          </button>,
+          props.fullscreenHost,
+        )}
     </div>
   )
 }

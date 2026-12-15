@@ -1,7 +1,25 @@
 import * as THREE from 'three'
-import {DRAPE, GRID, MAX_CACHE, cover, meshLayout, surfaceHeight, tileAt, tileKey, type ChunkData, type ChunkRequest, type Frame} from './geometry'
+import {
+  DRAPE,
+  GRID,
+  MAX_CACHE,
+  cover,
+  meshLayout,
+  surfaceHeight,
+  tileAt,
+  tileKey,
+  type ChunkData,
+  type ChunkRequest,
+  type Frame,
+} from './geometry'
 
-type Chunk = {data: ChunkData; group: THREE.Group; texture: THREE.DataTexture; ground: THREE.Mesh; buildings?: THREE.InstancedMesh}
+type Chunk = {
+  data: ChunkData
+  group: THREE.Group
+  texture: THREE.DataTexture
+  ground: THREE.Mesh
+  buildings?: THREE.InstancedMesh
+}
 type Result = {key: string; data?: ChunkData; error?: string}
 
 const layout = meshLayout(new Float32Array((GRID + 1) ** 2), 1)
@@ -10,7 +28,9 @@ const layout = meshLayout(new Float32Array((GRID + 1) ** 2), 1)
  * flight. Keep the previous complete cover until the next is available.
  * A zoom gesture itself never creates, disposes or uploads chunk geometry. */
 export class MiniatureChunks {
-  private readonly worker = new Worker(new URL('./chunk.worker.ts', import.meta.url), {type: 'module'})
+  private readonly worker = new Worker(new URL('./chunk.worker.ts', import.meta.url), {
+    type: 'module',
+  })
   private readonly cache = new Map<string, Chunk>()
   private readonly pending = new Set<string>()
   private readonly failed = new Map<string, number>()
@@ -54,8 +74,14 @@ export class MiniatureChunks {
   }
 
   request(x: number, z: number, zoom: number) {
-    const tiles = cover(this.frame.x + x / this.frame.metres, this.frame.y + z / this.frame.metres, zoom)
-    this.wanted = new Map(tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]))
+    const tiles = cover(
+      this.frame.x + x / this.frame.metres,
+      this.frame.y + z / this.frame.metres,
+      zoom,
+    )
+    this.wanted = new Map(
+      tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
+    )
     // Refresh access order for the target inventory.
     for (const key of this.wanted.keys()) {
       const chunk = this.cache.get(key)
@@ -97,6 +123,7 @@ export class MiniatureChunks {
     geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3))
     geometry.setAttribute('uv', new THREE.BufferAttribute(layout.uv, 2))
     geometry.setIndex(new THREE.BufferAttribute(layout.indices, 1))
+    geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
     const texture = new THREE.DataTexture(data.colors, DRAPE, DRAPE, THREE.RGBAFormat)
     texture.colorSpace = THREE.SRGBColorSpace
@@ -104,17 +131,27 @@ export class MiniatureChunks {
     texture.minFilter = THREE.LinearMipmapLinearFilter
     texture.generateMipmaps = true
     texture.needsUpdate = true
-    const ground = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({map: texture, flatShading: true, side: THREE.DoubleSide}))
+    const ground = new THREE.Mesh(
+      geometry,
+      new THREE.MeshLambertMaterial({map: texture, flatShading: true, side: THREE.DoubleSide}),
+    )
     const group = new THREE.Group()
-    group.position.set((data.tile.x / 2 ** data.tile.z - this.frame.x) * this.frame.metres, 0,
-      (data.tile.y / 2 ** data.tile.z - this.frame.y) * this.frame.metres)
+    group.position.set(
+      (data.tile.x / 2 ** data.tile.z - this.frame.x) * this.frame.metres,
+      0,
+      (data.tile.y / 2 ** data.tile.z - this.frame.y) * this.frame.metres,
+    )
     group.add(ground)
     let buildings: THREE.InstancedMesh | undefined
     if (data.buildings.length) {
       buildings = new THREE.InstancedMesh(this.box, this.walls, data.buildings.length)
       const dummy = new THREE.Object3D()
       for (const [i, b] of data.buildings.entries()) {
-        dummy.position.set(b.u * size, surfaceHeight(data.heights, b.u, b.v) + b.height / 2, b.v * size)
+        dummy.position.set(
+          b.u * size,
+          surfaceHeight(data.heights, b.u, b.v) + b.height / 2,
+          b.v * size,
+        )
         dummy.scale.set(b.width * size, b.height, b.depth * size)
         dummy.updateMatrix()
         buildings.setMatrixAt(i, dummy.matrix)
@@ -131,7 +168,8 @@ export class MiniatureChunks {
     const complete = [...this.wanted.keys()].every((key) => this.cache.has(key))
     // First load: progressively reveal terrain as it arrives. Later zoom
     // transitions are atomic, keeping the previous LOD visible.
-    if (!complete && this.active.size && [...this.active].some((key) => !this.wanted.has(key))) return
+    if (!complete && this.active.size && [...this.active].some((key) => !this.wanted.has(key)))
+      return
     const next = new Set([...this.wanted.keys()].filter((key) => this.cache.has(key)))
     if (!next.size) return
     if (next.size === this.active.size && [...next].every((key) => this.active.has(key))) return
@@ -154,7 +192,11 @@ export class MiniatureChunks {
     const tile = tileAt(wx, wy, level)
     const id = tileKey(tile)
     if (!this.active.has(id)) return null
-    return surfaceHeight(this.cache.get(id)!.data.heights, wx * 2 ** level - tile.x, wy * 2 ** level - tile.y)
+    return surfaceHeight(
+      this.cache.get(id)!.data.heights,
+      wx * 2 ** level - tile.x,
+      wy * 2 ** level - tile.y,
+    )
   }
 
   stats() {
@@ -163,7 +205,7 @@ export class MiniatureChunks {
       chunks: chunks.length,
       cached: this.cache.size,
       level: chunks[0]?.data.tile.z ?? 0,
-      triangles: chunks.length * layout.indices.length / 3,
+      triangles: (chunks.length * layout.indices.length) / 3,
       buildings: chunks.reduce((n, c) => n + c.data.buildings.length, 0),
       vectorTiles: chunks.filter((c) => c.data.vectorReady && this.options.vectorUrl).length,
     }
@@ -172,7 +214,8 @@ export class MiniatureChunks {
   private release(chunk: Chunk) {
     chunk.group.removeFromParent()
     chunk.ground.geometry.dispose()
-    ;(chunk.ground.material as THREE.Material).dispose()
+    const material = chunk.ground.material as THREE.Material
+    material.dispose()
     chunk.texture.dispose()
     chunk.buildings?.dispose()
   }

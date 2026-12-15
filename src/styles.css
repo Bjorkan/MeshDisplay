@@ -385,7 +385,10 @@ select:focus-visible {
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
-  text-shadow: -1px -1px #253b31, 1px 1px #253b31, 0 2px #253b31;
+  text-shadow:
+    -1px -1px #253b31,
+    1px 1px #253b31,
+    0 2px #253b31;
 }
 .miniature-label[data-selected='true'] {
   color: #fff5a8;

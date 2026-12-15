@@ -10,7 +10,9 @@ import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
-const MiniatureScene = lazy(() => import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})))
+const MiniatureScene = lazy(() =>
+  import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})),
+)
 const search = z.object({
   kiosk: z.boolean().catch(false),
   labels: z.boolean().catch(true),
@@ -341,9 +343,19 @@ function Display() {
                 </button>
               </div>
               <label>Map engine</label>
-              <select aria-label="Map engine" value={prefs.engine} onChange={(event) =>
-                void navigate({search: (old) => ({...old, engine: event.target.value === 'miniature' ? 'miniature' : 'native'}), replace: true})
-              }>
+              <select
+                aria-label="Map engine"
+                value={prefs.engine}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({
+                      ...old,
+                      engine: event.target.value === 'miniature' ? 'miniature' : 'native',
+                    }),
+                    replace: true,
+                  })
+                }
+              >
                 <option value="native">MapLibre</option>
                 <option value="miniature">Miniature (experimental)</option>
               </select>
@@ -400,8 +412,14 @@ function Display() {
               <label>Illustrative weather</label>
               <select
                 aria-label="Illustrative weather"
-                disabled={prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance'}
-                value={prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance' ? 'clear' : prefs.weather}
+                disabled={
+                  prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance'
+                }
+                value={
+                  prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance'
+                    ? 'clear'
+                    : prefs.weather
+                }
                 onChange={(event) =>
                   void navigate({
                     search: (old) => ({...old, weather: weatherSchema.parse(event.target.value)}),

@@ -59,7 +59,7 @@ export function tileAt(x: number, y: number, z: number): Tile {
 /** A small, nearest-first cover with a stable integer LOD. At the maximum
  * LOD, zooming further only changes the camera, not the chunk inventory. */
 export function cover(x: number, y: number, zoom: number): Tile[] {
-  const z = clamp(Math.floor(zoom) - 1, 3, 14)
+  const z = clamp(Math.floor(zoom + 1e-6) - 1, 3, 14)
   const center = tileAt(x, y, z)
   const n = 2 ** z
   const result: Tile[] = []
@@ -71,17 +71,22 @@ export function cover(x: number, y: number, zoom: number): Tile[] {
     }
   }
   return result.sort(
-    (a, b) => (a.x - center.x) ** 2 + (a.y - center.y) ** 2 -
+    (a, b) =>
+      (a.x - center.x) ** 2 +
+      (a.y - center.y) ** 2 -
       ((b.x - center.x) ** 2 + (b.y - center.y) ** 2),
   )
 }
 
-export function parentTile(tile: Tile, maxzoom: number): {tile: Tile; u: number; v: number; scale: number} {
+export function parentTile(
+  tile: Tile,
+  maxzoom: number,
+): {tile: Tile; u: number; v: number; scale: number} {
   const z = Math.min(tile.z, maxzoom)
   const scale = 2 ** (tile.z - z)
   const x = Math.floor(tile.x / scale)
   const y = Math.floor(tile.y / scale)
-  return {tile: {z, x, y}, u: (tile.x / scale) - x, v: (tile.y / scale) - y, scale: 1 / scale}
+  return {tile: {z, x, y}, u: tile.x / scale - x, v: tile.y / scale - y, scale: 1 / scale}
 }
 
 export function terrarium(r: number, g: number, b: number): number {
@@ -161,7 +166,8 @@ export function meshLayout(heights: Float32Array, size: number) {
     const start = count + edgeIndex * (GRID + 1)
     for (const [i, vertex] of edge.entries()) {
       put(start + i, uv[vertex * 2], uv[vertex * 2 + 1], heights[vertex] - Math.max(50, size / 16))
-      if (i < GRID) indices.push(vertex, start + i, edge[i + 1], edge[i + 1], start + i, start + i + 1)
+      if (i < GRID)
+        indices.push(vertex, start + i, edge[i + 1], edge[i + 1], start + i, start + i + 1)
     }
   }
   return {positions, uv, indices: Uint16Array.from(indices)}

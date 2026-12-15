@@ -179,6 +179,61 @@ const cityFixture = {
   })),
   siteStats: {...fixture.siteStats, nodes: cityNodes.length},
 }
+async function measureCityNavigation(page) {
+  const host = page.locator('.map-host')
+  await page.evaluate(() => {
+    const gaps = []
+    const tasks = []
+    let previous = performance.now()
+    let frame = 0
+    const sample = (now) => {
+      gaps.push(now - previous)
+      previous = now
+      frame = requestAnimationFrame(sample)
+    }
+    frame = requestAnimationFrame(sample)
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) tasks.push(entry.duration)
+    })
+    if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+      observer.observe({entryTypes: ['longtask']})
+    }
+    window.stopPanMetrics = () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      return {gaps, tasks}
+    }
+  })
+  // Exercise real scroll zoom across the building/POI tile thresholds before dragging.
+  await page.mouse.move(640, 400)
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.wheel(0, -180)
+    await page.waitForTimeout(100)
+  }
+  await page.waitForFunction(
+    () => Number(document.querySelector('.map-host')?.dataset.cameraZoom) >= 16,
+  )
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(640, 400)
+    await page.mouse.down()
+    await page.mouse.move(i % 2 ? 880 : 400, 440, {steps: 16})
+    await page.mouse.up()
+  }
+  const {gaps, tasks} = await page.evaluate(() => window.stopPanMetrics())
+  assert.ok(gaps.length > 0, 'Expected sampled animation frames')
+  const sorted = [...gaps].sort((a, b) => a - b)
+  return {
+    frames: gaps.length,
+    p95GapMs: sorted[Math.floor((sorted.length - 1) * 0.95)],
+    maxGapMs: Math.max(...gaps),
+    longTasks: tasks.length,
+    maxLongTaskMs: Math.max(0, ...tasks),
+    pixelRatio: await host.getAttribute('data-pixel-ratio'),
+    terrainDrapeSize: await host.getAttribute('data-terrain-drape-size'),
+    terrainMeshSize: await host.getAttribute('data-terrain-mesh-size'),
+  }
+}
+
 try {
   await scenario('performance-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
     await ready(
@@ -199,57 +254,7 @@ try {
         Number(h.centerElevation) > 0
       )
     })
-    await page.evaluate(() => {
-      const gaps = []
-      const tasks = []
-      let previous = performance.now()
-      let frame = 0
-      const sample = (now) => {
-        gaps.push(now - previous)
-        previous = now
-        frame = requestAnimationFrame(sample)
-      }
-      frame = requestAnimationFrame(sample)
-      const observer = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) tasks.push(entry.duration)
-      })
-      if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
-        observer.observe({entryTypes: ['longtask']})
-      }
-      window.stopPanMetrics = () => {
-        cancelAnimationFrame(frame)
-        observer.disconnect()
-        return {gaps, tasks}
-      }
-    })
-    // Exercise real scroll zoom across the building/POI tile thresholds before dragging.
-    await page.mouse.move(640, 400)
-    for (let i = 0; i < 12; i++) {
-      await page.mouse.wheel(0, -180)
-      await page.waitForTimeout(100)
-    }
-    await page.waitForFunction(
-      () => Number(document.querySelector('.map-host')?.dataset.cameraZoom) >= 16,
-    )
-    for (let i = 0; i < 3; i++) {
-      await page.mouse.move(640, 400)
-      await page.mouse.down()
-      await page.mouse.move(i % 2 ? 880 : 400, 440, {steps: 16})
-      await page.mouse.up()
-    }
-    const {gaps, tasks} = await page.evaluate(() => window.stopPanMetrics())
-    assert.ok(gaps.length > 0, 'Expected sampled animation frames')
-    const sorted = [...gaps].sort((a, b) => a - b)
-    const metrics = {
-      frames: gaps.length,
-      p95GapMs: sorted[Math.floor((sorted.length - 1) * 0.95)],
-      maxGapMs: Math.max(...gaps),
-      longTasks: tasks.length,
-      maxLongTaskMs: Math.max(0, ...tasks),
-      pixelRatio: await host.getAttribute('data-pixel-ratio'),
-      terrainDrapeSize: await host.getAttribute('data-terrain-drape-size'),
-      terrainMeshSize: await host.getAttribute('data-terrain-mesh-size'),
-    }
+    const metrics = await measureCityNavigation(page)
     await writeFile(resolve(output, 'performance-city-pan.json'), JSON.stringify(metrics, null, 2))
     console.log('City pan metrics:', metrics)
     // SwiftShader CI is a functional regression environment, not target GPU hardware.
@@ -261,6 +266,58 @@ try {
     assert.equal(await page.locator('.world').getAttribute('data-terrain'), 'ready')
     assert.equal(await host.getAttribute('data-terrain-drape-size'), '512')
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '128')
+  })
+
+  await scenario('miniature-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
+    await ready(
+      page,
+      '/?engine=miniature&quality=performance&orbit=false#map=14/57.782/14.162/-28/40',
+      fixture.site.name,
+    )
+    const host = page.locator('.map-host')
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
+    await page.waitForFunction(() => {
+      const h = document.querySelector('.map-host')?.dataset
+      return h?.engine === 'miniature' && Number(h.miniatureChunks) === 25 &&
+        Number(h.centerElevation) > 0 && Number(h.miniatureVectorTiles) === 25 &&
+        Number(h.miniatureBuildings) > 0 && Number(h.stationCount) > 0 &&
+        Number(h.linkCount) > 0
+    }, undefined, {timeout: 45000})
+    const metrics = await measureCityNavigation(page)
+    await page.waitForFunction(() => {
+      const h = document.querySelector('.map-host')?.dataset
+      return h?.miniatureLevel === '14' && Number(h.miniatureChunks) === 25 &&
+        Number(h.centerElevation) > 0 && Number(h.stationCount) > 0
+    }, undefined, {timeout: 45000})
+    Object.assign(metrics, {
+      chunks: Number(await host.getAttribute('data-miniature-chunks')),
+      cachedChunks: Number(await host.getAttribute('data-miniature-cached')),
+      terrainTriangles: Number(await host.getAttribute('data-miniature-triangles')),
+      drawCalls: Number(await host.getAttribute('data-draw-calls')),
+      buildingCount: Number(await host.getAttribute('data-miniature-buildings')),
+    })
+    await writeFile(resolve(output, 'miniature-city-pan.json'), JSON.stringify(metrics, null, 2))
+    console.log('Miniature city pan metrics:', metrics)
+    assert.equal(await host.getAttribute('data-terrain-drape-size'), '128')
+    assert.equal(await host.getAttribute('data-terrain-mesh-size'), '32')
+    assert.ok(metrics.cachedChunks <= 64)
+    assert.ok(metrics.terrainTriangles <= 25 * (2 * 32 ** 2 + 8 * 32))
+    if (process.env.UI_MAX_PAN_GAP_MS) {
+      assert.ok(metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS), 'Miniature city pan froze')
+    }
+    const screenshot = await page.screenshot({path: resolve(output, 'miniature-city.png')})
+    const pixels = PNG.sync.read(screenshot).data
+    const colors = new Set()
+    for (let i = 0; i < pixels.length; i += 4 * 97) {
+      colors.add((pixels[i] >> 4) + ':' + (pixels[i + 1] >> 4) + ':' + (pixels[i + 2] >> 4))
+    }
+    assert.ok(colors.size > 20, 'Expected visible landscape and station colors')
+    await page.getByRole('combobox', {name: 'Select station'}).selectOption(cityNodes[20].id)
+    await page.locator('.focus-card').waitFor()
+    await page.getByRole('button', {name: 'Settings', exact: true}).click()
+    await page.getByRole('combobox', {name: 'Map engine'}).selectOption('native')
+    await page.waitForFunction(() => !document.querySelector('.miniature-host'))
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })
 
   await scenario('landmark', {width: 1280, height: 800}, fixture, async (page) => {

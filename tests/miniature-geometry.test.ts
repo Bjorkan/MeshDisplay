@@ -1,5 +1,20 @@
 import {expect, test} from 'bun:test'
-import {cover, frameAt, geographic, GRID, local, MAX_CHUNKS, meshLayout, parentTile, sampleDem, surfaceHeight, terrarium, tileAt, tileUrl, world} from '../src/engine/miniature/geometry'
+import {
+  cover,
+  frameAt,
+  geographic,
+  GRID,
+  local,
+  MAX_CHUNKS,
+  meshLayout,
+  parentTile,
+  sampleDem,
+  surfaceHeight,
+  terrarium,
+  tileAt,
+  tileUrl,
+  world,
+} from '../src/engine/miniature/geometry'
 
 test('regional projection and tile parent preserve coordinates', () => {
   const [x, y] = world(14.16, 57.78)
@@ -10,7 +25,9 @@ test('regional projection and tile parent preserve coordinates', () => {
   const p = parentTile({z: 14, x: 13, y: 7}, 12)
   expect(p).toEqual({tile: {z: 12, x: 3, y: 1}, u: 0.25, v: 0.75, scale: 0.25})
   expect(tileAt(x, y, 14).z).toBe(14)
-  expect(tileUrl('https://tiles/{z}/{x}/{y}.png', {z: 3, x: 1, y: 2}, 'tms')).toBe('https://tiles/3/1/5.png')
+  expect(tileUrl('https://tiles/{z}/{x}/{y}.png', {z: 3, x: 1, y: 2}, 'tms')).toBe(
+    'https://tiles/3/1/5.png',
+  )
 })
 
 test('camera cover is bounded and high zoom uses the same tiles', () => {
