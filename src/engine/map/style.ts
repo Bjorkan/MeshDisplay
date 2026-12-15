@@ -40,7 +40,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
     },
     terrain: {source: DEM, exaggeration: config.exaggeration},
     layers: [
-      {id: 'ground', type: 'background', paint: {'background-color': '#a7bc86'}},
+      {id: 'ground', type: 'background', paint: {'background-color': '#a5be82'}},
       {
         id: 'settlements',
         type: 'fill',
@@ -59,7 +59,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: VECTOR,
         'source-layer': 'landcover',
         filter: ['==', ['get', 'class'], 'wood'],
-        paint: {'fill-color': '#73916b', 'fill-opacity': 0.9},
+        paint: {'fill-color': '#67865c', 'fill-opacity': 0.9},
       },
       {
         id: 'relief',
@@ -69,8 +69,8 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           'hillshade-exaggeration': 0.85,
           'hillshade-illumination-anchor': 'map',
           'hillshade-illumination-direction': 300,
-          'hillshade-shadow-color': '#384638',
-          'hillshade-highlight-color': '#f4ecd0',
+          'hillshade-shadow-color': '#263b32',
+          'hillshade-highlight-color': '#fff1cb',
         },
       },
       {
@@ -78,7 +78,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         type: 'fill',
         source: VECTOR,
         'source-layer': 'water',
-        paint: {'fill-color': '#4b98b7', 'fill-antialias': true},
+        paint: {'fill-color': '#387fa1', 'fill-antialias': true},
       },
       {
         id: 'shoreline',
@@ -86,7 +86,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: VECTOR,
         'source-layer': 'water',
         paint: {
-          'line-color': '#316d90',
+          'line-color': '#285b77',
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 14, 1.5],
           'line-opacity': 0.8,
         },

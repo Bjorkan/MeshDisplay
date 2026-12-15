@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {stationFeatures, stationLabelStyle} from '../src/engine/map/labels'
+import {stationFeatures, stationLabelStyle, stationMarkerStyle} from '../src/engine/map/labels'
 
 const nodes = [
   {id: 'a', name: 'Jönköping Åäö', kind: 'repeater', lon: 14.16, lat: 57.78, lastSeen: 0},
@@ -22,4 +22,11 @@ test('native label style uses terrain height, collision placement and selected p
   expect(layout?.['symbol-height-offset']).toBeDefined()
   expect(layout?.['symbol-sort-key']).toEqual(['get', 'priority'])
   expect(layout?.['text-allow-overlap']).toBeUndefined()
+})
+
+test('native station markers remain visible independently of name collisions', () => {
+  const marker = stationMarkerStyle(57.78)
+  expect(marker.layout?.['text-allow-overlap']).toBe(true)
+  expect(marker.layout?.['text-ignore-placement']).toBe(true)
+  expect(marker.layout?.['symbol-height-anchor']).toBe('ground')
 })

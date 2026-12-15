@@ -277,9 +277,9 @@ export function Scene(props: Props) {
           id: 'water-3d',
           source: VECTOR,
           sourceLayer: 'water',
-          minZoom: 12,
+          minZoom: 10,
           maxTriangles: 50000,
-          waves: 0,
+          waves: 0.15,
         })
         addCustom(waterLayer, 'roads')
         roofsLayer = new RoofsLayer({

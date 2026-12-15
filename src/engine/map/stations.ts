@@ -22,19 +22,19 @@ export function stationLayer(
   const root = new THREE.Group()
   const objects = new THREE.Group()
   root.add(objects)
-  const pulseGeometry = new THREE.SphereGeometry(0.1, 8, 6)
+  const pulseGeometry = new THREE.SphereGeometry(0.15, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
   const linkMaterials = {
     'direct-advert': new THREE.MeshBasicMaterial({
-      color: '#137e99',
+      color: '#70e9ff',
       transparent: true,
       opacity: 0.9,
     }),
-    inferred: new THREE.MeshBasicMaterial({color: '#c06a24', transparent: true, opacity: 0.9}),
+    inferred: new THREE.MeshBasicMaterial({color: '#ffd084', transparent: true, opacity: 0.9}),
     'neighbor-report': new THREE.MeshBasicMaterial({
-      color: '#653b7c',
+      color: '#dfb1ff',
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.85,
     }),
   }
   let map: LibreMap | undefined
@@ -116,7 +116,7 @@ export function stationLayer(
       const midpoint = a.clone().lerp(b, 0.5)
       midpoint.y += Math.max(size, a.distanceTo(b) * 0.15)
       const curve = new THREE.QuadraticBezierCurve3(a, midpoint, b)
-      const geometry = new THREE.TubeGeometry(curve, 32, size * 0.024, 4, false)
+      const geometry = new THREE.TubeGeometry(curve, 32, size * 0.055, 4, false)
       dynamicGeometries.push(geometry)
       objects.add(new THREE.Mesh(geometry, linkMaterials[link.confidence]))
       linkCount++
