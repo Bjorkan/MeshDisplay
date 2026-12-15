@@ -103,6 +103,7 @@ function Display() {
   }, [mapSettings.data, prefs.quality])
   const query = useQuery({
     queryKey: key,
+    enabled: Boolean(scope),
     queryFn: async ({signal}) => {
       const r = await fetch('/api/snapshot' + scopeQuery, {signal})
       if (!r.ok) throw new Error('Snapshot unavailable')
@@ -116,6 +117,7 @@ function Display() {
   useEffect(() => {
     setTrafficBatch(undefined)
     setLive(false)
+    if (!scope) return
     let socket: WebSocket | undefined,
       timer: ReturnType<typeof setTimeout> | undefined,
       stopped = false
@@ -177,7 +179,7 @@ function Display() {
       socket?.close()
     }
   }, [client, key, scopeQuery, scope])
-  const data = query.data
+  const data = scope ? query.data : undefined
   const mapData = useMemo(
     () =>
       data
@@ -285,7 +287,7 @@ function Display() {
               publicChat={prefs.publicChat && mapSettings.data?.publicChatEnabled === true}
               orbit={false}
               tour={presenting}
-              selectedId={presenting ? undefined : prefs.selected}
+              selectedId={presenting || !data.nodes.some((node) => node.id === prefs.selected) ? undefined : prefs.selected}
               onSelect={select}
               onOrbitInterrupt={() => setAwake(true)}
             />
@@ -421,22 +423,6 @@ function Display() {
                   ))}
                 </select>
               </section>
-            )}
-            {data.nodes.length > 0 && (
-              <select
-                aria-label="Select station"
-                value={prefs.selected ?? ''}
-                onChange={(event) => select(event.target.value || null)}
-              >
-                <option value="">Select station…</option>
-                {data.nodes
-                  .filter((node) => node.lat != null && node.lon != null)
-                  .map((node) => (
-                    <option key={node.id} value={node.id}>
-                      {node.name}
-                    </option>
-                  ))}
-              </select>
             )}
             <button
               type="button"

@@ -9,6 +9,7 @@ import {
   MAX_CACHE,
   cover,
   prefetchLevel,
+  horizonCover,
   meshLayout,
   surfaceHeight,
   terrainPositions,
@@ -61,6 +62,8 @@ export class MiniatureChunks {
   private active = new Set<string>()
   private wanted = new Map<string, ChunkRequest>()
   private warm = new Map<string, ChunkRequest>()
+  private horizon = new Map<string, ChunkRequest>()
+  private horizonVisible = new Set<string>()
   private lastZoom: number | undefined
   private zoomDirection = 1
   private moving = false
@@ -87,7 +90,7 @@ export class MiniatureChunks {
       this.pending.delete(data.key)
       if (data.data) {
         this.failed.delete(data.key)
-        if (!this.cache.has(data.key) && (this.wanted.has(data.key) || this.warm.has(data.key)))
+        if (!this.cache.has(data.key) && (this.wanted.has(data.key) || this.warm.has(data.key) || this.horizon.has(data.key)))
           this.staged.set(data.key, data.data)
       } else {
         this.failed.set(data.key, Date.now() + 8000)
@@ -118,15 +121,18 @@ export class MiniatureChunks {
     const warm = adjacent === this.level ? [] : cover(wx, wy, adjacent + 1, adjacent)
     const unchanged = (tiles: ChunkRequest['tile'][], requests: Map<string, ChunkRequest>) =>
       tiles.length === requests.size && tiles.every((tile) => requests.has(tileKey(tile)))
-    if (unchanged(tiles, this.wanted) && unchanged(warm, this.warm)) return
+    if (unchanged(tiles, this.wanted) && unchanged(horizonCover(tiles).length ? warm.slice(0, 12) : warm, this.warm)) return
     const requests = (tiles: ChunkRequest['tile'][]) =>
       new Map(
         tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
       )
+    if (!unchanged(tiles, this.wanted)) this.clearHorizon()
     this.wanted = requests(tiles)
-    this.warm = requests(warm)
+    const outer = horizonCover(tiles)
+    this.horizon = requests(outer)
+    this.warm = requests(outer.length ? warm.slice(0, 12) : warm)
     for (const key of this.staged.keys())
-      if (!this.wanted.has(key) && !this.warm.has(key)) this.staged.delete(key)
+      if (!this.wanted.has(key) && !this.warm.has(key) && !this.horizon.has(key)) this.staged.delete(key)
     // Refresh access order for the target inventory.
     for (const key of this.wanted.keys()) {
       const chunk = this.cache.get(key)
@@ -146,7 +152,10 @@ export class MiniatureChunks {
     let retryAt = Infinity
     // Never let speculative requests delay an incomplete visible cover.
     const ready = [...this.wanted.keys()].every((key) => this.cache.has(key))
-    const requests = ready && !this.outgoing.size ? this.warm : this.wanted
+    const outerReady = [...this.horizon.keys()].every((key) => this.cache.has(key))
+    const requests = ready && !this.outgoing.size
+      ? (outerReady ? this.warm : this.horizon)
+      : this.wanted
     for (const [key, request] of requests) {
       if (this.cache.has(key) || this.pending.has(key) || this.staged.has(key)) continue
       const failedUntil = this.failed.get(key) ?? 0
@@ -166,6 +175,52 @@ export class MiniatureChunks {
       }
       this.retry = setTimeout(() => this.pump(), Math.max(50, retryAt - Date.now()))
     }
+  }
+
+  private clearHorizon() {
+    for (const key of this.horizonVisible) {
+      const chunk = this.cache.get(key)
+      if (!chunk) continue
+      const material = chunk.ground.material as THREE.Material
+      material.clippingPlanes = null
+      material.clipIntersection = false
+      for (const batch of chunk.buildings) batch.visible = true
+      chunk.group.removeFromParent()
+    }
+    this.horizonVisible.clear()
+  }
+
+  private showHorizon() {
+    if (this.outgoing.size || !this.wanted.size ||
+      [...this.wanted.keys()].some((key) => !this.active.has(key))) return
+    const tiles = [...this.wanted.values()].map((request) => request.tile)
+    const size = this.frame.metres / 2 ** tiles[0].z
+    const minX = Math.min(...tiles.map((tile) => tile.x)) * size - this.frame.x * this.frame.metres
+    const maxX = (Math.max(...tiles.map((tile) => tile.x)) + 1) * size - this.frame.x * this.frame.metres
+    const minZ = Math.min(...tiles.map((tile) => tile.y)) * size - this.frame.y * this.frame.metres
+    const maxZ = (Math.max(...tiles.map((tile) => tile.y)) + 1) * size - this.frame.y * this.frame.metres
+    // Clip only the portion inside the detailed cover. The distant surface
+    // never overlaps detailed terrain or duplicates its buildings.
+    const planes = [
+      new THREE.Plane(new THREE.Vector3(-1, 0, 0), minX),
+      new THREE.Plane(new THREE.Vector3(1, 0, 0), -maxX),
+      new THREE.Plane(new THREE.Vector3(0, 0, -1), minZ),
+      new THREE.Plane(new THREE.Vector3(0, 0, 1), -maxZ),
+    ]
+    let changed = false
+    for (const key of this.horizon.keys()) {
+      if (this.horizonVisible.has(key) || this.active.has(key)) continue
+      const chunk = this.cache.get(key)
+      if (!chunk) continue
+      const material = chunk.ground.material as THREE.Material
+      material.clippingPlanes = planes
+      material.clipIntersection = true
+      for (const batch of chunk.buildings) batch.visible = false
+      this.root.add(chunk.group)
+      this.horizonVisible.add(key)
+      changed = true
+    }
+    if (changed) this.changed()
   }
 
   private create(data: ChunkData): Chunk {
@@ -316,6 +371,7 @@ export class MiniatureChunks {
       // Prefer requested tiles over speculative work, even after a reversal.
       const key =
         [...this.wanted.keys()].find((key) => this.staged.has(key)) ??
+        [...this.horizon.keys()].find((key) => this.staged.has(key)) ??
         [...this.warm.keys()].find((key) => this.staged.has(key))
       if (key !== undefined) {
         const data = this.staged.get(key)!
@@ -324,6 +380,7 @@ export class MiniatureChunks {
       }
       this.evict()
       this.commit()
+      this.showHorizon()
       this.pump()
     }
     return this.outgoing.size > 0 || this.staged.size > 0
@@ -338,7 +395,12 @@ export class MiniatureChunks {
     const wy = this.frame.y + z / this.frame.metres
     const tile = tileAt(wx, wy, level)
     const id = tileKey(tile)
-    if (!this.active.has(id)) return null
+    if (!this.active.has(id)) {
+      const outer = tileAt(wx, wy, level - 1)
+      const outerKey = tileKey(outer)
+      if (!this.horizonVisible.has(outerKey)) return null
+      return surfaceHeight(this.cache.get(outerKey)!.data.heights, wx * 2 ** outer.z - outer.x, wy * 2 ** outer.z - outer.y)
+    }
     return surfaceHeight(
       this.cache.get(id)!.data.heights,
       wx * 2 ** level - tile.x,
@@ -414,6 +476,7 @@ export class MiniatureChunks {
     const chunks = [...this.active].map((key) => this.cache.get(key)!)
     return {
       chunks: chunks.length,
+      horizonChunks: this.horizonVisible.size,
       transitions: this.transitions,
       seamMismatches: this.seamMismatches,
       seamFallbacks: chunks.filter((chunk) => chunk.data.seamFallback).length,
@@ -444,7 +507,7 @@ export class MiniatureChunks {
   private evict() {
     for (const [key, chunk] of this.cache) {
       if (this.cache.size + this.staged.size <= MAX_CACHE) break
-      if (this.active.has(key) || this.wanted.has(key) || this.outgoing.has(key)) continue
+      if (this.active.has(key) || this.wanted.has(key) || this.outgoing.has(key) || this.horizonVisible.has(key)) continue
       this.cache.delete(key)
       this.release(chunk)
     }
@@ -455,7 +518,7 @@ export class MiniatureChunks {
       this.staged.delete(key)
     }
     for (const [key, until] of this.failed) {
-      if ((!this.wanted.has(key) && !this.warm.has(key)) || until < Date.now() - 60000) this.failed.delete(key)
+      if ((!this.wanted.has(key) && !this.warm.has(key) && !this.horizon.has(key)) || until < Date.now() - 60000) this.failed.delete(key)
     }
   }
 
@@ -468,6 +531,8 @@ export class MiniatureChunks {
     this.pending.clear()
     this.staged.clear()
     this.warm.clear()
+    this.horizon.clear()
+    this.horizonVisible.clear()
     this.outgoing.clear()
     this.root.removeFromParent()
     for (const geometry of Object.values(this.archetypes)) geometry.dispose()

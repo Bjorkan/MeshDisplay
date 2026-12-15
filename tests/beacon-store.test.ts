@@ -743,12 +743,15 @@ test('regional snapshots and live events use actual reception IATA, including a 
     receivedAt: t,
   }
   const jkg = {...base, packetHash: 'ab'.repeat(8), iata: 'JKG'}
-  const sto = {...base, packetHash: 'ba'.repeat(8), iata: 'STO'}
+  const sto = {...base, snr: -12, packetHash: 'ba'.repeat(8), iata: 'STO'}
   insertObservations([jkg, sto])
   const a = snapshot('connected', false, 'JKG')
   const b = snapshot('connected', false, 'STO')
   const both = snapshot('connected', false, 'JKG,STO')
   expect(a.nodes.some((n) => n.id === east)).toBe(false)
+  expect(a.qualityLinks?.find((link) => [link.from, link.to].includes(west))?.quality?.snr).toBe(8)
+  expect(b.qualityLinks?.find((link) => [link.from, link.to].includes(west))?.quality?.snr).toBe(-12)
+  expect(a.directorSubjects).toBeUndefined()
   expect(b.nodes.some((n) => n.id === east)).toBe(true)
   expect(a.recent.some((r) => r.packetHash === jkg.packetHash)).toBe(true)
   expect(a.recent.some((r) => r.packetHash === sto.packetHash)).toBe(false)

@@ -3,8 +3,8 @@ import {stationGeometrySignature} from '../map/performance'
 import {CLOSE_STATION_SCALE, stationLayout, type StationLayout} from '../map/stationLayout'
 import {local, type Frame} from './geometry'
 
-export const CLOSE_ENTER_RANGE_M = 800
-export const CLOSE_EXIT_RANGE_M = 1100
+export const CLOSE_ENTER_RANGE_M = 1000
+export const CLOSE_EXIT_RANGE_M = 1350
 export const CLOSE_ENTER_RADIUS_M = 600
 export const CLOSE_EXIT_RADIUS_M = 900
 export const STATION_TRANSITION_MS = 480

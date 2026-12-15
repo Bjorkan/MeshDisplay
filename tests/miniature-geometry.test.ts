@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test'
 import {
   cover,
+  horizonCover,
   chunkLevel,
   prefetchLevel,
   buildingBudget,
@@ -159,4 +160,15 @@ test('adjacent LOD warms before crossing the hysteresis boundary in either direc
   expect(prefetchLevel(14.4, 13, -1)).toBe(12)
   expect(prefetchLevel(20, 14, 1)).toBe(14)
   expect(prefetchLevel(4, 3, -1)).toBe(3)
+})
+
+test('close terrain gets a bounded half-resolution horizon at twice the tile scale', () => {
+  const [x, y] = world(14.16, 57.78)
+  const detail = cover(x, y, 17)
+  const outer = horizonCover(detail)
+  expect(outer.length).toBeGreaterThan(0)
+  expect(outer.length).toBeLessThanOrEqual(MAX_CHUNKS)
+  expect(outer.every((tile) => tile.z === 13)).toBe(true)
+  expect(horizonCover(cover(x, y, 10))).toEqual([])
+  expect(cameraClipRange(900).far).toBe(40000)
 })

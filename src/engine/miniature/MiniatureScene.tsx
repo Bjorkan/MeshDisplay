@@ -21,6 +21,7 @@ import {
   type CameraPose,
 } from './cameraController'
 import {CameraDirector} from './cameraDirector'
+import {neighborBearing, REPEATER_FOCUS_RANGE} from './repeaterNeighbors'
 import {neighborhoodRange} from './neighborhood'
 import {replayFrame} from './historicalReplay'
 import {chooseFollow, PacketFollow} from './packetFollow'
@@ -124,6 +125,7 @@ export function MiniatureScene(props: Props) {
       setStatus('fallback')
       return
     }
+    renderer.localClippingEnabled = true
     renderer.setPixelRatio(Math.min(1, window.devicePixelRatio || 1))
     renderer.setSize(element.clientWidth, element.clientHeight)
     element.append(renderer.domElement)
@@ -309,6 +311,8 @@ export function MiniatureScene(props: Props) {
       d.labelMode = latest.current.labels ? 'names' : 'dots'
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
+      d.cameraNeighbor = director.neighborSubject ?? ''
+      d.horizonChunks = String(s.horizonChunks)
       d.cameraFollowing = String(!!following)
       d.cameraReplay = replayReady ? (replay?.kind ?? 'off') : 'off'
       d.cameraFlight = flight?.phase ?? 'idle'
@@ -438,7 +442,16 @@ export function MiniatureScene(props: Props) {
         const stop = director.advance(tourDt, view.data, packet, true)
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
-          startFlight(x, z, 650, 'tour', TOUR_PITCH.station)
+          const repeater = view.data.nodes.find((node) => node.id === stop.nodeId)?.kind === 'repeater'
+          startFlight(x, z, repeater ? REPEATER_FOCUS_RANGE : 650, 'tour', TOUR_PITCH.station)
+        } else if (stop?.kind === 'neighbor') {
+          const neighbor = view.data.nodes.find((node) => node.id === stop.neighborId)
+          if (neighbor?.lon == null || neighbor.lat == null) director.complete(false)
+          else {
+            const [x, z] = local(frame, stop.lon, stop.lat)
+            const [nx, nz] = local(frame, neighbor.lon, neighbor.lat)
+            startFlight(x, z, readPose().range, 'tour', 76, neighborBearing(nx - x, nz - z))
+          }
         } else if (stop?.kind === 'neighborhood') {
           const [x, z] = local(frame, stop.lon, stop.lat)
           startFlight(
@@ -597,7 +610,7 @@ export function MiniatureScene(props: Props) {
         const sample = cameraController.orbit(
           now,
           touring
-            ? director.state === 'showcase' ||
+            ? (director.state === 'showcase' && !director.neighborSubject) ||
                 director.state === 'overview' ||
                 director.state === 'neighborhood'
             : latest.current.orbit && !orbitBlocked,
@@ -684,6 +697,7 @@ export function MiniatureScene(props: Props) {
         view.data,
         view.selectedId ?? (touring ? director.subject : undefined),
         view.textScale,
+        touring ? director.neighborSubject : undefined,
       )
       diagnostics()
     }
@@ -811,6 +825,7 @@ export function MiniatureScene(props: Props) {
       range: number,
       kind: 'manual' | 'tour',
       pitchDeg?: number,
+      bearing?: number,
     ) {
       cancelFlight()
       clearTimeout(settle)
@@ -825,7 +840,7 @@ export function MiniatureScene(props: Props) {
         z,
         y: chunks.cameraHeight(x, z) ?? from.y,
         range: clamp(range, controls.minDistance, controls.maxDistance),
-        bearing: from.bearing,
+        bearing: bearing ?? from.bearing,
         pitch: pitchDeg === undefined ? from.pitch : (pitchDeg * Math.PI) / 180,
       }
       flightKind = kind
@@ -967,14 +982,14 @@ export function MiniatureScene(props: Props) {
             placeCamera(
               x,
               z,
-              17.5 - Math.log2(STATION_FOCUS_SCALE),
+              node.kind === 'repeater' ? zoom(REPEATER_FOCUS_RANGE) : 17.5 - Math.log2(STATION_FOCUS_SCALE),
               start.bearing,
               (controls.getPolarAngle() * 180) / Math.PI,
               chunks.height(x, z) ?? 0,
             )
             changed()
           } else {
-            startFlight(x, z, 650, 'manual')
+            startFlight(x, z, node.kind === 'repeater' ? REPEATER_FOCUS_RANGE : 650, 'manual')
           }
         }
       }

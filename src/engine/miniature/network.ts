@@ -113,6 +113,7 @@ export class MiniatureNetwork {
   private bubbleData: Snapshot | undefined
   private bubbleUpdatedAt = -Infinity
   private bubbleSubject: string | undefined
+  private neighborCaption: HTMLDivElement | undefined
   private disposed = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private selectedId: string | undefined
@@ -602,7 +603,24 @@ export class MiniatureNetwork {
     if (this.packets.hasWork || growing || reacting) this.invalidate()
   }
 
-  positionLabels(width: number, height: number, data: Snapshot, subject?: string, textScale = 1) {
+  positionLabels(
+    width: number,
+    height: number,
+    data: Snapshot,
+    subject?: string,
+    textScale = 1,
+    neighborId?: string,
+  ) {
+    const neighbor = neighborId && data.nodes.find((node) => node.id === neighborId)
+    if (neighbor) {
+      if (!this.neighborCaption) {
+        this.neighborCaption = document.createElement('div')
+        this.neighborCaption.className = 'neighbor-caption'
+        this.host.append(this.neighborCaption)
+      }
+      this.neighborCaption.textContent = 'Towards ' + neighbor.name
+      this.neighborCaption.hidden = false
+    } else if (this.neighborCaption) this.neighborCaption.hidden = true
     const point = new THREE.Vector3()
     const bubbleId = this.positionBubble(width, height, data, subject, point, textScale)
     const occupied = new Set<string>()
@@ -772,6 +790,7 @@ export class MiniatureNetwork {
     for (const [key, visual] of this.visuals) this.removeLink(key, visual)
     for (const label of this.labels.values()) label.remove()
     this.labels.clear()
+    this.neighborCaption?.remove()
     this.bubble?.remove()
     this.bubble = undefined
     this.bubbleData = undefined

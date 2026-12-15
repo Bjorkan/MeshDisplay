@@ -147,6 +147,17 @@ async function scenario(name, viewport, snapshot, run) {
     await context.close()
   }
 }
+// The toolbar no longer has a selector. Exercise the supported station deep
+// link without reloading the scene (so camera-flight assertions still apply).
+async function selectStation(page, id) {
+  await page.evaluate((id) => {
+    const url = new URL(location.href)
+    url.searchParams.set('selected', id)
+    history.pushState(history.state, '', url.href)
+    dispatchEvent(new PopStateEvent('popstate', {state: history.state}))
+  }, id)
+}
+
 async function ready(page, path, title) {
   const url = new URL(path, base)
   if (!url.searchParams.has('quality')) url.searchParams.set('quality', 'quality')
@@ -361,7 +372,7 @@ try {
     }
     assert.ok(colors.size > 20, 'Expected visible landscape and station colors')
     await fetch(fixtureOrigin + '/control', {method: 'POST'})
-    await page.getByRole('combobox', {name: 'Select station'}).selectOption(cityNodes[20].id)
+    await selectStation(page, cityNodes[20].id)
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
     assert.equal(await page.getByRole('combobox', {name: 'Link display'}).count(), 0)
     assert.equal(await page.getByRole('button', {name: 'Station details'}).count(), 0)
@@ -639,12 +650,17 @@ try {
     await page.locator('.miniature-credits').waitFor()
     await page.locator('.header').waitFor({state: 'visible'})
     await page.locator('footer').waitFor({state: 'visible'})
+    assert.equal(await page.getByRole('combobox', {name: 'Select station'}).count(), 0)
+    for (const selector of ['.header', 'footer']) {
+      const bounds = await page.locator(selector).boundingBox()
+      assert.ok(Math.abs(bounds.x + bounds.width / 2 - page.viewportSize().width / 2) <= 2)
+    }
     await page.getByRole('button', {name: 'labels', exact: true}).click()
     await page.locator('.map-host[data-label-mode="dots"]').waitFor()
     for (const name of ['traffic', 'orbit', 'Autopilot', 'Exit presentation', 'Station details']) {
       assert.equal(await page.getByRole('button', {name, exact: true}).count(), 0)
     }
-    await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
+    await selectStation(page, ids[0])
     await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
     await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
     assert.equal(await page.locator('.focus-card').count(), 0)
@@ -674,7 +690,7 @@ try {
     await page.mouse.click(400, 300)
     await page.getByRole('button', {name: 'Resume presentation'}).waitFor()
     await page.clock.install()
-    await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
+    await selectStation(page, ids[0])
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
     assert.equal(
       await page.getByRole('checkbox', {name: 'Resume presentation after 2 minutes'}).count(),
@@ -755,7 +771,7 @@ try {
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     const host = page.locator('.map-host')
     const range = Number(await host.getAttribute('data-camera-range'))
-    await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
+    await selectStation(page, ids[0])
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraFlight !== 'idle',
       undefined,

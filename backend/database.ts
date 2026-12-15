@@ -458,8 +458,10 @@ function historicalSignals(
   uuid: Map<string, string>,
   now: number,
   cache: boolean,
+  scope = '',
 ) {
-  const key = [...ids].sort().join(',')
+  const region = iataSql(scope)
+  const key = scope + '|' + [...ids].sort().join(',')
   if (cache && signalCache?.key === key && now < signalCache.expires) return signalCache.data
   if (!ids.size) return new Map<string, never>()
   const localIds = [...ids]
@@ -473,10 +475,10 @@ function historicalSignals(
        AND NOT EXISTS (SELECT 1 FROM observations bad
          WHERE bad.packetHash=o.packetHash AND bad.time>=?
          AND bad.time<=o.time AND bad.resolvedConfidence IN ('ambiguous','conflict'))
-       AND o.observerId IN (${placeholders})
+       AND o.observerId IN (${placeholders}) ${region.sql}
        ORDER BY o.time DESC,o.id DESC LIMIT 20000`,
     )
-    .all(now - QUALITY_WINDOW_MS, now, now - QUALITY_WINDOW_MS, ...localIds)
+    .all(now - QUALITY_WINDOW_MS, now, now - QUALITY_WINDOW_MS, ...localIds, ...region.args)
   const data = aggregateSignals(rows, (id) => uuid.get(id), ids, now)
   if (cache) signalCache = {key, expires: now + 30000, data}
   return data
@@ -509,6 +511,7 @@ function observationLegs(
   row: TrafficObservation,
   ids: Set<string>,
   resolve: (uuid: string) => string | null,
+  scope = '',
 ): TrafficEvent[] {
   const events: TrafficEvent[] = []
   if (!ids.has(row.observerId)) return events
@@ -523,6 +526,15 @@ function observationLegs(
     const id = row.packetHash
       ? row.packetHash + '@' + Math.floor(row.time / 30000) + ':' + pair
       : 'obs:' + row.id + ':' + pair
+    const rawMetadata = packetMetadata.get(packetRef)
+    const metadata = scope && scope !== 'all' && rawMetadata
+      ? {
+          updatedAt: rawMetadata.updatedAt,
+          sender: rawMetadata.sender && ids.has(rawMetadata.sender.id) ? rawMetadata.sender : null,
+          recipient: rawMetadata.recipient && ids.has(rawMetadata.recipient.id) ? rawMetadata.recipient : null,
+          publicMessage: rawMetadata.sender && ids.has(rawMetadata.sender.id) ? rawMetadata.publicMessage : null,
+        }
+      : rawMetadata
     events.push({
       id,
       from,
@@ -530,7 +542,7 @@ function observationLegs(
       heardAt: row.time,
       payloadType: Number.isInteger(row.kind) ? row.kind : null,
       confidence,
-      ...(packetRef ? {packetRef, metadata: packetMetadata.get(packetRef)} : {}),
+      ...(packetRef ? {packetRef, metadata} : {}),
       ...(previousId && previousId !== id ? {previousId} : {}),
     })
     previousId = id
@@ -586,7 +598,7 @@ export function liveTrafficEvents(
       continue
     const stored = query.get(row.packetHash, row.observerId, row.time, now - LINK_WINDOW_MS)
     if (!stored || (scope && !matchesIata(scope, stored.iata))) continue
-    for (const event of observationLegs(stored, ids, (uuid) => resolveNode.get(uuid)?.id ?? null))
+    for (const event of observationLegs(stored, ids, (uuid) => resolveNode.get(uuid)?.id ?? null, scope))
       events.set(event.id, {...event, receivedAt})
   }
   return [...events.values()].sort((a, b) => a.heardAt - b.heardAt).slice(-MAX_TRAFFIC_EVENTS)
@@ -739,8 +751,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     if (!/^[0-9a-f]{64}$/i.test(o.id)) continue
     if (scope) {
       memberIds.add(o.id)
-      const associated = associatedNodes.get(o.uuid)
-      if (associated) memberIds.add(associated)
+      // An observer's membership does not establish membership for its primary radio.
     }
     const p = observerPositions.get(o.id)
     if (p) {
@@ -770,7 +781,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     // Beacon-associated observer radio: the observer software runs on (or
     // next to) this node, so the node position anchors the observer.
     const nodeId = associatedNodes.get(o.uuid)
-    if (nodeId && byId.has(nodeId)) {
+    if (nodeId && byId.has(nodeId) && (!scope || memberIds.has(nodeId))) {
       const n = byId.get(nodeId)!
       byId.set(o.id, {
         id: o.id,
@@ -839,7 +850,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     )
     .all(now - LINK_WINDOW_MS, now - LINK_WINDOW_MS, ...observerArgs)
   for (const row of linkCandidates) {
-    for (const event of observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null)) {
+    for (const event of observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null, scope)) {
       if (
         event.heardAt >= now - TRAFFIC_EVENT_WINDOW_MS &&
         event.heardAt <= now &&
@@ -862,8 +873,9 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
       })
     }
   }
-  const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality)
-  const neighborRows = db
+  const signalData = historicalSignals(ids, nodeByUuid, now, cacheQuality, scope)
+  // Neighbor records have no observation IATA: never mix them into a specific scope.
+  const neighborRows = scope && scope !== 'all' ? [] : db
     .query<NeighborRow, [number]>(
       'SELECT observerId,peerId,time,snr FROM neighbors WHERE time>=? AND snr IS NOT NULL ORDER BY time DESC LIMIT 10000',
     )
@@ -909,11 +921,15 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false, scope
     source,
     nodes,
     observers,
-    recent,
+    recent: scope && scope !== 'all' ? recent.map((row) => ({
+      ...row,
+      senderId: row.senderId && ids.has(row.senderId) ? row.senderId : null,
+      lastHop: row.lastHop && ids.has(row.lastHop) ? row.lastHop : null,
+    })) : recent,
     links: presentation.links,
     trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
     highlights: packetHighlights(nodes, nodeByUuid, now, scope),
-    directorSubjects: highlightProvider
+    directorSubjects: scope && scope !== 'all' ? undefined : highlightProvider
       .get(now)
       ?.subjects.filter((subject) => ids.has(subject.nodeId)),
     qualityLinks: presentation.qualityLinks,

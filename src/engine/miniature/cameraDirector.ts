@@ -1,6 +1,7 @@
 import type {Node, PacketHighlight, Snapshot} from '../../shared/types'
 import type {FollowSubject} from './packetFollow'
 import {chooseNeighborhood, type Neighborhood} from './neighborhood'
+import {repeaterNeighbors} from './repeaterNeighbors'
 
 const KINDS = ['repeater', 'room', 'observer', 'companion'] as const
 const INTRO_MS = 12000
@@ -11,6 +12,7 @@ const REST_MS = 8000
 export type TourStop =
   | {kind: 'overview'}
   | {kind: 'station'; nodeId: string; lon: number; lat: number}
+  | {kind: 'neighbor'; nodeId: string; neighborId: string; lon: number; lat: number}
   | {kind: 'packet'; subject: FollowSubject}
   | {kind: 'replay'; highlight: PacketHighlight}
   | ({kind: 'neighborhood'} & Neighborhood)
@@ -39,6 +41,9 @@ function positioned(node: Node | undefined): node is Node & {lat: number; lon: n
 export class CameraDirector {
   state: DirectorState = 'overview'
   subject: string | undefined
+  neighborSubject: string | undefined
+  private neighborsPlanned = false
+  private neighborQueue: Extract<TourStop, {kind: 'neighbor'}>[] = []
   private remaining = INTRO_MS
   private pending: TourStop | undefined
   private visits = 0
@@ -55,6 +60,9 @@ export class CameraDirector {
   reset() {
     this.state = 'overview'
     this.subject = undefined
+    this.neighborSubject = undefined
+    this.neighborsPlanned = false
+    this.neighborQueue = []
     this.remaining = INTRO_MS
     this.pending = undefined
     this.visits = 0
@@ -79,8 +87,29 @@ export class CameraDirector {
     now = Date.now(),
   ): TourStop | undefined {
     if (this.pending) return undefined
+    if (this.state === 'showcase' && this.subject && !this.neighborsPlanned) {
+      this.neighborsPlanned = true
+      const node = data.nodes.find((entry) => entry.id === this.subject)
+      if (positioned(node) && node.kind === 'repeater') {
+        this.neighborQueue = repeaterNeighbors(data, node.id).map((neighbor) => ({
+          kind: 'neighbor',
+          nodeId: node.id,
+          neighborId: neighbor.id,
+          lon: node.lon,
+          lat: node.lat,
+        }))
+        if (this.neighborQueue.length) this.remaining = Math.min(this.remaining, 9000)
+      }
+    }
     this.remaining -= Math.min(100, Math.max(0, dt))
     if (this.remaining > 0) return undefined
+    this.neighborSubject = undefined
+    const neighbor = this.neighborQueue.shift()
+    if (neighbor) {
+      this.pending = neighbor
+      this.state = 'flight'
+      return neighbor
+    }
     let stop: TourStop | undefined
     if (this.visits >= 3) {
       this.visits = 0
@@ -120,6 +149,12 @@ export class CameraDirector {
     const stop = this.pending
     if (!stop) return
     this.pending = undefined
+    if (stop.kind === 'neighbor') {
+      this.state = 'showcase'
+      this.neighborSubject = arrived ? stop.neighborId : undefined
+      this.remaining = arrived ? 5000 : 100
+      return
+    }
     if (stop.kind === 'packet' || stop.kind === 'replay') {
       this.state = 'rest'
       this.remaining = REST_MS
@@ -142,6 +177,9 @@ export class CameraDirector {
       this.visited.set(stop.nodeId, ++this.order)
       this.visits++
       this.subject = stop.nodeId
+      this.neighborSubject = undefined
+      this.neighborsPlanned = false
+      this.neighborQueue = []
       this.lastStation = stop.nodeId
       this.state = 'showcase'
       this.remaining = SHOWCASE_MS

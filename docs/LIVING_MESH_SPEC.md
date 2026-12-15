@@ -450,3 +450,7 @@ All configured Beacon IATAs share one upstream ingest. Store membership supplied
 ### North-up transit
 
 Automatic camera flights rotate along the shortest bearing arc toward north during lift while the geographic target remains fixed. Transit begins only after north-up alignment, retains that bearing throughout horizontal travel, and restores the destination shot bearing only when descending into a closer view. Overview arrivals remain north-up. Manual pan, rotation and wheel gestures retain user control.
+
+### Repeater context, horizon and regional isolation
+
+Repeater visits use a 900 m camera range and reserve part of the existing showcase for up to two evidence-backed radio neighbors. The camera turns toward each neighbor while keeping the repeater as the geographic target; a temporary direction caption identifies the real station by name. No geographical-only guesses, no extra tour visits. Close detail covers retain their existing 25 tiles; a half-resolution clipped outer cover doubles terrain extent within the existing 64-entry cache, with no duplicate distant building geometry rendered. Close far clipping is extended to 40 km. Specific IATA scopes require exact observation IATA for traffic and historical signal aggregation, including cache keys. Unscoped neighbor records and global activity rankings are excluded from specific scopes; associations cannot grant membership to a primary radio. Explore uses centred title and toolbar, clear outline icons, and direct map selection instead of a station dropdown.

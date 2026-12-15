@@ -10,8 +10,8 @@ export const DRAPE = 128
 export const terrainDrapeSize = (z: number) => (z >= 13 ? 256 : DRAPE)
 /** Keep sufficient depth-buffer precision at both station and regional scale. */
 export const cameraClipRange = (range: number) => ({
-  near: Math.max(0.5, range / 200),
-  far: Math.max(20000, range * 15),
+  near: Math.max(1, range / 200),
+  far: Math.max(40000, range * 15),
 })
 export const MAX_CHUNKS = 25
 export const MAX_CACHE = 64
@@ -98,6 +98,20 @@ export function cover(x: number, y: number, zoom: number, previous?: number): Ti
       (a.x - center.x) ** 2 +
       (a.y - center.y) ** 2 -
       ((b.x - center.x) ** 2 + (b.y - center.y) ** 2),
+  )
+}
+
+/** A half-resolution outer cover extends the high-detail horizon without
+ * allocating another dense city grid. Omit parents fully covered by detail. */
+export function horizonCover(tiles: Tile[]): Tile[] {
+  const centre = tiles[0]
+  if (!centre || centre.z < 13) return []
+  const detailed = new Set(tiles.map(tileKey))
+  return cover((centre.x + 0.5) / 2 ** centre.z, (centre.y + 0.5) / 2 ** centre.z,
+    centre.z, centre.z - 1).filter((tile) =>
+    ![0, 1].every((dy) => [0, 1].every((dx) =>
+      detailed.has(tileKey({z: centre.z, x: tile.x * 2 + dx, y: tile.y * 2 + dy})),
+    )),
   )
 }
 
