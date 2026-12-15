@@ -70,6 +70,7 @@ export class PacketTraffic {
     resolve: (event: TrafficEvent) => THREE.QuadraticBezierCurve3 | undefined,
     extentPx: (point: THREE.Vector3, size: number) => number,
   ) {
+    if (!this.hasWork && this.pulseCount === 0 && this.models.count === 0) return
     const size = packetSizeM(settings.packetSize)
     const budget = quality === 'performance' ? 4 : quality === 'balanced' ? 8 : 12
     this.points.material.size = Math.max(8, Math.min(20, size * 2))
@@ -81,9 +82,7 @@ export class PacketTraffic {
         const extent = extentPx(this.point, size)
         // Enlarge a reasonably close symbol, but never create giant regional GLBs.
         const scale = extent > 0 ? Math.max(1, Math.min(3, 16 / extent)) : 1
-        if (
-          this.models.add(event.payloadType, this.point, t, size * scale, extent * scale)
-        )
+        if (this.models.add(event.payloadType, this.point, t, size * scale, extent * scale))
           continue
       }
       this.positions.setXYZ(pulses++, this.point.x, this.point.y, this.point.z)

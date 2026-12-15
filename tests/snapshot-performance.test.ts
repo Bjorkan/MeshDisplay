@@ -72,3 +72,19 @@ test('quality edges round-trip as a separate optional snapshot section', () => {
   }
   expect(applySnapshotDelta(previous, snapshotDelta(previous, next))).toEqual(next)
 })
+
+test('traffic batches round-trip independently of static links', () => {
+  const previous = {...fixture(1000), trafficEvents: []}
+  const next: Snapshot = {
+    ...fixture(2000),
+    trafficEvents: [
+      {id: 'packet:a', from: 'a', to: 'b', heardAt: 1000, payloadType: 4, confidence: 'inferred'},
+      {id: 'packet:b', from: 'a', to: 'b', heardAt: 1100, payloadType: 2, confidence: 'inferred'},
+    ],
+  }
+  const delta = snapshotDelta(previous, next)
+  expect(delta.changes.links).toBeUndefined()
+  expect(applySnapshotDelta(previous, delta)).toEqual(next)
+  const expired = {...fixture(20000), trafficEvents: []}
+  expect(applySnapshotDelta(next, snapshotDelta(next, expired))).toEqual(expired)
+})

@@ -4,6 +4,7 @@ import {MAX_TRAFFIC_EVENTS, TRAFFIC_EVENT_WINDOW_MS} from '../../shared/api'
 
 export const PACKET_DURATION_MS = 3500
 const WAIT_FOR_ANCHOR_MS = 5000
+const MIN_PACKET_SPACING_MS = 180
 const SEEN_TTL_MS = 60000
 
 type Pending<T> = {
@@ -18,6 +19,7 @@ type Pending<T> = {
 export class TrafficTimeline<T> {
   private readonly seen = new Map<string, number>()
   private readonly pending = new Map<string, Pending<T>>()
+  private readonly lastStartByLink = new Map<string, number>()
   private previous: Snapshot | undefined
   private enabled = false
 
@@ -26,11 +28,16 @@ export class TrafficTimeline<T> {
   }
 
   ingest(data: Snapshot, now: number, enabled: boolean) {
-    if (!enabled) this.pending.clear()
+    if (!enabled) {
+      this.pending.clear()
+      this.lastStartByLink.clear()
+    }
     if (this.previous === data && this.enabled === enabled) return
     this.previous = data
     this.enabled = enabled
     for (const [id, at] of this.seen) if (now - at > SEEN_TTL_MS) this.seen.delete(id)
+    for (const [key, at] of this.lastStartByLink)
+      if (now - at > WAIT_FOR_ANCHOR_MS) this.lastStartByLink.delete(key)
     // Older servers and synthetic UI fixtures still have one timestamp per edge.
     const events =
       data.trafficEvents ??
@@ -66,10 +73,15 @@ export class TrafficTimeline<T> {
           this.pending.delete(id)
           continue
         }
+        // Several packets in one delivery batch must not occupy the same pixel.
+        const link = entry.event.from + '>' + entry.event.to
+        const lastStart = this.lastStartByLink.get(link) ?? -Infinity
+        if (now - lastStart < MIN_PACKET_SPACING_MS) continue
         const path = resolve(entry.event)
         if (path === undefined) continue
         entry.path = path
         entry.startedAt = now
+        this.lastStartByLink.set(link, now)
       }
       const t = (now - entry.startedAt) / PACKET_DURATION_MS
       if (t >= 1) {

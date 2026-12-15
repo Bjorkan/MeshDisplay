@@ -671,3 +671,32 @@ test('same-radio observers attach the accessory without a separate node', () => 
   expect(s.nodes.find((n) => n.id === nodeKey)?.observerIds).toEqual([nodeKey])
   expect(parseSnapshot(JSON.parse(JSON.stringify(s)))).toBeTruthy()
 })
+
+test('traffic event batches retain different packets on the same geographic link', () => {
+  const time = Date.now() - 4000
+  const base = {
+    serverId: null,
+    time,
+    observerId: obsA,
+    kind: 4,
+    route: 'F',
+    hops: 0,
+    hashSize: 2,
+    rssi: -90,
+    snr: 7.5,
+    senderId: R1,
+    lastHop: null,
+    resolvedSource: null,
+    resolvedConfidence: null,
+  }
+  const first = {...base, packetHash: 'a1b2c3d4e5f67890'}
+  const second = {...base, packetHash: 'a1b2c3d4e5f67891', kind: 2, time: time + 100}
+  expect(insertObservations([first, second, first])).toBe(2)
+  const s = snapshot('connected')
+  const events = s.trafficEvents!.filter((event) => event.id.startsWith('a1b2c3d4e5f6789'))
+  expect(events).toHaveLength(2)
+  expect(events.map((event) => event.payloadType)).toEqual([4, 2])
+  expect(events.every((event) => event.from === R1 && event.to === obsA)).toBe(true)
+  expect(s.links.filter((link) => link.from === R1 && link.to === obsA)).toHaveLength(1)
+  expect(parseSnapshot(JSON.parse(JSON.stringify(s))).trafficEvents).toEqual(s.trafficEvents!)
+})

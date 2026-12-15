@@ -13,11 +13,13 @@ function batch(events: TrafficEvent[], generatedAt = 14000): Snapshot {
 test('delayed packets start at zero and multiple packets share a path independently', () => {
   const timeline = new TrafficTimeline<string>()
   timeline.ingest(batch([event('a'), event('b')]), 100, true)
-  expect(timeline.sample(100, () => 'path').map((p) => p.t)).toEqual([0, 0])
-  expect(timeline.sample(1850, () => 'path').map((p) => p.t)).toEqual([0.5, 0.5])
+  expect(timeline.sample(100, () => 'path').map((p) => p.t)).toEqual([0])
+  expect(timeline.sample(280, () => 'path')[1].t).toBe(0)
+  expect(timeline.sample(1850, () => 'path')[0].t).toBe(0.5)
   timeline.ingest(batch([event('a'), event('b'), event('c')]), 2000, true)
   expect(timeline.sample(2000, () => 'path').map((p) => p.event.id)).toEqual(['a', 'b', 'c'])
   expect(timeline.sample(100 + PACKET_DURATION_MS, () => 'path').map((p) => p.event.id)).toEqual([
+    'b',
     'c',
   ])
 })
@@ -53,4 +55,10 @@ test('old events and unresolved anchors expire', () => {
   timeline.ingest(batch([event('old', 0), event('fresh', 19000)], 20000), 0, true)
   expect(timeline.sample(6000, () => undefined)).toEqual([])
   expect(timeline.hasWork).toBe(false)
+})
+
+test('independent directed links can start in the same frame', () => {
+  const timeline = new TrafficTimeline<string>()
+  timeline.ingest(batch([event('a'), {...event('b'), from: 'c'}]), 100, true)
+  expect(timeline.sample(100, () => 'path').map((p) => p.t)).toEqual([0, 0])
 })

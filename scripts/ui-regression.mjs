@@ -452,17 +452,29 @@ try {
       {width: 1280, height: 800},
       closeFixture,
       async (page) => {
-        let live = false
+        let phase = 0
+        let sentPhase = 0
+        let trafficEvents = []
         await page.route('**/api/snapshot', (route) => {
           const timestamp = Date.now()
+          if (phase !== sentPhase) {
+            sentPhase = phase
+            const link = closeFixture.links[0]
+            // Fixed, already-delayed observations, not synthetic timestamp refreshes.
+            trafficEvents = [4, 2, 4].map((payloadType, i) => ({
+              id: 'burst:' + phase + ':' + i,
+              from: link.from,
+              to: link.to,
+              heardAt: timestamp - 4500 + i * 100,
+              payloadType,
+              confidence: link.confidence,
+            }))
+          }
           return route.fulfill({
             json: {
               ...closeFixture,
               generatedAt: timestamp,
-              links: closeFixture.links.map((link) => ({
-                ...link,
-                time: live ? timestamp : timestamp - 60000,
-              })),
+              trafficEvents,
             },
           })
         })
@@ -492,12 +504,14 @@ try {
           {timeout: 45000},
         )
         await page.screenshot({path: resolve(output, 'retro-stations-' + engine + '.png')})
-        live = true
+        phase = 1
         await page.waitForFunction(
           () => {
             const h = document.querySelector('.map-host')?.dataset
             return (
-              Number(h?.packetModels) > 0 && /packet_(advert|text)/.test(h?.packetAssetNames ?? '')
+              Number(h?.packetModels) > 0 &&
+              Number(h?.packetModels) + Number(h?.packetPulses) >= 2 &&
+              /packet_(advert|text)/.test(h?.packetAssetNames ?? '')
             )
           },
           undefined,
@@ -520,10 +534,11 @@ try {
           {timeout: 10000},
         )
         await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('pulse')
+        phase = 2
         await page.waitForFunction(
           () => {
             const h = document.querySelector('.map-host')?.dataset
-            return h?.packetModels === '0' && Number(h.packetPulses) > 0
+            return h?.packetModels === '0' && Number(h.packetPulses) >= 2
           },
           undefined,
           {timeout: 35000},
