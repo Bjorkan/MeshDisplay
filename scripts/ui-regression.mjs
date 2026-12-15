@@ -690,7 +690,10 @@ try {
     await page.clock.install()
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
-    assert.equal(await page.getByRole('checkbox', {name: 'Resume presentation after 2 minutes'}).count(), 0)
+    assert.equal(
+      await page.getByRole('checkbox', {name: 'Resume presentation after 2 minutes'}).count(),
+      0,
+    )
     await page.clock.fastForward(121000)
     await page.locator('.display.presenting').waitFor()
     assert.equal(await page.locator('.header, footer, .settings-panel').count(), 0)
@@ -731,7 +734,11 @@ try {
   })
   await fetch(fixtureOrigin + '/control', {method: 'POST'})
   await scenario('continuous-orbit', desktop, fixture, async (page) => {
-    await ready(page, '/?kiosk=true&orbit=false&tour=false#map=14/57.782/14.162/-28/40', fixture.site.name)
+    await ready(
+      page,
+      '/?kiosk=true&orbit=false&tour=false#map=14/57.782/14.162/-28/40',
+      fixture.site.name,
+    )
     const host = page.locator('.map-host')
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'true',
@@ -783,7 +790,11 @@ try {
     )
   })
   await scenario('camera-tour', desktop, fixture, async (page) => {
-    await ready(page, '/?kiosk=true&tour=false&orbit=false#map=14/57.782/14.162/-28/40', fixture.site.name)
+    await ready(
+      page,
+      '/?kiosk=true&tour=false&orbit=false#map=14/57.782/14.162/-28/40',
+      fixture.site.name,
+    )
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraTour === 'overview',
     )

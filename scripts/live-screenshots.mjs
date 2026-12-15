@@ -48,7 +48,10 @@ try {
     if (group === 'overview' && !overview) continue
     if (group === 'detail' && (overview || appearance)) continue
     if (group === 'appearance' && !appearance) continue
-    const page = await browser.newPage({viewport, reducedMotion: name === 'kiosk' ? 'reduce' : 'no-preference'})
+    const page = await browser.newPage({
+      viewport,
+      reducedMotion: name === 'kiosk' ? 'reduce' : 'no-preference',
+    })
     const errors = []
     const diagnostics = new Set()
     const requests = {tiles: 0}
