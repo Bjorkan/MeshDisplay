@@ -4,6 +4,7 @@ import {
   replayFrame,
   replayRange,
   replayParticipants,
+  replayPaths,
 } from '../src/engine/miniature/historicalReplay'
 import {frameAt} from '../src/engine/miniature/geometry'
 import type {Node, PacketHighlight} from '../src/shared/types'
@@ -69,4 +70,23 @@ test('replay isolation retains only resolved participants and their real owner a
     'b',
     'c',
   ])
+})
+
+test('receiver highlight fits and isolates every branch rather than only the representative route', () => {
+  const nodes: Node[] = ['a', 'b', 'c', 'd'].map((id, i) => ({
+    id, name: id, kind: 'repeater', lat: 57, lon: 14 + i * 0.1, lastSeen: 1,
+  }))
+  const highlight: PacketHighlight = {
+    kind: 'observers', packetRef: 'fixture', heardAt: 1, payloadType: 4,
+    distanceKm: 1, observerCount: 2, observerIds: ['b', 'd'],
+    route: [{from: 'a', to: 'b'}],
+    observationRoutes: [
+      {observerId: 'b', route: [{from: 'a', to: 'b'}]},
+      {observerId: 'd', route: [{from: 'a', to: 'c'}, {from: 'c', to: 'd'}]},
+    ],
+    sampled: false,
+  }
+  expect(replayPaths(highlight)).toHaveLength(2)
+  expect([...replayParticipants(highlight, nodes)].sort()).toEqual(['a', 'b', 'c', 'd'])
+  expect(replayFrame(highlight, nodes, frameAt(14, 57))!.halfWidthM).toBeGreaterThan(8000)
 })

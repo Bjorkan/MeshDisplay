@@ -158,11 +158,17 @@ export const packetHighlightSchema = z.object({
   payloadType: z.number().int().nullable(),
   distanceKm: z.number().nonnegative(),
   observerCount: z.number().int().positive(),
-  observerIds: z.array(z.string()).max(24),
+  observerIds: z.array(z.string()).max(500),
   route: z
     .array(z.object({from: z.string(), to: z.string()}))
     .min(1)
     .max(24),
+  observationRoutes: z
+    .array(z.object({
+      observerId: z.string(),
+      route: z.array(z.object({from: z.string(), to: z.string()})).min(1),
+    }))
+    .optional(),
   sampled: z.boolean(),
   source: z.enum(['beacon', 'sqlite']).optional(),
 })

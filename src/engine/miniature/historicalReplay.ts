@@ -10,11 +10,19 @@ const OUTRO_MS = 7000
 export const REPLAY_LEG_MS = 6000
 const COLOR = '#b7c8ff'
 
+/** Receiver highlights keep every distinct observed path; the longest-route
+ * highlight deliberately retains its single contiguous route. */
+export function replayPaths(highlight: PacketHighlight) {
+  return highlight.kind === 'observers' && highlight.observationRoutes?.length
+    ? highlight.observationRoutes.map((observation) => observation.route)
+    : [highlight.route]
+}
+
 /** Keep the route endpoints and, for receiver highlights, the actual mapped
  * receivers. An associated observer is rendered with its owning assembly. */
 export function replayParticipants(highlight: PacketHighlight, nodes: Node[]) {
   const owners = new Map(nodes.map((node) => [node.id, node.assoc ?? node.id]))
-  const ids = new Set(highlight.route.flatMap((leg) => [leg.from, leg.to]))
+  const ids = new Set(replayPaths(highlight).flatMap((route) => route.flatMap((leg) => [leg.from, leg.to])))
   if (highlight.kind === 'observers') for (const id of highlight.observerIds) ids.add(id)
   return new Set(
     [...ids].flatMap((id) => {
@@ -25,7 +33,7 @@ export function replayParticipants(highlight: PacketHighlight, nodes: Node[]) {
 }
 
 export function replayFrame(highlight: PacketHighlight, nodes: Node[], frame: Frame) {
-  const ids = new Set(highlight.route.flatMap((leg) => [leg.from, leg.to]))
+  const ids = new Set(replayPaths(highlight).flatMap((route) => route.flatMap((leg) => [leg.from, leg.to])))
   const observers = new Set(highlight.kind === 'observers' ? highlight.observerIds : [])
   const points = nodes
     .filter(
@@ -103,9 +111,9 @@ export class HistoricalReplay {
       depthWrite: false,
     }),
   )
-  private readonly packet = new THREE.Mesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshBasicMaterial({color: COLOR, fog: false, toneMapped: false}),
+  private readonly packet = new THREE.Points(
+    new THREE.BufferGeometry(),
+    new THREE.PointsMaterial({color: COLOR, size: 18, sizeAttenuation: false, fog: false}),
   )
   private readonly observers = new THREE.Points(
     new THREE.BufferGeometry(),
@@ -114,7 +122,7 @@ export class HistoricalReplay {
   private readonly models: PacketInstances
   private payloadType: number | null = null
   private readonly caption: HTMLDivElement
-  private curves: THREE.QuadraticBezierCurve3[] = []
+  private curves: THREE.QuadraticBezierCurve3[][] = []
   private clock: ReplayClock | undefined
   private readonly point = new THREE.Vector3()
 
@@ -135,18 +143,29 @@ export class HistoricalReplay {
     timeZone?: string,
   ) {
     this.stop()
-    const curves: THREE.QuadraticBezierCurve3[] = []
+    const stages: Map<string, THREE.QuadraticBezierCurve3>[] = []
+    const allCurves = new Map<string, THREE.QuadraticBezierCurve3>()
     const segments: number[] = []
-    for (const leg of highlight.route) {
-      const curve = packetCurve(anchor(leg.from), anchor(leg.to))
-      if (!curve) return false
-      curves.push(curve)
-      for (let i = 0; i < 32; i += 2) {
-        const a = curve.getPointAt(i / 32)
-        const b = curve.getPointAt((i + 1) / 32)
-        segments.push(a.x, a.y, a.z, b.x, b.y, b.z)
+    for (const path of replayPaths(highlight)) {
+      for (const [index, leg] of path.entries()) {
+        const key = leg.from + '>' + leg.to
+        let curve = allCurves.get(key)
+        if (!curve) {
+          const resolved = packetCurve(anchor(leg.from), anchor(leg.to))
+          if (!resolved) return false
+          curve = resolved
+          allCurves.set(key, curve)
+          for (let i = 0; i < 32; i++) {
+            const a = curve.getPointAt(i / 32)
+            const b = curve.getPointAt((i + 1) / 32)
+            segments.push(a.x, a.y, a.z, b.x, b.y, b.z)
+          }
+        }
+        const stage = (stages[index] ??= new Map())
+        stage.set(key, curve)
       }
     }
+    const curves = stages.map((stage) => [...stage.values()])
     if (!curves.length) return false
     this.curves = curves
     this.route.geometry.dispose()
@@ -189,7 +208,7 @@ export class HistoricalReplay {
     const note = document.createElement('span')
     note.textContent =
       highlight.kind === 'observers'
-        ? 'One resolved route; dots mark mapped receivers (' + receivers.length / 3 + ' shown)'
+        ? allCurves.size + ' resolved radio legs · ' + receivers.length / 3 + ' mapped receivers · unresolved paths shown as receiver dots'
         : 'Observed contiguous route segment; distance estimated from coordinates'
     this.caption.replaceChildren(title, info, note)
     this.caption.hidden = false
@@ -197,7 +216,7 @@ export class HistoricalReplay {
     this.payloadType = highlight.payloadType
     // Request the same payload-specific GLB used by live traffic during the intro.
     this.models.begin()
-    this.models.add(this.payloadType, curves[0].v0, 0, 1, undefined)
+    this.models.add(this.payloadType, curves[0][0].v0, 0, 1, undefined)
     this.models.begin()
     this.models.end()
     this.group.visible = true
@@ -212,24 +231,27 @@ export class HistoricalReplay {
       this.stop()
       return false
     }
-    this.curves[sample.index].getPointAt(sample.t, this.point)
-    this.packet.position.copy(this.point)
-    const size = Math.max(
-      5,
-      Math.min(
-        250000,
-        (camera.position.distanceTo(this.point) * 64 * 2 * Math.tan((camera.fov * Math.PI) / 360)) /
-          Math.max(1, height),
-      ),
-    )
-    const scale = size * (0.5 + 0.5 * Math.sin(Math.PI * sample.t))
     this.models.begin()
-    const modelled =
-      sample.moving &&
-      this.models.add(this.payloadType, this.point, sample.t, scale, camera.position)
+    const fallback: number[] = []
+    if (sample.moving) {
+      // Play independent recorded receptions in parallel. Shared hops at the
+      // same stage are drawn once, without joining unrelated observations.
+      for (const curve of this.curves[sample.index]) {
+        curve.getPointAt(sample.t, this.point)
+        const size = Math.max(
+          5,
+          (camera.position.distanceTo(this.point) * 64 * 2 *
+            Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, height),
+        )
+        const scale = size * (0.5 + 0.5 * Math.sin(Math.PI * sample.t))
+        if (!this.models.add(this.payloadType, this.point, sample.t, scale, camera.position))
+          fallback.push(this.point.x, this.point.y, this.point.z)
+      }
+    }
     this.models.end()
-    this.packet.scale.setScalar(scale)
-    this.packet.visible = sample.moving && !modelled
+    this.packet.geometry.setAttribute('position', new THREE.Float32BufferAttribute(fallback, 3))
+    this.packet.geometry.computeBoundingSphere()
+    this.packet.visible = fallback.length > 0
     return true
   }
 

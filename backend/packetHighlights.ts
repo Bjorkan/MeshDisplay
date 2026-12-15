@@ -23,6 +23,27 @@ function distance(a: Point, b: Point) {
 }
 
 type Route = {route: PacketHighlight['route']; distanceKm: number}
+type ObservationRoute = NonNullable<PacketHighlight['observationRoutes']>[number]
+
+/** Never connect independent observations or bridge gaps in resolved evidence. */
+function observedSegments(legs: TrafficEvent[], points: Map<string, Point>) {
+  const segments: PacketHighlight['route'][] = []
+  let previous: TrafficEvent | undefined
+  let route: PacketHighlight['route'] = []
+  for (const leg of legs) {
+    if (!points.has(leg.from) || !points.has(leg.to) || leg.from === leg.to) {
+      previous = undefined
+      continue
+    }
+    if (!previous || leg.previousId !== previous.id || previous.to !== leg.from) {
+      route = []
+      segments.push(route)
+    }
+    route.push({from: leg.from, to: leg.to})
+    previous = leg
+  }
+  return segments
+}
 function bestRoute(legs: TrafficEvent[], points: Map<string, Point>): Route | undefined {
   let best: Route | undefined
   let route: Route = {route: [], distanceKm: 0}
@@ -79,7 +100,14 @@ export function selectPacketHighlights<T extends HistoricalObservation>(
   )
   const groups = new Map<
     string,
-    {heardAt: number; kind: number; observers: Set<string>; best?: Route; conflict: boolean}
+    {
+      heardAt: number
+      kind: number
+      observers: Set<string>
+      best?: Route
+      routes: Map<string, ObservationRoute>
+      conflict: boolean
+    }
   >()
   for (const row of rows) {
     if (row.time < now - HIGHLIGHT_WINDOW_MS || row.time > now - 15000) continue
@@ -87,7 +115,13 @@ export function selectPacketHighlights<T extends HistoricalObservation>(
     if (!ref) continue
     let group = groups.get(ref)
     if (!group) {
-      group = {heardAt: row.time, kind: row.kind, observers: new Set(), conflict: false}
+      group = {
+        heardAt: row.time,
+        kind: row.kind,
+        observers: new Set(),
+        routes: new Map(),
+        conflict: false,
+      }
       groups.set(ref, group)
     }
     group.heardAt = Math.min(group.heardAt, row.time)
@@ -100,7 +134,12 @@ export function selectPacketHighlights<T extends HistoricalObservation>(
     if (!points.has(row.observerId)) continue
     group.observers.add(row.observerId)
     if (group.conflict) continue
-    const route = bestRoute(resolveLegs(row), points)
+    const legs = resolveLegs(row)
+    for (const route of observedSegments(legs, points)) {
+      const key = JSON.stringify([row.observerId, route])
+      group.routes.set(key, {observerId: row.observerId, route})
+    }
+    const route = bestRoute(legs, points)
     if (route && (!group.best || route.distanceKm > group.best.distanceKm)) group.best = route
   }
   const eligible = [...groups].flatMap(([packetRef, group]) => {
@@ -113,7 +152,8 @@ export function selectPacketHighlights<T extends HistoricalObservation>(
         payloadType: group.kind,
         distanceKm: group.best.distanceKm,
         observerCount: group.observers.size,
-        observerIds: [...group.observers].sort().slice(0, 24),
+        observerIds: [...group.observers].sort(),
+        observationRoutes: [...group.routes.values()],
         route: group.best.route,
         sampled,
       },
@@ -124,7 +164,11 @@ export function selectPacketHighlights<T extends HistoricalObservation>(
   const longest = eligible.sort((a, b) => b.distanceKm - a.distanceKm || stable(a, b))[0]
   const most = eligible.sort((a, b) => b.observerCount - a.observerCount || stable(a, b))[0]
   const result: PacketHighlight[] = []
-  if (longest) result.push({...longest, kind: 'distance'})
+  if (longest) {
+    const {observationRoutes: _routes, ...distance} = longest
+    void _routes
+    result.push({...distance, kind: 'distance'})
+  }
   if (most && most.observerCount > 1) result.push({...most, kind: 'observers'})
   return result
 }

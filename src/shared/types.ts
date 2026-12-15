@@ -131,6 +131,8 @@ export type PacketHighlight = {
   observerCount: number
   observerIds: string[]
   route: {from: string; to: string}[]
+  /** Distinct contiguous, resolved segments from each recorded reception. */
+  observationRoutes?: {observerId: string; route: {from: string; to: string}[]}[]
   sampled: boolean
   source?: 'beacon' | 'sqlite'
 }
