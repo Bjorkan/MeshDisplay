@@ -406,3 +406,134 @@ select:focus-visible {
 .link-quality-details strong {
   font-size: 12px;
 }
+
+/* Living Mesh: the scene is the product. No permanent presentation HUD. */
+.header,
+.focus-card,
+footer,
+.settings-panel,
+.empty,
+.loading {
+  background: #272d27;
+  border: 1px solid #6f7868;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: #eee9d9;
+}
+.header {
+  gap: 12px;
+  padding: 8px 12px;
+}
+.header h1 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.connection {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+footer {
+  bottom: 30px;
+  left: 10px;
+  right: auto;
+  max-width: calc(100% - 20px);
+}
+button,
+.controls select {
+  border-radius: 0;
+  background: #394138;
+  border-color: #79816f;
+  color: #eee9d9;
+  min-height: 36px;
+  font-size: 13px;
+}
+button[aria-pressed='true'],
+button[aria-expanded='true'] {
+  border-color: #cfdbac;
+  color: #cfdbac;
+}
+button:focus-visible,
+select:focus-visible {
+  outline-color: #f0d48a;
+}
+.settings-panel {
+  max-height: min(65vh, 550px);
+  overflow: auto;
+}
+.settings-panel label {
+  font-size: 13px;
+}
+.settings-panel label input {
+  margin-right: 7px;
+}
+.map-meta {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  width: auto;
+  max-width: calc(100% - 8px);
+  pointer-events: none;
+  background: transparent;
+  color: #eee9d9;
+  text-shadow: 0 1px 2px #172017, 1px 0 #172017, -1px 0 #172017;
+}
+.map-meta a {
+  pointer-events: auto;
+  color: inherit;
+}
+.presenting .map-meta {
+  cursor: default;
+}
+.explore.kiosk footer {
+  bottom: 30px;
+  left: 10px;
+  right: auto;
+}
+.station-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: min(240px, 85vw);
+  padding: 6px 9px;
+  border: 1px solid #525c48;
+  background: #f0ead8;
+  color: #30382b;
+  font: 13px/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.station-bubble[hidden] {
+  display: none;
+}
+.station-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 5px);
+  border: 5px solid transparent;
+  border-top: 8px solid #525c48;
+}
+.station-bubble strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.station-bubble span {
+  color: #46513e;
+}
+@media (max-width: 800px) {
+  .explore .controls button,
+  .explore .controls select {
+    min-height: 42px;
+  }
+  .focus-card {
+    top: 65px;
+    right: 10px;
+    max-height: 50vh;
+  }
+}

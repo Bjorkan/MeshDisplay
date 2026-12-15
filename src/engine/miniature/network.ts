@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type {Node, Snapshot} from '../../shared/types'
+import {stationBubbleContent} from './stationBubble'
 import {LINK_WINDOW_MS} from '../../shared/api'
 import {qualityColor, qualityOpacity} from '../../shared/linkQuality'
 import {
@@ -87,6 +88,11 @@ export class MiniatureNetwork {
   private readonly visuals = new Map<string, LinkVisual>()
   private readonly growth = new LinkGrowth()
   private readonly labels = new Map<string, HTMLDivElement>()
+  private bubble: HTMLDivElement | undefined
+  private bubbleKey = ''
+  private bubbleData: Snapshot | undefined
+  private bubbleUpdatedAt = -Infinity
+  private bubbleSubject: string | undefined
   private disposed = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private selectedId: string | undefined
@@ -514,8 +520,9 @@ export class MiniatureNetwork {
     if (this.packets.hasWork || growing) this.invalidate()
   }
 
-  positionLabels(width: number, height: number) {
+  positionLabels(width: number, height: number, data: Snapshot, subject?: string) {
     const point = new THREE.Vector3()
+    const bubbleId = this.positionBubble(width, height, data, subject, point)
     const occupied = new Set<string>()
     for (const [id, label] of this.labels) {
       const placement = this.placements.get(id)
@@ -525,6 +532,7 @@ export class MiniatureNetwork {
       const y = ((1 - point.y) * height) / 2
       const cell = Math.floor(x / 100) + ':' + Math.floor(y / 26)
       const visible =
+        id !== bubbleId &&
         point.z >= -1 &&
         point.z <= 1 &&
         x >= 0 &&
@@ -539,6 +547,65 @@ export class MiniatureNetwork {
           'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
       }
     }
+  }
+
+  private positionBubble(
+    width: number,
+    height: number,
+    data: Snapshot,
+    subject: string | undefined,
+    point: THREE.Vector3,
+  ) {
+    const hide = () => {
+      if (this.bubble) this.bubble.hidden = true
+      return undefined
+    }
+    if (!subject) return hide()
+    const node = data.nodes.find((entry) => entry.id === subject)
+    if (!node) return hide()
+    const placement = this.placements.get(node.assoc ?? subject)
+    if (!placement) return hide()
+    point.copy(placement.label).project(this.camera)
+    const x = ((point.x + 1) * width) / 2
+    const y = ((1 - point.y) * height) / 2
+    if (point.z < -1 || point.z > 1 || x < 12 || x > width - 12 || y < 85 || y > height)
+      return hide()
+    // A few bounded terrain samples prevent a label appearing through a hill.
+    for (let i = 1; i < 8; i++) {
+      const t = i / 8
+      point.copy(this.camera.position).lerp(placement.label, t)
+      const ground = this.height(point.x, point.z)
+      if (ground !== null && ground > point.y + 2) return hide()
+    }
+    if (!this.bubble) {
+      this.bubble = document.createElement('div')
+      this.bubble.className = 'station-bubble'
+      this.bubble.setAttribute('role', 'group')
+      this.bubble.setAttribute('aria-label', 'Station information')
+      this.host.append(this.bubble)
+    }
+    const now = performance.now()
+    if (this.bubbleSubject !== subject || this.bubbleData !== data || now - this.bubbleUpdatedAt >= 500) {
+      const content = stationBubbleContent(node, data, Date.now())
+      const key = JSON.stringify(content)
+      if (key !== this.bubbleKey) {
+        this.bubbleKey = key
+        const title = document.createElement('strong')
+        title.textContent = content.name
+        const kind = document.createElement('span')
+        kind.textContent = content.kind
+        const activity = document.createElement('span')
+        activity.textContent = content.activity
+        this.bubble.replaceChildren(title, kind, activity)
+      }
+      this.bubbleSubject = subject
+      this.bubbleData = data
+      this.bubbleUpdatedAt = now
+    }
+    this.bubble.hidden = false
+    this.bubble.style.transform =
+      'translate(' + Math.round(x) + 'px,' + Math.round(y - 10) + 'px) translate(-50%,-100%)'
+    return placement.node.id
   }
 
   pick(x: number, y: number, width: number, height: number) {
@@ -585,6 +652,9 @@ export class MiniatureNetwork {
     for (const [key, visual] of this.visuals) this.removeLink(key, visual)
     for (const label of this.labels.values()) label.remove()
     this.labels.clear()
+    this.bubble?.remove()
+    this.bubble = undefined
+    this.bubbleData = undefined
     this.trafficTops.clear()
     this.trafficHeights.clear()
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()

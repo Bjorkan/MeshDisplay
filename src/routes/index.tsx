@@ -22,7 +22,9 @@ const search = z.object({
   packetSize: z.number().min(3).max(12).catch(6),
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
-  tour: z.boolean().catch(false),
+  tour: z.boolean().optional().catch(undefined),
+  autoResume: z.boolean().catch(true),
+  bubbles: z.boolean().catch(true),
   quality: qualitySchema.optional().catch(undefined),
   terrain: z.boolean().optional().catch(undefined),
   theme: themeSchema.catch('day'),
@@ -49,9 +51,11 @@ function Display() {
   const [trafficBatch, setTrafficBatch] = useState<TrafficBatch | undefined>(undefined)
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
   const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
-  const [idle, setIdle] = useState(false)
+  const [awake, setAwake] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const presenting = prefs.kiosk && !awake
+  const autoTour = prefs.tour ?? (prefs.kiosk && !prefs.orbit)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [activityOpen, setActivityOpen] = useState(false)
   const mapSettings = useQuery({
     queryKey: ['map-config'],
     queryFn: async ({signal}) => {
@@ -137,93 +141,96 @@ function Display() {
     () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
     [data, trafficBatch, prefs.linkMode],
   )
-  const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit' | 'tour') =>
+  const toggle = (name: 'labels' | 'traffic' | 'orbit' | 'tour' | 'autoResume' | 'bubbles') =>
     void navigate({
       search: (old) => ({
         ...old,
-        [name]: !old[name],
-        ...(name === 'tour' && !old.tour ? {orbit: false, selected: undefined} : {}),
+        [name]: name === 'tour' ? !autoTour : !old[name],
+        ...(name === 'tour' && !autoTour ? {orbit: false, selected: undefined} : {}),
         ...(name === 'orbit' && !old.orbit ? {tour: false} : {}),
       }),
       replace: true,
     })
-  const select = (id: string | null) =>
+  const select = (id: string | null) => {
+    setDetailsOpen(false)
+    if (prefs.kiosk) setAwake(true)
     void navigate({
       search: (old) => ({
         ...old,
         selected: id ?? undefined,
-        ...(id ? {orbit: false, tour: false} : {}),
+        ...(id && !old.kiosk ? {orbit: false, tour: false} : {}),
       }),
       replace: true,
     })
-  const interruptOrbit = () =>
-    void navigate({search: (old) => ({...old, orbit: false, tour: false}), replace: true})
-  const exitKiosk = () => void navigate({search: (old) => ({...old, kiosk: false}), replace: true})
-  const prefsRef = useRef(prefs)
-  prefsRef.current = prefs
+  }
+  const interruptOrbit = () => {
+    if (prefs.kiosk) setAwake(true)
+    else void navigate({search: (old) => ({...old, orbit: false, tour: false}), replace: true})
+  }
+  const resumePresentation = () => {
+    setSettingsOpen(false)
+    setDetailsOpen(false)
+    setAwake(false)
+    void navigate({search: (old) => ({...old, selected: undefined, kiosk: true}), replace: true})
+  }
+  const exitKiosk = () => {
+    setAwake(false)
+    void navigate({
+      search: (old) => ({...old, kiosk: false, tour: false, orbit: false}),
+      replace: true,
+    })
+  }
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      const current = prefsRef.current
-      if (current.selected) select(null)
-      else if (current.kiosk) exitKiosk()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  // Kiosk burn-in/idle: hide the cursor and control buttons after 5 s
-  // without interaction. Any pointer, touch or key activity wakes them.
-  useEffect(() => {
-    if (!prefs.kiosk) {
-      setIdle(false)
-      return
-    }
+    if (!prefs.kiosk) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const wake = () => {
-      setIdle(false)
+      setAwake(true)
       clearTimeout(timer)
-      timer = setTimeout(() => setIdle(true), 5000)
+      if (prefs.autoResume && !settingsOpen && !detailsOpen && !prefs.selected)
+        timer = setTimeout(() => setAwake(false), 120000)
     }
-    timer = setTimeout(() => setIdle(true), 5000)
+    if (awake && prefs.autoResume && !settingsOpen && !detailsOpen && !prefs.selected)
+      timer = setTimeout(() => setAwake(false), 120000)
     window.addEventListener('pointermove', wake)
     window.addEventListener('pointerdown', wake)
+    window.addEventListener('wheel', wake, {passive: true})
     window.addEventListener('keydown', wake)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('pointermove', wake)
       window.removeEventListener('pointerdown', wake)
+      window.removeEventListener('wheel', wake)
       window.removeEventListener('keydown', wake)
     }
-  }, [prefs.kiosk])
+  }, [prefs.kiosk, prefs.autoResume, awake, settingsOpen, detailsOpen, prefs.selected])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      if (settingsOpen) setSettingsOpen(false)
+      else if (detailsOpen) setDetailsOpen(false)
+      else if (prefs.selected) select(null)
+      else if (prefs.kiosk) exitKiosk()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [settingsOpen, detailsOpen, prefs.selected, prefs.kiosk])
   if (!data)
     return (
       <main className="loading">
         {query.isError ? 'Waiting for the local server. Retrying…' : 'Loading network…'}
       </main>
     )
-  const active = data.siteStats.liveObservers
-  const labels: Record<number, string> = {
-    0: 'Request',
-    1: 'Response',
-    2: 'Text',
-    3: 'ACK',
-    4: 'Advert',
-    5: 'Group text',
-    6: 'Group data',
-    7: 'Anon req',
-    8: 'Path',
-    9: 'Trace',
-    10: 'Multipart',
-    11: 'Control',
-    15: 'Custom',
-  }
+  const focus = detailsOpen
+    ? resolveFocus(data.nodes, data.observers, data.recent, prefs.selected, data.site)
+    : null
   return (
     <main
       className={
         'display ' +
         (effectiveMapConfig?.quality ?? 'performance') +
         (prefs.kiosk ? ' kiosk' : '') +
-        (idle && prefs.kiosk ? ' idle' : '')
+        (presenting ? ' presenting idle' : ' explore')
       }
     >
       <div className="scene">
@@ -235,12 +242,13 @@ function Display() {
               fullscreenHost={fullscreenHost}
               mapConfig={effectiveMapConfig}
               appearance={{theme: prefs.theme}}
-              labels={prefs.labels}
+              labels={prefs.labels && !presenting}
+              bubbles={prefs.bubbles}
               traffic={prefs.traffic}
               packetDisplay={prefs.packetDisplay}
               packetSize={prefs.packetSize}
-              orbit={prefs.orbit && !prefs.selected && !prefs.tour}
-              tour={prefs.tour && !prefs.selected}
+              orbit={prefs.orbit && !prefs.selected && !autoTour && (!prefs.kiosk || presenting)}
+              tour={autoTour && !prefs.selected && (!prefs.kiosk || presenting)}
               selectedId={prefs.selected}
               onSelect={select}
               onOrbitInterrupt={interruptOrbit}
@@ -250,90 +258,36 @@ function Display() {
           )}
         </Suspense>
       </div>
-      <header className="header">
-        <div>
-          <div className="eyebrow">MESHCORE / LIVE</div>
+      {!presenting && (
+        <header className="header">
           <h1>{data.site.name}</h1>
-          <div className="muted">{data.site.radiusKm} km radius</div>
-        </div>
-        <div className="metrics">
-          <div>
-            <strong>{data.siteStats.nodes}</strong>
-            <span>Nodes*</span>
+          <div
+            className="connection"
+            data-online={data.source === 'connected' && live && !query.isError}
+          >
+            {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.source.toUpperCase()}
           </div>
-          <div>
-            <strong>{active}</strong>
-            <span>Observers*</span>
-          </div>
-          <div>
-            <strong>{data.siteStats.receptionsPerMinute}</strong>
-            <span>Rx/min*</span>
-          </div>
-        </div>
-        <div
-          className="connection"
-          data-online={data.source === 'connected' && live && !query.isError}
-        >
-          {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.source.toUpperCase()}
-        </div>
-      </header>
-      {!prefs.kiosk && activityOpen && (
-        <aside className="activity" aria-label="Radio activity">
-          <div className="panel-heading">
-            <h2>Radio activity</h2>
-            <button
-              type="button"
-              aria-label="Close radio activity"
-              onClick={() => setActivityOpen(false)}
-            >
-              ×
-            </button>
-          </div>
-          <p className="muted">Upstream feed · all subscribed observers</p>
-          {data.recent.length ? (
-            data.recent.slice(0, 7).map((p) => (
-              <div className="event" key={p.id}>
-                <span>
-                  {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
-                </span>
-                <small>
-                  {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}
-                  {p.rssi === null ? 'RSSI —' : p.rssi + ' dBm'}
-                </small>
-              </div>
-            ))
-          ) : (
-            <p className="muted">Waiting for observer traffic</p>
-          )}
-        </aside>
+        </header>
       )}
-      {(() => {
-        const focus = resolveFocus(
-          data.nodes,
-          data.observers,
-          data.recent,
-          prefs.selected,
-          data.site,
-        )
-        return focus ? (
-          <FocusCard
-            focus={focus}
-            now={data.generatedAt}
-            onClose={() => select(null)}
-            links={data.qualityLinks ?? data.links}
-            nodes={data.nodes}
-          />
-        ) : null
-      })()}
-      {!data.nodes.length && (
+      {!presenting && focus && (
+        <FocusCard
+          focus={focus}
+          now={data.generatedAt}
+          onClose={() => setDetailsOpen(false)}
+          links={data.qualityLinks ?? data.links}
+          nodes={data.nodes}
+        />
+      )}
+      {!presenting && !data.nodes.length && (
         <div className="empty">
           No mapped infrastructure yet.
           <br />
           <small>Waiting for signed adverts or configured observer locations.</small>
         </div>
       )}
+      {!presenting && (
       <footer>
-        <div className="legend">
+        {prefs.linkMode === 'quality' && <div className="legend">
           <div className="quality-legend" aria-label="Link SNR quality">
             {QUALITY_COLORS.map((color, i) => (
               <span key={color} style={{color}}>
@@ -350,36 +304,23 @@ function Display() {
             * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
             observers · Illustrative links
           </small>
-        </div>
+        </div>}
         <div className="controls">
-          {!prefs.kiosk &&
-            (['labels', 'traffic', 'orbit'] as const).map((n) => (
+          {(['labels', 'traffic', 'orbit'] as const).map((n) => (
               <button type="button" key={n} onClick={() => toggle(n)} aria-pressed={prefs[n]}>
                 {n}
               </button>
             ))}
-          {!prefs.kiosk && (
-            <>
-              <button type="button" aria-pressed={prefs.tour} onClick={() => toggle('tour')}>
-                Autopilot
-              </button>
-              <button
-                type="button"
-                aria-expanded={activityOpen}
-                onClick={() => setActivityOpen((open) => !open)}
-              >
-                Activity
-              </button>
-              <button
-                type="button"
-                aria-expanded={settingsOpen}
-                onClick={() => setSettingsOpen((open) => !open)}
-              >
-                Settings
-              </button>
-            </>
-          )}
-          {!prefs.kiosk && settingsOpen && (
+          <button type="button" aria-pressed={autoTour} onClick={() => toggle('tour')}>
+            Autopilot
+          </button>
+          <button type="button" aria-expanded={settingsOpen} onClick={() => {
+            setDetailsOpen(false)
+            setSettingsOpen((open) => !open)
+          }}>
+            Settings
+          </button>
+          {settingsOpen && (
             <section className="settings-panel" aria-label="Map settings">
               <div className="panel-heading">
                 <h2>Map settings</h2>
@@ -391,6 +332,14 @@ function Display() {
                   ×
                 </button>
               </div>
+              <label>
+                <input type="checkbox" checked={prefs.autoResume} onChange={() => toggle('autoResume')} />
+                Resume presentation after 2 minutes
+              </label>
+              <label>
+                <input type="checkbox" checked={prefs.bubbles} onChange={() => toggle('bubbles')} />
+                Station bubbles
+              </label>
               <label>Link display</label>
               <select
                 aria-label="Link display"
@@ -493,7 +442,7 @@ function Display() {
               </select>
             </section>
           )}
-          {!prefs.kiosk && data.nodes.length > 0 && (
+          {data.nodes.length > 0 && (
             <select
               aria-label="Select station"
               value={prefs.selected ?? ''}
@@ -509,13 +458,23 @@ function Display() {
                 ))}
             </select>
           )}
-          <button type="button" onClick={prefs.kiosk ? exitKiosk : () => toggle('kiosk')}>
-            {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
+          {prefs.selected && (
+            <button type="button" aria-expanded={detailsOpen} onClick={() => {
+              setSettingsOpen(false)
+              setDetailsOpen((open) => !open)
+            }}>
+              Station details
+            </button>
+          )}
+          <button type="button" onClick={resumePresentation}>
+            {prefs.kiosk ? 'Resume presentation' : 'Presentation'}
           </button>
+          {prefs.kiosk && <button type="button" onClick={exitKiosk}>Exit presentation</button>}
           <div className="map-fullscreen" ref={setFullscreenHost} />
         </div>
-        <div className="map-meta" ref={setCreditsHost} />
       </footer>
+      )}
+      <div className="map-meta" ref={setCreditsHost} />
     </main>
   )
 }

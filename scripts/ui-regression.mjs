@@ -150,7 +150,8 @@ async function ready(page, path, title) {
   if (!url.searchParams.has('quality')) url.searchParams.set('quality', 'quality')
   const response = await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout: 30000})
   assert(response?.ok(), 'Document HTTP response failed')
-  await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
+  if (url.searchParams.get('kiosk') !== 'true')
+    await page.getByRole('heading', {name: title, exact: true}).waitFor({timeout: 30000})
   const canvas = page.locator('.scene canvas')
   await canvas.waitFor({state: 'visible', timeout: 30000})
   const bounds = await canvas.boundingBox()
@@ -355,10 +356,10 @@ try {
     assert.ok(colors.size > 20, 'Expected visible landscape and station colors')
     await fetch(fixtureOrigin + '/control', {method: 'POST'})
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(cityNodes[20].id)
-    await page.locator('.focus-card').waitFor()
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
     await page.getByRole('combobox', {name: 'Link display'}).selectOption('quality')
     await page.getByText('Network quality · SNR', {exact: false}).waitFor()
+    await page.getByRole('button', {name: 'Station details'}).click()
     await page.getByRole('region', {name: 'Connection quality'}).waitFor()
     await page.waitForFunction(
       () => Number(document.querySelector('.map-host')?.dataset.linkCount) > 0,
@@ -596,9 +597,6 @@ try {
     await page.getByRole('button', {name: /fullscreen/i}).waitFor()
     await page.locator('.miniature-credits').waitFor()
     await page.locator('.header').waitFor({state: 'visible'})
-    await page.getByRole('button', {name: 'Activity', exact: true}).click()
-    await page.locator('.activity').waitFor({state: 'visible'})
-    await page.getByRole('button', {name: 'Close radio activity'}).click()
     await page.locator('footer').waitFor({state: 'visible'})
     await page.getByRole('button', {name: 'labels', exact: true}).click()
     await page.locator('.map-host[data-label-mode="dots"]').waitFor()
@@ -615,31 +613,24 @@ try {
       () => document.querySelector('[data-link-count]')?.getAttribute('data-link-count') === '0',
     )
     await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
-    await page.locator('.focus-card').waitFor()
-    await page.getByRole('heading', {name: 'North repeater', exact: true}).waitFor()
+    await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
+    await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
+    assert.equal(await page.locator('.focus-card').count(), 0)
   })
   await scenario('kiosk', desktop, fixture, async (page) => {
-    await ready(page, '/?kiosk=true&orbit=false&labels=true&traffic=true', fixture.site.name)
-    await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
-    assert.equal(await page.getByRole('button', {name: 'labels', exact: true}).count(), 0)
-    // Idle hides secondary controls, but exiting kiosk must remain possible.
-    await page.waitForTimeout(6000)
-    await page.locator('.display.idle').waitFor()
-    const exit = page.getByRole('button', {name: 'Exit kiosk'})
-    const idlePosition = await exit.boundingBox()
-    await exit.hover()
-    await page.locator('.display:not(.idle)').waitFor()
-    assert.deepEqual(
-      await exit.boundingBox(),
-      idlePosition,
-      'Waking kiosk must not move Exit kiosk',
-    )
-    await exit.click()
-    await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
-    await page.getByRole('button', {name: 'Kiosk', exact: true}).click()
-    await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
+    await ready(page, '/?kiosk=true&tour=false&orbit=false&labels=true&traffic=true', fixture.site.name)
+    await page.locator('.display.presenting').waitFor()
+    assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
+    assert.equal(await page.locator('.miniature-label:not([hidden])').count(), 0)
+    await page.mouse.move(400, 300)
+    await page.getByRole('button', {name: 'Exit presentation'}).waitFor()
+    await page.getByRole('button', {name: 'Resume presentation'}).click()
+    await page.locator('.display.presenting').waitFor()
+    assert.equal(await page.locator('.header, footer').count(), 0)
     await page.keyboard.press('Escape')
     await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
+    await page.getByRole('button', {name: 'Presentation', exact: true}).click()
+    await page.locator('.display.presenting').waitFor()
   })
   await scenario('continuous-orbit', desktop, fixture, async (page) => {
     await ready(page, '/?orbit=true#map=14/57.782/14.162/-28/40', fixture.site.name)
@@ -710,8 +701,8 @@ try {
       `/?orbit=false&labels=true&traffic=true&kiosk=false&selected=${ids[0]}`,
       fixture.site.name,
     )
-    await page.locator('.focus-card').waitFor({timeout: 15000})
-    await page.getByText('North repeater', {exact: true}).first().waitFor()
+    await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
+    await page.locator('.station-bubble').getByText('North repeater', {exact: true}).waitFor()
     await page.waitForFunction(
       () =>
         Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) >= 50 &&

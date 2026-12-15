@@ -22,6 +22,7 @@ type Props = PacketPresentation & {
   creditsHost: HTMLDivElement | null
   fullscreenHost: HTMLDivElement | null
   labels: boolean
+  bubbles: boolean
   traffic: boolean
   orbit: boolean
   tour: boolean
@@ -75,7 +76,7 @@ function Credits({config}: {config: MapConfig}) {
       })
       .concat(<span key={i + ':space'}> · </span>)
   })
-  return <div className="map-credits miniature-credits">{nodes}Miniature</div>
+  return parts.length ? <div className="map-credits miniature-credits">{nodes}</div> : null
 }
 
 export function MiniatureScene(props: Props) {
@@ -494,7 +495,12 @@ export function MiniatureScene(props: Props) {
       if (presentation.active) invalidate()
       network.prepareFrame(element!.clientHeight, view.data, view.traffic, view, config.quality)
       renderer.render(scene, camera)
-      network.positionLabels(element!.clientWidth, element!.clientHeight)
+      network.positionLabels(
+        element!.clientWidth,
+        element!.clientHeight,
+        view.data,
+        view.bubbles ? (view.selectedId ?? (touring ? director.subject : undefined)) : undefined,
+      )
       diagnostics()
     }
     function reconcile() {
@@ -782,6 +788,7 @@ export function MiniatureScene(props: Props) {
     props.data,
     props.selectedId,
     props.labels,
+    props.bubbles,
     props.traffic,
     props.appearance.theme,
     props.packetDisplay,
