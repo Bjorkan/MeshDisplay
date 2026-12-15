@@ -40,6 +40,8 @@ function Display() {
   const [creditsHost, setCreditsHost] = useState<HTMLDivElement | null>(null)
   const [fullscreenHost, setFullscreenHost] = useState<HTMLDivElement | null>(null)
   const [idle, setIdle] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
   const mapSettings = useQuery({
     queryKey: ['map-config'],
     queryFn: async ({signal}) => {
@@ -149,7 +151,7 @@ function Display() {
     15: 'Custom',
   }
   return (
-    <main className={'display' + (idle && prefs.kiosk ? ' idle' : '')}>
+    <main className={'display' + (prefs.kiosk ? ' kiosk' : '') + (idle && prefs.kiosk ? ' idle' : '')}>
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           {mapSettings.data ? (
@@ -172,22 +174,22 @@ function Display() {
       </div>
       <header className="header">
         <div>
-          <div className="eyebrow">MESHCORE NETWORK / LIVE</div>
+          <div className="eyebrow">MESHCORE / LIVE</div>
           <h1>{data.site.name}</h1>
-          <div className="muted">{data.site.radiusKm} km radius · geographic view</div>
+          <div className="muted">{data.site.radiusKm} km radius</div>
         </div>
         <div className="metrics">
           <div>
             <strong>{data.siteStats.nodes}</strong>
-            <span>Mapped nodes*</span>
+            <span>Nodes*</span>
           </div>
           <div>
             <strong>{active}</strong>
-            <span>Live observers*</span>
+            <span>Observers*</span>
           </div>
           <div>
             <strong>{data.siteStats.receptionsPerMinute}</strong>
-            <span>Receptions/min*</span>
+            <span>Rx/min*</span>
           </div>
         </div>
         <div
@@ -197,8 +199,12 @@ function Display() {
           {query.isError ? 'SERVER OFFLINE' : !live ? 'RECONNECTING' : data.source.toUpperCase()}
         </div>
       </header>
-      <aside className="activity">
-        <h2>Radio activity</h2>
+      {!prefs.kiosk && activityOpen && (
+      <aside className="activity" aria-label="Radio activity">
+        <div className="panel-heading">
+          <h2>Radio activity</h2>
+          <button type="button" aria-label="Close radio activity" onClick={() => setActivityOpen(false)}>×</button>
+        </div>
         <p className="muted">Upstream feed · all subscribed observers</p>
         {data.recent.length ? (
           data.recent.slice(0, 7).map((p) => (
@@ -216,6 +222,7 @@ function Display() {
           <p className="muted">Waiting for observer traffic</p>
         )}
       </aside>
+      )}
       {(() => {
         const focus = resolveFocus(
           data.nodes,
@@ -241,9 +248,7 @@ function Display() {
           <span>◇ Inferred source relationship</span>
           <span>— Neighbor report</span>
           <small>
-            * Site-local within {data.site.radiusKm} km. Upstream: {data.receptionsPerMinute}
-            /min across {data.observers.length} observers. Excludes single-byte paths. Animation is
-            illustrative.
+            * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length} observers · Illustrative links
           </small>
         </div>
         <div className="controls">
@@ -255,6 +260,17 @@ function Display() {
             ))}
           {!prefs.kiosk && (
             <>
+              <button type="button" aria-expanded={activityOpen} onClick={() => setActivityOpen((open) => !open)}>Activity</button>
+              <button type="button" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>Settings</button>
+            </>
+          )}
+          {!prefs.kiosk && settingsOpen && (
+            <section className="settings-panel" aria-label="Map settings">
+              <div className="panel-heading">
+                <h2>Map settings</h2>
+                <button type="button" aria-label="Close map settings" onClick={() => setSettingsOpen(false)}>×</button>
+              </div>
+              <label>Lighting</label>
               <select
                 aria-label="Lighting theme"
                 value={prefs.theme}
@@ -269,6 +285,7 @@ function Display() {
                   <option key={theme}>{theme}</option>
                 ))}
               </select>
+              <label>Illustrative weather</label>
               <select
                 aria-label="Illustrative weather"
                 value={prefs.weather}
@@ -283,6 +300,7 @@ function Display() {
                   <option key={weather}>{weather}</option>
                 ))}
               </select>
+              <label>Season</label>
               <select
                 aria-label="Vegetation season"
                 value={prefs.season}
@@ -297,7 +315,7 @@ function Display() {
                   <option key={season}>{season}</option>
                 ))}
               </select>
-            </>
+            </section>
           )}
           {!prefs.kiosk && data.nodes.length > 0 && (
             <select

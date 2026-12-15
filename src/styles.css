@@ -1,9 +1,7 @@
 * {
   box-sizing: border-box;
 }
-html,
-body,
-#root {
+html, body, #root {
   margin: 0;
   width: 100%;
   height: 100%;
@@ -11,135 +9,130 @@ body,
 }
 body {
   font-family: system-ui, sans-serif;
-  color: #e5f1f8;
-  background: #101e2b;
+  color: #eef4f1;
+  background: #14221f;
 }
-.display,
-.scene {
+.display, .scene, .world, .world > .map-host {
   position: absolute;
   inset: 0;
 }
-.header,
-.activity,
-footer {
-  position: absolute;
-  background: rgba(9, 19, 29, 0.9);
-  border: 1px solid #344957;
-  border-radius: 12px;
-  backdrop-filter: blur(8px);
+.world > .map-host {
+  width: 100%;
+  height: 100%;
+  background: #a5be82;
+}
+.header, .activity, .focus-card, footer, .settings-panel {
+  background: rgba(15, 29, 29, 0.94);
+  border: 1px solid #536a64;
+  border-radius: 9px;
+  box-shadow: 0 3px 14px #10242030;
+  backdrop-filter: blur(7px);
 }
 .header {
-  top: 16px;
-  left: 16px;
-  right: 16px;
-  padding: 18px 24px;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 9px 13px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
+  gap: 18px;
+  max-width: calc(100% - 78px);
 }
 .eyebrow {
-  font-size: 11px;
-  letter-spacing: 2px;
-  color: #67d8ef;
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  color: #8edbe0;
 }
 h1 {
-  font-size: clamp(22px, 3vw, 38px);
-  margin: 4px 0;
+  font-size: 19px;
+  line-height: 1.2;
+  margin: 3px 0;
 }
-.muted,
-small {
-  color: #a7bac7;
-  font-size: 12px;
+.muted, small {
+  color: #c1d0cb;
+  font-size: 11px;
 }
 .metrics {
   display: flex;
-  gap: 32px;
+  gap: 16px;
 }
 .metrics div {
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
 .metrics strong {
-  font-size: clamp(24px, 3vw, 38px);
+  font-size: 23px;
   font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }
 .metrics span {
-  color: #a7bac7;
-  font-size: 12px;
+  color: #c1d0cb;
+  font-size: 10px;
 }
 .connection {
   color: #ffc679;
-  font-size: 12px;
-  letter-spacing: 1px;
+  font-size: 10px;
+  letter-spacing: 0.6px;
 }
 .connection[data-online='true'] {
-  color: #72e6ba;
+  color: #9aebad;
+}
+.activity, .focus-card {
+  position: absolute;
+  top: 105px;
+  width: 240px;
+  max-height: calc(100% - 210px);
+  overflow: auto;
+  padding: 12px;
 }
 .activity {
-  top: 140px;
-  left: 16px;
-  width: 230px;
-  padding: 16px;
-}
-.activity h2 {
-  font-size: 15px;
-  margin: 0 0 12px;
-}
-.event {
-  border-top: 1px solid #344957;
-  padding: 9px 0;
-  display: grid;
-  gap: 3px;
-  font-size: 13px;
+  left: 12px;
 }
 .focus-card {
-  position: absolute;
-  top: 140px;
-  right: 16px;
-  width: 260px;
-  padding: 16px;
-  background: rgba(9, 19, 29, 0.9);
-  border: 1px solid #344957;
-  border-radius: 12px;
-  backdrop-filter: blur(8px);
+  right: 56px;
 }
-.focus-head {
+.panel-heading, .focus-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
-.focus-head h2 {
-  font-size: 18px;
-  margin: 4px 0 0;
+.panel-heading h2, .focus-head h2 {
+  font-size: 15px;
+  margin: 3px 0;
   overflow-wrap: anywhere;
 }
-.focus-head button {
-  padding: 4px 10px;
+.panel-heading button, .focus-head button {
+  padding: 2px 8px;
   flex-shrink: 0;
+}
+.event {
+  border-top: 1px solid #40534f;
+  padding: 7px 0;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
 }
 .focus-card dl {
   display: grid;
-  gap: 8px;
-  margin: 12px 0 0;
-  font-size: 13px;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-size: 12px;
 }
 .focus-card dl > div {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 .focus-card dt {
-  color: #a7bac7;
+  color: #c1d0cb;
 }
 .focus-card dd {
   margin: 0;
   text-align: right;
   overflow-wrap: anywhere;
 }
-.empty,
-.loading {
+.empty, .loading {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -147,152 +140,123 @@ small {
   text-align: center;
   line-height: 1.6;
   pointer-events: none;
-  background: #101e2be8;
+  background: #14221fe8;
   padding: 16px;
   border-radius: 8px;
 }
 footer {
-  bottom: 16px;
-  left: 16px;
-  right: 16px;
-  padding: 12px 16px;
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  padding: 7px 10px;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 5px 14px;
   align-items: center;
   justify-content: space-between;
 }
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  font-size: 12px;
+  gap: 3px 9px;
+  font-size: 10px;
 }
-.legend span:first-child {
-  color: #6ac5df;
-}
-.legend span:nth-child(2) {
-  color: #ffc679;
-}
+.legend span:first-child { color: #70e9ff; }
+.legend span:nth-child(2) { color: #ffd084; }
+.legend span:nth-child(3) { color: #dfb1ff; }
 .legend small {
   width: 100%;
+  font-size: 10px;
 }
 .controls {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 5px;
   flex-wrap: wrap;
-  transition: opacity 0.5s;
+  transition: opacity 0.25s;
 }
-.display.idle {
-  cursor: none;
-}
-.display.idle .controls {
-  opacity: 0;
-  pointer-events: none;
-}
-button {
-  background: #1b3341;
-  border: 1px solid #456472;
-  border-radius: 6px;
-  color: #e5f1f8;
-  padding: 8px 12px;
+.display.idle { cursor: none; }
+.display.idle .controls { opacity: 0; pointer-events: none; }
+button, .controls select {
+  background: #263d39;
+  border: 1px solid #5b7871;
+  border-radius: 5px;
+  color: #eef4f1;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
-button[aria-pressed='true'] {
-  border-color: #63e1ff;
-  color: #63e1ff;
+button[aria-pressed='true'], button[aria-expanded='true'] {
+  border-color: #93e8d8;
+  color: #93e8d8;
 }
-@media (max-width: 800px) {
-  .header {
-    padding: 10px;
-    flex-wrap: wrap;
-  }
-  .metrics {
-    gap: 16px;
-  }
-  .activity {
-    display: none;
-  }
-  .focus-card {
-    top: auto;
-    bottom: 90px;
-    left: 16px;
-    right: 16px;
-    width: auto;
-  }
-  footer {
-    flex-wrap: wrap;
-  }
-  .legend {
-    font-size: 10px;
-  }
-  .metrics strong {
-    font-size: 22px;
-  }
+button:focus-visible, select:focus-visible {
+  outline: 2px solid #93e8d8;
+  outline-offset: 2px;
 }
-.world {
+.controls select { max-width: 175px; }
+.settings-panel {
   position: absolute;
-  inset: 0;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  width: min(250px, calc(100vw - 40px));
+  padding: 12px;
+  display: grid;
+  gap: 6px;
 }
-
-.world > .map-host {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: #a7bc86;
-}
-footer {
-  flex-wrap: wrap;
-  row-gap: 5px;
-}
+.settings-panel label { font-size: 11px; color: #c1d0cb; }
+.settings-panel select { width: 100%; max-width: none; margin-bottom: 5px; }
 .map-meta {
   flex: 1 0 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  column-gap: 12px;
-  font-size: 11px;
-  color: #b6c8cf;
+  gap: 3px 12px;
+  font-size: 10px;
+  color: #c1d0cb;
 }
-.map-credits a {
-  color: #d3e2e8;
-}
-.map-host .maplibregl-ctrl-top-right {
-  top: 125px;
-  right: 10px;
-}
-
-.legend span:nth-child(3) {
-  color: #d7aadf;
-}
-
-.controls select {
-  max-width: 180px;
-  background: #1b3341;
-  border: 1px solid #456472;
-  border-radius: 6px;
-  color: #e5f1f8;
-  padding: 8px;
-}
-
-/* Native MapLibre controls mounted in the application's footer. */
-.map-credits {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-}
+.map-credits { min-width: 0; }
 .native-attribution .maplibregl-ctrl-attrib {
   background: transparent;
-  color: #b6c8cf;
+  color: #e1ece7;
   padding: 0;
   margin: 0;
+  line-height: 1.4;
+  font-size: 10px;
 }
-.native-attribution .maplibregl-ctrl-attrib a {
-  color: #d3e2e8;
-}
-.native-fullscreen .maplibregl-ctrl {
-  margin: 0;
-  float: none;
+.native-attribution .maplibregl-ctrl-attrib a { color: #d7eee6; }
+.native-fullscreen .maplibregl-ctrl { margin: 0; float: none; }
+.map-host .maplibregl-ctrl-top-right { top: 5px; right: 5px; }
+.kiosk .header { padding: 7px 10px; }
+.kiosk footer { left: 12px; right: 12px; bottom: 8px; }
+.kiosk.idle footer { background: rgba(15, 29, 29, 0.82); }
+.kiosk.idle .controls { display: none; }
+@media (max-width: 800px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    top: 8px;
+    left: 8px;
+    padding: 8px 10px;
+    max-width: calc(100% - 62px);
+  }
+  h1 { font-size: 16px; }
+  .metrics { gap: 12px; }
+  .metrics strong { font-size: 18px; }
+  .connection { font-size: 9px; }
+  .activity, .focus-card {
+    top: 145px;
+    max-width: calc(100% - 65px);
+    max-height: calc(100% - 310px);
+  }
+  .focus-card { right: 52px; }
+  footer { bottom: 8px; left: 8px; right: 8px; padding: 7px; }
+  .legend { gap: 2px 6px; font-size: 9px; }
+  .legend small, .map-meta, .native-attribution .maplibregl-ctrl-attrib { font-size: 9px; }
+  .controls { gap: 4px; }
+  button, .controls select { font-size: 11px; padding: 5px 7px; }
+  .controls select { max-width: 150px; }
 }
