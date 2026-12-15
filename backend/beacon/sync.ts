@@ -55,12 +55,14 @@ export function lastHopFromPath(pathBytes: string, hashSize: number): string | n
 }
 
 /**
- * Only 2- and 3-byte path hashes are usable. 1-byte hashes match hundreds of
- * keys, so anything carrying them is dropped at ingest and never logged —
- * there is nothing to attribute and nothing to draw from it.
+ * What may enter the database. A direct reception (zero hops, no prior jumps)
+ * is certain — the reporting observer heard the sender itself — so it is
+ * always stored, even with a 1-byte path hash. Relayed observations are only
+ * stored with 2- or 3-byte hashes; 1-byte relayed paths are ambiguous by
+ * construction and never logged.
  */
-export function isUsableObservation(_hopCount: number, hashSize: number): boolean {
-  return hashSize > 1
+export function isUsableObservation(hopCount: number, hashSize: number): boolean {
+  return hopCount === 0 || hashSize === 2 || hashSize === 3
 }
 
 export function adaptWsObservation(

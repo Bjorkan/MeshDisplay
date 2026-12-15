@@ -430,20 +430,21 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     )
     .all(now - 60000)
   const links: Link[] = []
-  // Arches come only from packet observations with 2- or 3-byte path hashes
-  // inside the fade window. 1-byte hashes are ambiguous by construction (the
-  // prefix matches hundreds of keys), and any sender that is not a full key
-  // resolved from an origin pubkey or a single high-confidence source draws
-  // nothing. A link already earned stays until ambiguity strikes: an
-  // observation draws unless an ambiguous or conflicting observation of the
-  // same packet happened at or before it. The ambiguous observation itself
-  // (no sender) and everything after it never draw.
-  // Latest observation per sender/observer pair wins.
+  // Arches come only from packet observations inside the fade window that are
+  // either direct (zero hops: the observer heard the sender itself, certain)
+  // or carry 2- or 3-byte path hashes. 1-byte relayed hashes are ambiguous by
+  // construction (the prefix matches hundreds of keys), and any sender that
+  // is not a full key resolved from an origin pubkey or a single
+  // high-confidence source draws nothing. A link already earned stays until
+  // ambiguity strikes: an observation draws unless an ambiguous or
+  // conflicting observation of the same packet happened at or before it. The
+  // ambiguous observation itself (no sender) and everything after it never
+  // draw. Latest observation per sender/observer pair wins.
   const FULL_KEY = /^[0-9a-f]{64}$/i
   const linkCandidates = db
     .query<Reception, [number, number]>(
       `SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash FROM observations o
-       WHERE o.time>=? AND o.hashSize IN (2,3)
+       WHERE o.time>=? AND (o.hops = 0 OR o.hashSize IN (2,3))
        AND NOT EXISTS (SELECT 1 FROM observations bad
          WHERE bad.packetHash = o.packetHash AND bad.time >= ?
          AND bad.time <= o.time AND bad.resolvedConfidence IN ('ambiguous','conflict'))

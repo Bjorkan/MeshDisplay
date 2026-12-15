@@ -341,6 +341,22 @@ test('only attributed 2-3 byte receptions become links; ambiguity never links', 
       resolvedSource: '{"confidence":"ambiguous"}',
       resolvedConfidence: 'ambiguous',
     },
+    {
+      serverId: 2011,
+      packetHash: 'directonebyte11',
+      time: t,
+      observerId: obsA,
+      kind: 4,
+      route: 'F',
+      hops: 0,
+      hashSize: 1,
+      rssi: -80,
+      snr: 8,
+      senderId: R1,
+      lastHop: null,
+      resolvedSource: null,
+      resolvedConfidence: null,
+    },
   ])
   const links = snapshot('connected').links
   // One arch per sender/observer pair, latest observation wins.
@@ -459,12 +475,14 @@ test('wire contract is version 2 and rejects version 1', () => {
   expect(() => parseSnapshot({})).toThrow()
 })
 
-test('single-byte path hashes are dropped at ingest, zero-hop included', () => {
-  expect(isUsableObservation(0, 0)).toBe(false)
-  expect(isUsableObservation(0, 1)).toBe(false)
+test('only direct and 2-3 byte receptions are stored; 1-byte relayed is dropped', () => {
+  expect(isUsableObservation(0, 0)).toBe(true)
+  expect(isUsableObservation(0, 1)).toBe(true)
+  expect(isUsableObservation(0, 4)).toBe(true)
   expect(isUsableObservation(3, 1)).toBe(false)
   expect(isUsableObservation(3, 2)).toBe(true)
   expect(isUsableObservation(2, 3)).toBe(true)
+  expect(isUsableObservation(1, 4)).toBe(false)
   expect(singleHighSource({confidence: 'high', nodes: [{publicKey: R1}]})).toBe(R1)
   expect(singleHighSource({confidence: 'ambiguous', nodes: [{publicKey: R1}]})).toBeNull()
   expect(singleHighSource({confidence: 'high', nodes: []})).toBeNull()
@@ -543,7 +561,7 @@ test('detail observation adapter prefers origin key over resolution', () => {
     rssi: -80,
     snr: 9,
     pathBytes: '',
-    pathLength: {raw: '00', hashSize: 2, hopCount: 0},
+    pathLength: {raw: '00', hashSize: 1, hopCount: 0},
     resolvedSource: {confidence: 'high' as const, nodes: [{id: 'n', name: 'R', publicKey: R2}]},
     resolvedDestination: null,
     sourceBroker: 'meshat',
