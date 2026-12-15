@@ -310,7 +310,13 @@ class StationLandmarksModule implements LayerModule {
       this.measuredAnchors.set(asset.family, asset.anchors)
       return
     }
-    for (const name of ['mountBase', 'antennaTip', 'antennaCenter', 'labelAnchor', 'cablePort'] as const) {
+    for (const name of [
+      'mountBase',
+      'antennaTip',
+      'antennaCenter',
+      'labelAnchor',
+      'cablePort',
+    ] as const) {
       const key = `${asset.family}#${name}`
       if (known[name].distanceTo(asset.anchors[name]) > 0.01 && !this.warned.has(key)) {
         this.warned.add(key)
@@ -466,7 +472,9 @@ class StationLandmarksModule implements LayerModule {
       if (!anchor) continue
       const ground = this.siteFrame.point(...coord, anchor.modelBaseMeters)
       const worldHeightM = family ? STATION_WORLD_HEIGHT_M[family] : tipHeightM(null)
-      const desired = family ? this.evaluate(node.id, worldHeightM, ground, coord, camera, map) : 'marker'
+      const desired = family
+        ? this.evaluate(node.id, worldHeightM, ground, coord, camera, map)
+        : 'marker'
       let representation: StationRepresentation = desired
       if (family && desired !== 'marker') {
         this.ensureAsset(family, desired)

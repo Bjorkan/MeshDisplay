@@ -6,3 +6,6 @@ data/
 ui-artifacts/
 bun.lock
 src/routeTree.gen.ts
+
+# Approved imported assets and reproducible voxel sources are kept verbatim.
+assets/models/retro/

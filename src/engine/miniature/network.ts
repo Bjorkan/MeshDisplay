@@ -121,10 +121,21 @@ export class MiniatureNetwork {
           // Marker fallback remains visible on asset failure.
         })
     }
-    return this.assets.get(key) ?? ([2, 1, 0] as const).map((other) => this.assets.get(family + '#' + other)).find(Boolean)
+    return (
+      this.assets.get(key) ??
+      ([2, 1, 0] as const).map((other) => this.assets.get(family + '#' + other)).find(Boolean)
+    )
   }
 
-  update(data: Snapshot, selectedId: string | undefined, names: boolean, traffic: boolean, presentation: PacketPresentation = {}, quality: Quality = 'performance', geometryChanged = true) {
+  update(
+    data: Snapshot,
+    selectedId: string | undefined,
+    names: boolean,
+    traffic: boolean,
+    presentation: PacketPresentation = {},
+    quality: Quality = 'performance',
+    geometryChanged = true,
+  ) {
     if (this.disposed) return
     this.selectedId = selectedId
     this.packetPresentation = presentation
@@ -146,8 +157,10 @@ export class MiniatureNetwork {
       seen.add(id)
       const depth = ground.clone().sub(camera.position).dot(direction)
       const projected = ground.clone().project(camera)
-      const extent = depth > 1 && Math.abs(projected.x) <= 1.2 && Math.abs(projected.y) <= 1.2
-        ? STATION_WORLD_HEIGHT_M[family] * focal / depth : 0
+      const extent =
+        depth > 1 && Math.abs(projected.x) <= 1.2 && Math.abs(projected.y) <= 1.2
+          ? (STATION_WORLD_HEIGHT_M[family] * focal) / depth
+          : 0
       const previous = this.representations.get(id)
       const lod = previous === undefined ? nominalLod(extent) : nextRepresentation(previous, extent)
       this.representations.set(id, lod)
@@ -208,7 +221,9 @@ export class MiniatureNetwork {
     for (const id of this.representations.keys()) if (!seen.has(id)) this.representations.delete(id)
     const counts = new Map<StationRepresentation, number>()
     for (const lod of this.representations.values()) counts.set(lod, (counts.get(lod) ?? 0) + 1)
-    this.lodSummary = ([0, 1, 2, 'marker'] as const).map((lod) => lod + ':' + (counts.get(lod) ?? 0)).join(' ')
+    this.lodSummary = ([0, 1, 2, 'marker'] as const)
+      .map((lod) => lod + ':' + (counts.get(lod) ?? 0))
+      .join(' ')
     this.cables.update(cables)
     for (const [family, meshes] of this.batches) {
       if (!assignments.has(family))
@@ -340,10 +355,11 @@ export class MiniatureNetwork {
     let animating = false
     this.packets.begin()
     const sizeM = packetSizeM(this.packetPresentation.packetSize)
-    this.pulse.material.size = 9 * sizeM / 6
+    this.pulse.material.size = (9 * sizeM) / 6
     const show = this.packetPresentation.packetDisplay !== 'off'
-    const models = show && this.packetPresentation.packetDisplay !== 'pulse' && this.quality === 'quality'
-    const focal = this.host.clientHeight / (2 * Math.tan(this.camera.fov * Math.PI / 360))
+    const models =
+      show && this.packetPresentation.packetDisplay !== 'pulse' && this.quality === 'quality'
+    const focal = this.host.clientHeight / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
     const direction = models ? this.camera.getWorldDirection(new THREE.Vector3()) : null
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     for (const [key, visual] of this.visuals) {
@@ -362,8 +378,14 @@ export class MiniatureNetwork {
         // Step along the faceted arc, like a moving pixel in a retro game.
         const t = Math.floor((pulseAge / 3500) * 48) / 48
         visual.curve.getPoint(t, this.pulsePoint)
-        const depth = direction ? this.pulsePoint.clone().sub(this.camera.position).dot(direction) : -1
-        if (depth > 1 && this.packets.add(visual.payloadType, this.pulsePoint, t, sizeM, sizeM * focal / depth)) continue
+        const depth = direction
+          ? this.pulsePoint.clone().sub(this.camera.position).dot(direction)
+          : -1
+        if (
+          depth > 1 &&
+          this.packets.add(visual.payloadType, this.pulsePoint, t, sizeM, (sizeM * focal) / depth)
+        )
+          continue
         this.pulsePositions.setXYZ(
           pulses++,
           this.pulsePoint.x,

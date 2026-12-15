@@ -545,12 +545,25 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     }
   }
   const seenPairs = new Set<string>()
-  const pushLeg = (from: string, to: string, time: number, confidence: Link['confidence'], payloadType: number) => {
+  const pushLeg = (
+    from: string,
+    to: string,
+    time: number,
+    confidence: Link['confidence'],
+    payloadType: number,
+  ) => {
     if (!ids.has(from) || !ids.has(to) || from === to) return
     const pair = from + '>' + to
     if (seenPairs.has(pair)) return
     seenPairs.add(pair)
-    links.push({id: pair + '@' + String(time), from, to, time, confidence, payloadType: Number.isInteger(payloadType) ? payloadType : null})
+    links.push({
+      id: pair + '@' + String(time),
+      from,
+      to,
+      time,
+      confidence,
+      payloadType: Number.isInteger(payloadType) ? payloadType : null,
+    })
   }
   const linkCandidates = db
     .query<Reception & {resolvedPath: string | null}, [number, number]>(

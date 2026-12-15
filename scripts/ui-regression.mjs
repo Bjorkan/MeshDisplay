@@ -94,7 +94,10 @@ async function scenario(name, viewport, snapshot, run) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: 1,
-    reducedMotion: name === 'miniature-city-pan' || name.startsWith('retro-assets-') ? 'no-preference' : 'reduce',
+    reducedMotion:
+      name === 'miniature-city-pan' || name.startsWith('retro-assets-')
+        ? 'no-preference'
+        : 'reduce',
   })
   const page = await context.newPage()
   const errors = []
@@ -396,55 +399,130 @@ try {
     await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
     const center = {lat: 57.78005, lon: 14.16028}
     const localNodes = [
-      {id: ids[6], name: 'Retro repeater', kind: 'repeater', ...center, lastSeen: now, observerIds: [ids[2]]},
-      {id: ids[2], name: 'MQTT terminal', kind: 'observer', ...center, lastSeen: now, assoc: ids[6]},
-      {id: ids[5], name: 'Retro room server', kind: 'room', lat: center.lat + 0.00015, lon: center.lon + 0.00105, lastSeen: now},
-      {id: ids[1], name: 'Retro companion', kind: 'companion', lat: center.lat - 0.00018, lon: center.lon - 0.00105, lastSeen: now},
+      {
+        id: ids[6],
+        name: 'Retro repeater',
+        kind: 'repeater',
+        ...center,
+        lastSeen: now,
+        observerIds: [ids[2]],
+      },
+      {
+        id: ids[2],
+        name: 'MQTT terminal',
+        kind: 'observer',
+        ...center,
+        lastSeen: now,
+        assoc: ids[6],
+      },
+      {
+        id: ids[5],
+        name: 'Retro room server',
+        kind: 'room',
+        lat: center.lat + 0.00015,
+        lon: center.lon + 0.00105,
+        lastSeen: now,
+      },
+      {
+        id: ids[1],
+        name: 'Retro companion',
+        kind: 'companion',
+        lat: center.lat - 0.00018,
+        lon: center.lon - 0.00105,
+        lastSeen: now,
+      },
     ]
     const closeFixture = {
-      ...fixture, nodes: localNodes, siteStats: {...fixture.siteStats, nodes: localNodes.length},
+      ...fixture,
+      nodes: localNodes,
+      siteStats: {...fixture.siteStats, nodes: localNodes.length},
       links: [
         {...fixture.links[0], from: ids[6], to: ids[5], payloadType: 4, time: now - 60000},
         {...fixture.links[1], from: ids[1], to: ids[6], payloadType: 2, time: now - 60000},
       ],
     }
-    await scenario('retro-assets-' + engine, {width: 1280, height: 800}, closeFixture, async (page) => {
-      let live = false
-      await page.route('**/api/snapshot', (route) => {
-        const timestamp = Date.now()
-        return route.fulfill({json: {...closeFixture, generatedAt: timestamp,
-          links: closeFixture.links.map((link) => ({...link, time: live ? timestamp : timestamp - 60000})),
-        }})
-      })
-      await ready(page, '/?engine=' + engine + '&quality=quality&orbit=false&packetSize=12#map=18/57.78005/14.16028/-55/40', fixture.site.name)
-      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
-      await page.waitForFunction(() => {
-        const h = document.querySelector('.map-host')?.dataset
-        return h?.stationAssetSet === 'retro-v2' && h.stationWorldHeight === '30' &&
-          Number(h.stationCount) >= 3 && Number(h.stationAccessory) >= 1 &&
-          Number(h.stationCables) >= 1 && Number(h.linkCount) >= 2 && !h.stationAssetError
-      }, undefined, {timeout: 45000})
-      await page.screenshot({path: resolve(output, 'retro-stations-' + engine + '.png')})
-      live = true
-      await page.waitForFunction(() => {
-        const h = document.querySelector('.map-host')?.dataset
-        return Number(h?.packetModels) > 0 && /packet_(advert|text)/.test(h?.packetAssetNames ?? '')
-      }, undefined, {timeout: 35000})
-      await page.screenshot({path: resolve(output, 'retro-packets-' + engine + '.png')})
-      const metrics = await page.locator('.map-host').evaluate((host) => ({...host.dataset}))
-      await writeFile(resolve(output, 'retro-assets-' + engine + '.json'), JSON.stringify(metrics, null, 2))
-      await page.getByRole('button', {name: 'Settings', exact: true}).click()
-      await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('off')
-      await page.waitForFunction(() => {
-        const h = document.querySelector('.map-host')?.dataset
-        return h?.packetModels === '0' && h.packetPulses === '0' && Number(h.linkCount) >= 2
-      }, undefined, {timeout: 10000})
-      await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('pulse')
-      await page.waitForFunction(() => {
-        const h = document.querySelector('.map-host')?.dataset
-        return h?.packetModels === '0' && Number(h.packetPulses) > 0
-      }, undefined, {timeout: 35000})
-    })
+    await scenario(
+      'retro-assets-' + engine,
+      {width: 1280, height: 800},
+      closeFixture,
+      async (page) => {
+        let live = false
+        await page.route('**/api/snapshot', (route) => {
+          const timestamp = Date.now()
+          return route.fulfill({
+            json: {
+              ...closeFixture,
+              generatedAt: timestamp,
+              links: closeFixture.links.map((link) => ({
+                ...link,
+                time: live ? timestamp : timestamp - 60000,
+              })),
+            },
+          })
+        })
+        await ready(
+          page,
+          '/?engine=' +
+            engine +
+            '&quality=quality&orbit=false&packetSize=12#map=18/57.78005/14.16028/-55/40',
+          fixture.site.name,
+        )
+        await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
+        await page.waitForFunction(
+          () => {
+            const h = document.querySelector('.map-host')?.dataset
+            return (
+              h?.stationAssetSet === 'retro-v2' &&
+              h.stationWorldHeight === '30' &&
+              Number(h.stationCount) >= 3 &&
+              Number(h.stationAccessory) >= 1 &&
+              Number(h.stationCables) >= 1 &&
+              Number(h.linkCount) >= 2 &&
+              !h.stationAssetError
+            )
+          },
+          undefined,
+          {timeout: 45000},
+        )
+        await page.screenshot({path: resolve(output, 'retro-stations-' + engine + '.png')})
+        live = true
+        await page.waitForFunction(
+          () => {
+            const h = document.querySelector('.map-host')?.dataset
+            return (
+              Number(h?.packetModels) > 0 && /packet_(advert|text)/.test(h?.packetAssetNames ?? '')
+            )
+          },
+          undefined,
+          {timeout: 35000},
+        )
+        await page.screenshot({path: resolve(output, 'retro-packets-' + engine + '.png')})
+        const metrics = await page.locator('.map-host').evaluate((host) => ({...host.dataset}))
+        await writeFile(
+          resolve(output, 'retro-assets-' + engine + '.json'),
+          JSON.stringify(metrics, null, 2),
+        )
+        await page.getByRole('button', {name: 'Settings', exact: true}).click()
+        await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('off')
+        await page.waitForFunction(
+          () => {
+            const h = document.querySelector('.map-host')?.dataset
+            return h?.packetModels === '0' && h.packetPulses === '0' && Number(h.linkCount) >= 2
+          },
+          undefined,
+          {timeout: 10000},
+        )
+        await page.getByRole('combobox', {name: 'Packet animation'}).selectOption('pulse')
+        await page.waitForFunction(
+          () => {
+            const h = document.querySelector('.map-host')?.dataset
+            return h?.packetModels === '0' && Number(h.packetPulses) > 0
+          },
+          undefined,
+          {timeout: 35000},
+        )
+      },
+    )
   }
   await fetch(fixtureOrigin + '/control', {method: 'POST'})
 

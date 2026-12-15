@@ -406,17 +406,34 @@ function Display() {
                 <option value="quality">Network quality (24h)</option>
               </select>
               <label>Packet animation</label>
-              <select aria-label="Packet animation" value={prefs.packetDisplay} onChange={(event) =>
-                void navigate({search: (old) => ({...old, packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value)}), replace: true})
-              }>
+              <select
+                aria-label="Packet animation"
+                value={prefs.packetDisplay}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({
+                      ...old,
+                      packetDisplay: z.enum(['auto', 'pulse', 'off']).parse(event.target.value),
+                    }),
+                    replace: true,
+                  })
+                }
+              >
                 <option value="auto">Models (Quality) / light pulses</option>
                 <option value="pulse">Light pulses only</option>
                 <option value="off">Off (keep links)</option>
               </select>
               <label>Packet size</label>
-              <select aria-label="Packet size" value={prefs.packetSize} onChange={(event) =>
-                void navigate({search: (old) => ({...old, packetSize: Number(event.target.value)}), replace: true})
-              }>
+              <select
+                aria-label="Packet size"
+                value={prefs.packetSize}
+                onChange={(event) =>
+                  void navigate({
+                    search: (old) => ({...old, packetSize: Number(event.target.value)}),
+                    replace: true,
+                  })
+                }
+              >
                 <option value={3}>Small (3 m)</option>
                 <option value={6}>Normal (6 m)</option>
                 <option value={12}>Large (12 m)</option>

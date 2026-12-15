@@ -327,7 +327,18 @@ export function MiniatureScene(props: Props) {
         packetSettings !== lastPacketSettings ||
         p.data.links !== lastTraffic
       ) {
-        network.update(p.data, p.selectedId, p.labels, p.traffic, p, config.quality, needsNetwork || next !== signature || p.selectedId !== selected || p.labels !== lastLabels)
+        network.update(
+          p.data,
+          p.selectedId,
+          p.labels,
+          p.traffic,
+          p,
+          config.quality,
+          needsNetwork ||
+            next !== signature ||
+            p.selectedId !== selected ||
+            p.labels !== lastLabels,
+        )
         lastPacketSettings = packetSettings
         signature = next
         lastTraffic = p.data.links
@@ -500,7 +511,15 @@ export function MiniatureScene(props: Props) {
 
   useEffect(() => {
     update.current?.()
-  }, [props.data, props.selectedId, props.labels, props.traffic, props.appearance.theme, props.packetDisplay, props.packetSize])
+  }, [
+    props.data,
+    props.selectedId,
+    props.labels,
+    props.traffic,
+    props.appearance.theme,
+    props.packetDisplay,
+    props.packetSize,
+  ])
   return (
     <div className="world" data-terrain={status}>
       <div className="map-host miniature-host" ref={host} data-engine="miniature" />

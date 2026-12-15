@@ -54,7 +54,9 @@ test('Runtime manifest matches the canonical build manifest', async () => {
       expect(entry.lods[lod].file_bytes).toBe(runtimeBytes)
       expect(entry.lods[lod].triangles).toBeGreaterThan(0)
       const bytes = await Bun.file(new URL(family + '_' + lod + '.glb', PUBLIC)).arrayBuffer()
-      expect(new Bun.CryptoHasher('sha256').update(bytes).digest('hex')).toBe(entry.lods[lod].sha256)
+      expect(new Bun.CryptoHasher('sha256').update(bytes).digest('hex')).toBe(
+        entry.lods[lod].sha256,
+      )
     }
   }
 })
@@ -97,7 +99,13 @@ async function readGlb(family: string, lod: number): Promise<GlbDocument> {
   return JSON.parse(json) as GlbDocument
 }
 
-const ANCHOR_NAMES = ['mount_base', 'antenna_tip', 'antenna_center', 'label_anchor', 'cable_port'] as const
+const ANCHOR_NAMES = [
+  'mount_base',
+  'antenna_tip',
+  'antenna_center',
+  'label_anchor',
+  'cable_port',
+] as const
 
 test('Every LOD carries the five named anchors with identical placement', async () => {
   for (const family of STATION_MODEL_FAMILIES) {
@@ -148,8 +156,12 @@ test('Exported dimensions match the reference heights in every LOD', async () =>
 })
 
 test('All approved packet and cable GLBs match the supplied manifest hashes', async () => {
-  const packets = await Bun.file(new URL('packet_manifest.json', ASSETS)).json() as {models: Record<string, {file: string; sha256: string; file_bytes: number; payload: string}>}
-  const station = await Bun.file(new URL('manifest.json', ASSETS)).json() as {accessories: Record<string, {file: string; sha256: string; file_bytes: number}>}
+  const packets = (await Bun.file(new URL('packet_manifest.json', ASSETS)).json()) as {
+    models: Record<string, {file: string; sha256: string; file_bytes: number; payload: string}>
+  }
+  const station = (await Bun.file(new URL('manifest.json', ASSETS)).json()) as {
+    accessories: Record<string, {file: string; sha256: string; file_bytes: number}>
+  }
   const assets = [...Object.values(packets.models), ...Object.values(station.accessories)]
   expect(assets).toHaveLength(15)
   for (const asset of assets) {
