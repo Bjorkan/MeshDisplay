@@ -127,7 +127,7 @@ export function applyAppearance(
     map.setSky({...sky, 'fog-ground-blend': 0.8, 'horizon-fog-blend': 0.6})
   }
   trees?.setSnow(winter)
-  trees?.setSeason(appearance.weather === 'snow' ? 'winter' : appearance.season, {durationMs: 0})
+  trees?.setSeason(appearance.weather === 'snow' ? 'winter' : appearance.season)
   const host = map.getContainer()
   host.dataset.theme = appearance.theme
   host.dataset.season = appearance.season

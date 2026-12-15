@@ -40,7 +40,14 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
     },
     terrain: {source: DEM, exaggeration: config.exaggeration},
     layers: [
-      {id: 'ground', type: 'background', paint: {'background-color': '#a5be82'}},
+      {
+        id: 'ground',
+        type: 'background',
+        paint: {
+          'background-color': '#a5be82',
+          'background-color-transition': {duration: 500, delay: 0},
+        },
+      },
       {
         id: 'settlements',
         type: 'fill',
@@ -51,7 +58,11 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           ['get', 'class'],
           ['literal', ['residential', 'industrial', 'commercial', 'retail']],
         ],
-        paint: {'fill-color': '#c7bfaa', 'fill-opacity': 0.8},
+        paint: {
+          'fill-color': '#c7bfaa',
+          'fill-opacity': 0.8,
+          'fill-color-transition': {duration: 500, delay: 0},
+        },
       },
       {
         id: 'forest',
@@ -59,7 +70,11 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: VECTOR,
         'source-layer': 'landcover',
         filter: ['==', ['get', 'class'], 'wood'],
-        paint: {'fill-color': '#67865c', 'fill-opacity': 0.9},
+        paint: {
+          'fill-color': '#67865c',
+          'fill-opacity': 0.9,
+          'fill-color-transition': {duration: 500, delay: 0},
+        },
       },
       {
         id: 'relief',
@@ -71,6 +86,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           'hillshade-illumination-direction': 300,
           'hillshade-shadow-color': '#263b32',
           'hillshade-highlight-color': '#fff1cb',
+          'hillshade-highlight-color-transition': {duration: 500, delay: 0},
         },
       },
       {
@@ -78,7 +94,11 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         type: 'fill',
         source: VECTOR,
         'source-layer': 'water',
-        paint: {'fill-color': '#387fa1', 'fill-antialias': true},
+        paint: {
+          'fill-color': '#387fa1',
+          'fill-antialias': true,
+          'fill-color-transition': {duration: 500, delay: 0},
+        },
       },
       {
         id: 'shoreline',
@@ -89,6 +109,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           'line-color': '#285b77',
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 14, 1.5],
           'line-opacity': 0.8,
+          'line-color-transition': {duration: 500, delay: 0},
         },
       },
       {
@@ -116,6 +137,7 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         paint: {
           'line-color': '#eee3c5',
           'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.4, 12, 1.8, 17, 5],
+          'line-color-transition': {duration: 500, delay: 0},
         },
       },
       {
@@ -139,6 +161,8 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           'fill-extrusion-height': ['max', 0, ['coalesce', ['get', 'render_height'], 6]],
           'fill-extrusion-base': ['max', 0, ['coalesce', ['get', 'render_min_height'], 0]],
           'fill-extrusion-opacity': 1,
+          'fill-extrusion-color-transition': {duration: 500, delay: 0},
+          'fill-extrusion-opacity-transition': {duration: 300, delay: 0},
         },
       },
     ],
@@ -174,6 +198,8 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
           'text-color': '#ecf1e5',
           'text-halo-color': '#34483e',
           'text-halo-width': 1.5,
+          'text-color-transition': {duration: 500, delay: 0},
+          'text-halo-color-transition': {duration: 500, delay: 0},
         },
       })
     }
@@ -254,6 +280,8 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
             '#c2c9c4',
           ],
           'fill-extrusion-opacity': 1,
+          'fill-extrusion-color-transition': {duration: 500, delay: 0},
+          'fill-extrusion-opacity-transition': {duration: 300, delay: 0},
         },
       })
     }

@@ -217,7 +217,7 @@ export function Scene(props: Props) {
         // Keep ordinary buildings when the optional detailed archive is unavailable.
         for (const id of DETAIL_WALLS)
           if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
-        map.setLayoutProperty('building-blocks', 'visibility', 'visible')
+        setWallsVisible('building-blocks', true)
         if (map.getLayer('building-roofs')) {
           map.removeLayer('building-roofs')
           const index = customLayers.findIndex((layer) => layer.id === 'building-roofs')
@@ -267,12 +267,36 @@ export function Scene(props: Props) {
         .length.toString()
       diagnostics.labelOcclusion = String(!!map.getLayer('label-occlusion'))
     })
+    // Crossfade the ordinary walls instead of flipping visibility: hiding waits
+    // for the 300ms opacity transition so zooming across 14 never pops.
+    let buildingsFade: number | undefined
+    const setWallsVisible = (id: string, show: boolean) => {
+      if (disposed || contextLost || !map.style || !map.getLayer(id)) return
+      if (show) {
+        window.clearTimeout(buildingsFade)
+        if (map.getLayoutProperty(id, 'visibility') !== 'visible')
+          map.setLayoutProperty(id, 'visibility', 'visible')
+        map.setPaintProperty(id, 'fill-extrusion-opacity', 1)
+      } else {
+        if (map.getLayoutProperty(id, 'visibility') !== 'visible') return
+        map.setPaintProperty(id, 'fill-extrusion-opacity', 0)
+        window.clearTimeout(buildingsFade)
+        buildingsFade = window.setTimeout(() => {
+          if (
+            !disposed &&
+            map.style &&
+            map.getLayer(id) &&
+            map.getPaintProperty(id, 'fill-extrusion-opacity') === 0
+          )
+            map.setLayoutProperty(id, 'visibility', 'none')
+        }, 320)
+      }
+    }
     const updateBuildings = () => {
       if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
       const host = map.getContainer()
       if (map.getZoom() < 14) {
-        if (map.getLayoutProperty('building-blocks', 'visibility') !== 'visible')
-          map.setLayoutProperty('building-blocks', 'visibility', 'visible')
+        setWallsVisible('building-blocks', true)
         host.dataset.buildingsSource = 'openfreemap'
         delete host.dataset.nearbyBuildings
         delete host.dataset.detailedBuildingCount
@@ -291,8 +315,7 @@ export function Scene(props: Props) {
         map.isSourceLoaded(BUILDINGS) &&
         host.dataset.buildingsFallback !== 'true'
       const visibility = ready ? 'none' : 'visible'
-      if (map.getLayoutProperty('building-blocks', 'visibility') !== visibility)
-        map.setLayoutProperty('building-blocks', 'visibility', visibility)
+      setWallsVisible('building-blocks', visibility === 'visible')
       host.dataset.buildingsSource = ready ? 'overture' : 'openfreemap'
       host.dataset.nearbyBuildings = String(
         ready || !detailed.length
@@ -489,6 +512,7 @@ export function Scene(props: Props) {
     return () => {
       disposed = true
       window.clearTimeout(timer)
+      window.clearTimeout(buildingsFade)
       window.clearInterval(retry)
       map.getCanvas().removeEventListener('webglcontextlost', beforeContextLoss, true)
       if (map.style) disposeLayers()
