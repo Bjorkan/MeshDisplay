@@ -19,6 +19,7 @@ export function woodlandLayer() {
     minZoom: 13,
     fullDensityZoom: 15,
     lodDistanceM: 300,
+    farCutoff: false,
     riseMs: 0,
     wind: {strength: 0},
     season: 'summer',

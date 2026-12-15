@@ -174,15 +174,15 @@ try {
         return count
       }
       await page.locator('[data-station-count="1"]').waitFor()
-      await (async () => {
-        const until = Date.now() + 15000
-        while (roofPixels(await page.screenshot()) < 100) {
-          assert.ok(Date.now() < until, 'Expected a rendered plum roof above the landmark anchor')
-          await page.waitForTimeout(150)
-        }
-      })()
       // Internal pixel assertion only; no synthetic image is written or uploaded.
-      assert.ok(roofPixels(await page.screenshot()) >= 100)
+      // Software WebGL can be slow; retain the actual pixel gate without taking a redundant shot.
+      const until = Date.now() + 90000
+      let pixels = 0
+      do {
+        pixels = roofPixels(await page.screenshot({timeout: 60000, animations: 'disabled'}))
+        if (pixels < 100) await page.waitForTimeout(150)
+      } while (pixels < 100 && Date.now() < until)
+      assert.ok(pixels >= 100, 'Expected a rendered plum roof above the landmark anchor')
       await page.evaluate(() => (location.hash = 'map=10/57.78005/14.16028/-28/52'))
       await page.locator('[data-landmark-count="0"]').waitFor()
       assert.equal(await page.getByRole('link', {name: /Fixture observatory/}).count(), 0)
@@ -254,6 +254,8 @@ try {
       undefined,
       {timeout: 30000},
     )
+    await page.getByRole('button', {name: 'Settings', exact: true}).click()
+    await page.getByRole('region', {name: 'Map settings'}).waitFor()
     const lighting = page.getByRole('combobox', {name: 'Lighting theme'})
     const weather = page.getByRole('combobox', {name: 'Illustrative weather'})
     const season = page.getByRole('combobox', {name: 'Vegetation season'})
@@ -346,9 +348,11 @@ try {
     await ready(page, '/?kiosk=true&orbit=false&labels=true&traffic=true', fixture.site.name)
     await page.getByRole('button', {name: 'Exit kiosk'}).waitFor()
     assert.equal(await page.getByRole('button', {name: 'labels', exact: true}).count(), 0)
-    // Idle auto-hide: controls fade and the cursor disappears.
+    // Idle hides secondary controls, but exiting kiosk must remain possible.
     await page.waitForTimeout(6000)
     await page.locator('.display.idle').waitFor()
+    await page.getByRole('button', {name: 'Exit kiosk'}).click()
+    await page.getByRole('button', {name: 'labels', exact: true}).waitFor()
   })
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(

@@ -80,7 +80,7 @@ export function Scene(props: Props) {
         container: host.current,
         style: landscapeStyle(mapConfig),
         center: [lon, lat],
-        zoom: Math.max(5, Math.min(15, Math.log2(20000 / Math.max(1, radiusKm)))),
+        zoom: Math.max(5, Math.min(15, Math.log2(32000 / Math.max(1, radiusKm)))),
         hash: 'map',
         pitch: 55,
         bearing: -25,
@@ -113,6 +113,7 @@ export function Scene(props: Props) {
     let disposeLabels: (() => void) | undefined
     let disposed = false
     let contextLost = false
+    let rebuildAfterLoss = false
     const customLayers: (ModuleLayer | LabelOcclusion)[] = []
     let weather: ModuleLayer[] = []
     let weatherName: Appearance['weather'] | undefined
@@ -237,6 +238,7 @@ export function Scene(props: Props) {
     }
     map.on('moveend', updateCamera)
     map.on('render', () => {
+      if (disposed || contextLost) return
       const diagnostics = map.getContainer().dataset
       const treeStats = trees?.getStats()
       diagnostics.treeCount = String(treeStats?.drawn ?? 0)
@@ -273,7 +275,8 @@ export function Scene(props: Props) {
       } else delete host.dataset.nearbyBuildings
     })
     const addLayers = () => {
-      if (disposed || contextLost || map.getLayer('mesh-stations')) return
+      if (disposed || contextLost || (!rebuildAfterLoss && map.getLayer('mesh-stations'))) return
+      rebuildAfterLoss = false
       disposeLayers()
       if (mapConfig.vectorEnabled) {
         waterLayer = new WaterLayer({
@@ -368,7 +371,10 @@ export function Scene(props: Props) {
       contextLost = true
       setLoaded(false)
       setStatus('fallback')
-      disposeLayers()
+      // Do not mutate MapLibre's style while its WebGL context is lost.
+      // The style may be transiently null during native restoration.
+      rebuildAfterLoss = true
+      appearanceRef.current = null
       // Do not let stale counts certify a successful restoration.
       const diagnostics = map.getContainer().dataset
       diagnostics.stationCount = '0'
@@ -386,10 +392,13 @@ export function Scene(props: Props) {
     })
     map.on('webglcontextrestored', () => {
       if (disposed) return
-      contextLost = false
-      // MapLibre restores its style and camera. Only custom modules need reattaching.
-      if (map.isStyleLoaded()) addLayers()
-      else map.once('idle', addLayers)
+      // Defer all layer mutations until MapLibre has completed native restoration.
+      requestAnimationFrame(() => {
+        if (disposed) return
+        contextLost = false
+        if (map.isStyleLoaded()) addLayers()
+        else map.once('idle', addLayers)
+      })
     })
 
     map.addControl(new NavigationControl({showCompass: true}), 'top-right')

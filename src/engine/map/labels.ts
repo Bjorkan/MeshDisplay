@@ -51,12 +51,12 @@ export function stationLabelStyle(latitude: number): SymbolLayerSpecification {
       'symbol-sort-key': ['get', 'priority'],
       'text-field': ['get', 'name'],
       'text-font': ['Arial', 'sans-serif'],
-      'text-size': ['case', ['==', ['get', 'priority'], 0], 15, 13],
+      'text-size': ['case', ['==', ['get', 'priority'], 0], 16, 12],
       'text-variable-anchor': ['bottom', 'right', 'left', 'top'],
       'text-radial-offset': 0.85,
       'text-pitch-alignment': 'viewport',
       'text-rotation-alignment': 'viewport',
-      'text-padding': 3,
+      'text-padding': 9,
     },
     paint: {
       'text-color': [
@@ -82,7 +82,7 @@ export function stationMarkerStyle(latitude: number): SymbolLayerSpecification {
     layout: {
       ...layout,
       'text-field': ['match', ['get', 'kind'], 'observer', '◆', 'room', '■', '●'],
-      'text-size': ['case', ['==', ['get', 'priority'], 0], 24, 17],
+      'text-size': ['case', ['==', ['get', 'priority'], 0], 28, 19],
       'text-radial-offset': 0,
       'text-anchor': 'center',
       'text-allow-overlap': true,

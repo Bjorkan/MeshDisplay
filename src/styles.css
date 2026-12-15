@@ -200,10 +200,6 @@ footer {
 .display.idle {
   cursor: none;
 }
-.display.idle .controls {
-  opacity: 0;
-  pointer-events: none;
-}
 button,
 .controls select {
   background: #263d39;
@@ -290,6 +286,9 @@ select:focus-visible {
   background: rgba(15, 29, 29, 0.82);
 }
 .kiosk.idle .controls {
+  opacity: 0.65;
+}
+.kiosk.idle .native-fullscreen {
   display: none;
 }
 @media (max-width: 800px) {
@@ -332,7 +331,9 @@ select:focus-visible {
     gap: 2px 6px;
     font-size: 9px;
   }
-  .legend small,
+  .legend small {
+    display: none;
+  }
   .map-meta,
   .native-attribution .maplibregl-ctrl-attrib {
     font-size: 9px;

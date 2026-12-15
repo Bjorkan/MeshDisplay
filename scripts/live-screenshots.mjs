@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
+import {PNG} from 'pngjs'
 
 const base = process.env.UI_BASE_URL || 'http://127.0.0.1:3000'
 const output = process.env.UI_ARTIFACT_DIR || 'live-ui-artifacts'
@@ -11,6 +12,20 @@ const browser = await chromium.launch({
 const regional = {width: 1920, height: 1080}
 const detail = {width: 1280, height: 800}
 const results = []
+let dayLuminance
+function mapLuminance(buffer) {
+  const {width, height, data} = PNG.sync.read(buffer)
+  let sum = 0
+  let count = 0
+  for (let y = Math.floor(height * 0.25); y < height * 0.75; y += 4) {
+    for (let x = Math.floor(width * 0.15); x < width * 0.85; x += 4) {
+      const i = (y * width + x) * 4
+      sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+      count++
+    }
+  }
+  return sum / count
+}
 const group = process.env.UI_VIEW_GROUP || 'all'
 assert.ok(['all', 'overview', 'detail', 'appearance'].includes(group), 'Invalid capture view group')
 let failed = false
@@ -26,6 +41,7 @@ try {
     ['mobile', {width: 390, height: 844}, '', 'stations'],
     ['dawn', detail, '13/57.792/14.283/-28/57', 'appearance', {theme: 'dawn'}],
     ['dusk', detail, '13/57.792/14.283/-28/57', 'appearance', {theme: 'dusk'}],
+    ['day-reference', detail, '17/57.7819/14.1704/-23/50', 'appearance', {theme: 'day'}],
     ['night', detail, '17/57.7819/14.1704/-23/50', 'appearance', {theme: 'night'}],
     ['fog', detail, '15/57.792/14.283/-28/57', 'appearance', {weather: 'fog'}],
     ['cloudy', detail, '13/57.792/14.283/-28/57', 'appearance', {weather: 'cloudy'}],
@@ -111,8 +127,9 @@ try {
             if (!Object.entries(appearance).every(([key, value]) => h[key] === value)) return false
             if (appearance.weather) {
               if (Number(h.weatherLayers) !== 1) return false
-              if (['rain', 'snow'].includes(appearance.weather))
-                return Number(h.weatherParticles) > 0
+              if (appearance.weather === 'snow')
+                return Number(h.weatherParticles) > 0 && Number(h.treeCount) >= 5
+              if (appearance.weather === 'rain') return Number(h.weatherParticles) > 0
             }
             return true
           }
@@ -127,7 +144,18 @@ try {
         {timeout: 90000, polling: 250},
       )
       await page.evaluate(() => document.fonts.ready)
-      await page.screenshot({path: output + '/' + name + '.png', timeout: 45000})
+      const screenshot = await page.screenshot({
+        path: output + '/' + name + '.png',
+        timeout: 45000,
+      })
+      const luminance = mapLuminance(screenshot)
+      if (name === 'day-reference') dayLuminance = luminance
+      if (name === 'night') {
+        assert.ok(
+          dayLuminance !== undefined && luminance < dayLuminance * 0.75,
+          'Night must visibly darken the map relative to the same daytime camera',
+        )
+      }
       const rendering = await host.evaluate((element) => ({...element.dataset}))
       assert.deepEqual(errors, [], 'Browser errors')
       assert.equal(requests.overtureErrors, 0, 'Production Overture HTTP errors')
@@ -136,6 +164,7 @@ try {
         status: 'success',
         cameraHash: new URL(page.url()).hash,
         rendering,
+        luminance,
         requests,
         diagnostics: [...diagnostics],
       })
