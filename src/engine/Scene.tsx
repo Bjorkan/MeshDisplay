@@ -279,6 +279,9 @@ export function Scene(props: Props) {
         delete host.dataset.taggedRoofFeatures
         return
       }
+      // At zoom 14+ the detailed archive replaces the ordinary walls; never
+      // draw both systems at once. Readiness is the loaded source, not the
+      // current viewport count, so a sparse tile cannot leave both visible.
       const detailed = DETAIL_WALLS.filter((id) => !!map.getLayer(id))
       const detailedCount = detailed.length
         ? map.queryRenderedFeatures({layers: detailed}).length
@@ -286,14 +289,15 @@ export function Scene(props: Props) {
       const ready =
         !!map.getSource(BUILDINGS) &&
         map.isSourceLoaded(BUILDINGS) &&
-        host.dataset.buildingsFallback !== 'true' &&
-        detailedCount > 0
+        host.dataset.buildingsFallback !== 'true'
       const visibility = ready ? 'none' : 'visible'
       if (map.getLayoutProperty('building-blocks', 'visibility') !== visibility)
         map.setLayoutProperty('building-blocks', 'visibility', visibility)
       host.dataset.buildingsSource = ready ? 'overture' : 'openfreemap'
       host.dataset.nearbyBuildings = String(
-        map.queryRenderedFeatures({layers: ['building-blocks', ...detailed]}).length,
+        ready || !detailed.length
+          ? detailedCount
+          : map.queryRenderedFeatures({layers: ['building-blocks']}).length,
       )
       host.dataset.detailedBuildingCount = String(detailedCount)
       if (map.getSource(BUILDINGS) && map.isSourceLoaded(BUILDINGS)) {
@@ -310,10 +314,11 @@ export function Scene(props: Props) {
     let lastBuildingUpdate = -Infinity
     map.on('render', () => {
       const now = performance.now()
-      if (now - lastBuildingUpdate < 1000) return
+      if (now - lastBuildingUpdate < 250) return
       lastBuildingUpdate = now
       updateBuildings()
     })
+    map.on('moveend', updateBuildings)
     map.on('idle', () => {
       if (contextLost || !map.style || !map.getLayer('ground')) return
       updateStatus()
@@ -414,8 +419,25 @@ export function Scene(props: Props) {
         latest.current.selectedId,
         latest.current.labels,
       )
+      // A fresh style reloads fresh wall layers as visible; never inherit a
+      // sticky fallback flag or a double-wall flash from the previous style.
+      // At zoom 14+ with a detailed archive, hide the ordinary walls
+      // optimistically so only one building system ever draws.
+      delete map.getContainer().dataset.buildingsFallback
+      if (
+        mapConfig.vectorEnabled &&
+        mapConfig.buildingsUrl &&
+        map.getLayer('building-blocks') &&
+        map.getZoom() >= 14
+      ) {
+        for (const id of DETAIL_WALLS)
+          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible')
+        map.setLayoutProperty('building-blocks', 'visibility', 'none')
+        map.getContainer().dataset.buildingsSource = 'overture'
+      }
       setLoaded(true)
       updateStatus()
+      updateBuildings()
     }
     map.on('style.load', addLayers)
     // Capture the DOM loss event before MapLibre discards its native style. Dispose
