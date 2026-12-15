@@ -67,8 +67,9 @@ type Point = {x: number; y: number}
 function containsPoint(ring: Point[], x: number, y: number) {
   let inside = false
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i], b = ring[j]
-    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside
+    const a = ring[i],
+      b = ring[j]
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside
   }
   return inside
 }
@@ -77,20 +78,24 @@ function containsPoint(ring: Point[], x: number, y: number) {
 // inset permits exact boundary contact without treating it as an overlap.
 function crossesInterior(a: Point, b: Point, x: number, y: number, w: number, h: number) {
   const epsilon = 1e-10
-  let lo = 0, hi = 1
-  for (const [start, delta, min, max] of [[a.x, b.x-a.x, x-w+epsilon, x+w-epsilon], [a.y,b.y-a.y,y-h+epsilon,y+h-epsilon]]) {
+  let lo = 0,
+    hi = 1
+  for (const [start, delta, min, max] of [
+    [a.x, b.x - a.x, x - w + epsilon, x + w - epsilon],
+    [a.y, b.y - a.y, y - h + epsilon, y + h - epsilon],
+  ]) {
     if (Math.abs(delta) < epsilon) {
       if (start <= min || start >= max) return false
       continue
     }
-    const t0 = (min-start)/delta, t1 = (max-start)/delta
-    lo = Math.max(lo, Math.min(t0,t1))
-    hi = Math.min(hi, Math.max(t0,t1))
+    const t0 = (min - start) / delta,
+      t1 = (max - start) / delta
+    lo = Math.max(lo, Math.min(t0, t1))
+    hi = Math.min(hi, Math.max(t0, t1))
     if (lo >= hi) return false
   }
   return hi > lo
 }
-
 
 /** Oriented rectangle from the longest footprint edge, with quantized
  * dimensions. Keep the centre geographic, rather than snapping its location. */
@@ -144,18 +149,23 @@ export function retroBuilding(
   const snap = (metres: number) => Math.max(0.75, Math.floor((metres + 1e-7) / 2) * 2)
   const ring = rings[0].map((p) => ({x: cos * p.x - sin * p.y, y: sin * p.x + cos * p.y}))
   if (!containsPoint(ring, x, z)) return null
-  let fittedW = 0, fittedD = 0
+  let fittedW = 0,
+    fittedD = 0
   for (const factor of [1, 0.85, 0.7, 0.55, 0.4, 0.25]) {
     const a = Math.min(w * factor, snap(w * factor), size * 0.85) * 0.99
     const b = Math.min(d * factor, snap(d * factor), size * 0.85) * 0.99
-    if (Math.min(a,b) < 0.7) break
-    const hw = a / size / 2, hd = b / size / 2
-    if (ring.some((p,i) => crossesInterior(p, ring[(i+1)%ring.length], x,z,hw,hd))) continue
+    if (Math.min(a, b) < 0.7) break
+    const hw = a / size / 2,
+      hd = b / size / 2
+    if (ring.some((p, i) => crossesInterior(p, ring[(i + 1) % ring.length], x, z, hw, hd))) continue
     // Do not let clipped/buffered MVT features overlap their neighbouring
     // tile's independent instances. The original ground footprint remains.
-    const corners = [-hw,hw].flatMap((dx) => [-hd,hd].map((dz) => ({
-      u: u + cos*dx + sin*dz, v: v - sin*dx + cos*dz,
-    })))
+    const corners = [-hw, hw].flatMap((dx) =>
+      [-hd, hd].map((dz) => ({
+        u: u + cos * dx + sin * dz,
+        v: v - sin * dx + cos * dz,
+      })),
+    )
     if (corners.some((p) => p.u < 0 || p.u > 1 || p.v < 0 || p.v > 1)) continue
     fittedW = a
     fittedD = b
@@ -239,36 +249,57 @@ export function outerRings(rings: Point[][]): Point[][] {
   })
 }
 
-
-type BuildingBounds = {building: RetroBuilding; axes: [Point, Point]; minX: number; maxX: number; minY: number; maxY: number}
+type BuildingBounds = {
+  building: RetroBuilding
+  axes: [Point, Point]
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
 function bounds(building: RetroBuilding): BuildingBounds {
-  const c = Math.cos(building.rotation), s = Math.sin(building.rotation)
-  const hx = Math.abs(c) * building.width / 2 + Math.abs(s) * building.depth / 2
-  const hy = Math.abs(s) * building.width / 2 + Math.abs(c) * building.depth / 2
-  return {building, axes:[{x:c,y:-s},{x:s,y:c}], minX:building.u-hx,maxX:building.u+hx,minY:building.v-hy,maxY:building.v+hy}
+  const c = Math.cos(building.rotation),
+    s = Math.sin(building.rotation)
+  const hx = (Math.abs(c) * building.width) / 2 + (Math.abs(s) * building.depth) / 2
+  const hy = (Math.abs(s) * building.width) / 2 + (Math.abs(c) * building.depth) / 2
+  return {
+    building,
+    axes: [
+      {x: c, y: -s},
+      {x: s, y: c},
+    ],
+    minX: building.u - hx,
+    maxX: building.u + hx,
+    minY: building.v - hy,
+    maxY: building.v + hy,
+  }
 }
 function intersects(a: BuildingBounds, b: BuildingBounds) {
   if (a.maxX <= b.minX || b.maxX <= a.minX || a.maxY <= b.minY || b.maxY <= a.minY) return false
-  const dx = a.building.u-b.building.u, dy=a.building.v-b.building.v
+  const dx = a.building.u - b.building.u,
+    dy = a.building.v - b.building.v
   const radius = (box: BuildingBounds, axis: Point) =>
-    (Math.abs(axis.x*box.axes[0].x+axis.y*box.axes[0].y)*box.building.width+
-     Math.abs(axis.x*box.axes[1].x+axis.y*box.axes[1].y)*box.building.depth)/2
-  return [...a.axes,...b.axes].every((axis) => Math.abs(dx*axis.x+dy*axis.y) < radius(a,axis)+radius(b,axis)-1e-10)
+    (Math.abs(axis.x * box.axes[0].x + axis.y * box.axes[0].y) * box.building.width +
+      Math.abs(axis.x * box.axes[1].x + axis.y * box.axes[1].y) * box.building.depth) /
+    2
+  return [...a.axes, ...b.axes].every(
+    (axis) => Math.abs(dx * axis.x + dy * axis.y) < radius(a, axis) + radius(b, axis) - 1e-10,
+  )
 }
 
 /** Remove duplicate/overlapping approximations from OSM building parts.
  * Keep the existing neighbourhood/size fairness, with bounded spatial bins
  * and at most three candidate attempts per instance budget. */
 export function nonOverlappingBuildings(buildings: RetroBuilding[], limit: number) {
-  const cells: BuildingBounds[][] = Array.from({length: 16*16}, () => [])
+  const cells: BuildingBounds[][] = Array.from({length: 16 * 16}, () => [])
   const chosen: RetroBuilding[] = []
-  const cell = (n: number) => Math.max(0, Math.min(15, Math.floor(n*16)))
-  for (const building of chooseBuildings(buildings, limit*3)) {
+  const cell = (n: number) => Math.max(0, Math.min(15, Math.floor(n * 16)))
+  for (const building of chooseBuildings(buildings, limit * 3)) {
     const box = bounds(building)
     const bins: BuildingBounds[][] = []
-    for (let y=cell(box.minY); y<=cell(box.maxY); y++)
-      for (let x=cell(box.minX); x<=cell(box.maxX); x++) bins.push(cells[y*16+x])
-    if (bins.some((bin) => bin.some((other) => intersects(box,other)))) continue
+    for (let y = cell(box.minY); y <= cell(box.maxY); y++)
+      for (let x = cell(box.minX); x <= cell(box.maxX); x++) bins.push(cells[y * 16 + x])
+    if (bins.some((bin) => bin.some((other) => intersects(box, other)))) continue
     chosen.push(building)
     for (const bin of bins) bin.push(box)
     if (chosen.length >= limit) break

@@ -199,7 +199,7 @@ async function landscape(request: ChunkRequest) {
         ctx.fillStyle = color
         ctx.strokeStyle = color
         const line = lineWidth > 0
-        ctx.lineWidth = (lineWidth || 1) * drape / DRAPE
+        ctx.lineWidth = ((lineWidth || 1) * drape) / DRAPE
         ctx.lineJoin = 'round'
         ctx.lineCap = 'round'
         // Bound worst-case work on pathological downtown tiles.

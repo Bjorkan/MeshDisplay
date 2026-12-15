@@ -14,7 +14,15 @@ import {neighborhoodRange} from './neighborhood'
 import {replayFrame} from './historicalReplay'
 import {chooseFollow, PacketFollow} from './packetFollow'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
-import {clamp, frameAt, geographic, local, terrainDrapeSize, cameraClipRange, GRID} from './geometry'
+import {
+  clamp,
+  frameAt,
+  geographic,
+  local,
+  terrainDrapeSize,
+  cameraClipRange,
+  GRID,
+} from './geometry'
 import {MiniatureChunks} from './chunks'
 import {MiniatureNetwork} from './network'
 

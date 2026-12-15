@@ -9,7 +9,10 @@ export const GRID = 32
 export const DRAPE = 128
 export const terrainDrapeSize = (z: number) => (z >= 13 ? 256 : DRAPE)
 /** Keep sufficient depth-buffer precision at both station and regional scale. */
-export const cameraClipRange = (range: number) => ({near: Math.max(0.5,range/200), far: Math.max(20000,range*15)})
+export const cameraClipRange = (range: number) => ({
+  near: Math.max(0.5, range / 200),
+  far: Math.max(20000, range * 15),
+})
 export const MAX_CHUNKS = 25
 export const MAX_CACHE = 64
 export const MAX_BUILDINGS = 512
@@ -167,18 +170,23 @@ export function surfaceHeight(heights: Float32Array, u: number, v: number): numb
  * enclosing lattice vertices bound every interpolated triangle, including
  * a raised interior vertex that corner-only sampling misses. */
 export function buildingTerrainRange(heights: Float32Array, b: RetroBuilding) {
-  const cos = Math.cos(b.rotation), sin = Math.sin(b.rotation)
-  const du = (Math.abs(cos)*b.width + Math.abs(sin)*b.depth)/2
-  const dv = (Math.abs(sin)*b.width + Math.abs(cos)*b.depth)/2
-  const x0 = Math.max(0,Math.floor((b.u-du)*GRID)), x1 = Math.min(GRID,Math.ceil((b.u+du)*GRID))
-  const y0 = Math.max(0,Math.floor((b.v-dv)*GRID)), y1 = Math.min(GRID,Math.ceil((b.v+dv)*GRID))
-  let min = surfaceHeight(heights,b.u,b.v), max = min
-  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++) {
-    const h = heights[y*(GRID+1)+x]
-    min = Math.min(min,h)
-    max = Math.max(max,h)
-  }
-  return {base:min-0.1, top:max+b.height}
+  const cos = Math.cos(b.rotation),
+    sin = Math.sin(b.rotation)
+  const du = (Math.abs(cos) * b.width + Math.abs(sin) * b.depth) / 2
+  const dv = (Math.abs(sin) * b.width + Math.abs(cos) * b.depth) / 2
+  const x0 = Math.max(0, Math.floor((b.u - du) * GRID)),
+    x1 = Math.min(GRID, Math.ceil((b.u + du) * GRID))
+  const y0 = Math.max(0, Math.floor((b.v - dv) * GRID)),
+    y1 = Math.min(GRID, Math.ceil((b.v + dv) * GRID))
+  let min = surfaceHeight(heights, b.u, b.v),
+    max = min
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) {
+      const h = heights[y * (GRID + 1) + x]
+      min = Math.min(min, h)
+      max = Math.max(max, h)
+    }
+  return {base: min - 0.1, top: max + b.height}
 }
 
 /** All ground meshes use the same site-local coordinate system and model

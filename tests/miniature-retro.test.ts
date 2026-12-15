@@ -135,21 +135,42 @@ test('daylight palette keeps neutral structures neutral and vegetation green, no
   }
 })
 
-
 test('concave and clipped footprints never expand into a courtyard or neighbouring tile', () => {
-  const l = [{x:0.1,y:0.1},{x:0.3,y:0.1},{x:0.3,y:0.15},{x:0.15,y:0.15},{x:0.15,y:0.3},{x:0.1,y:0.3}]
-  expect(retroBuilding([l],1000,{})).toBeNull()
-  const crossing = [{x:0.95,y:0.1},{x:1.02,y:0.1},{x:1.02,y:0.2},{x:0.95,y:0.2}]
-  const b = retroBuilding([crossing],1000,{})!
+  const l = [
+    {x: 0.1, y: 0.1},
+    {x: 0.3, y: 0.1},
+    {x: 0.3, y: 0.15},
+    {x: 0.15, y: 0.15},
+    {x: 0.15, y: 0.3},
+    {x: 0.1, y: 0.3},
+  ]
+  expect(retroBuilding([l], 1000, {})).toBeNull()
+  const crossing = [
+    {x: 0.95, y: 0.1},
+    {x: 1.02, y: 0.1},
+    {x: 1.02, y: 0.2},
+    {x: 0.95, y: 0.2},
+  ]
+  const b = retroBuilding([crossing], 1000, {})!
   expect(b).not.toBeNull()
-  const extent = (Math.abs(Math.cos(b.rotation))*b.width+Math.abs(Math.sin(b.rotation))*b.depth)/2
-  expect(b.u+extent).toBeLessThanOrEqual(1)
+  const extent =
+    (Math.abs(Math.cos(b.rotation)) * b.width + Math.abs(Math.sin(b.rotation)) * b.depth) / 2
+  expect(b.u + extent).toBeLessThanOrEqual(1)
 })
 test('building parts and duplicate footprints never render overlapping boxes', () => {
-  const a = {u:0.4,v:0.4,width:0.1,depth:0.08,height:9,rotation:0,roof:'flat' as const,color:0}
-  const b = {...a,u:0.43,rotation:Math.PI/4,height:12}
-  const c = {...a,u:0.7}
-  const result = nonOverlappingBuildings([a,{...a},b,c],10)
+  const a = {
+    u: 0.4,
+    v: 0.4,
+    width: 0.1,
+    depth: 0.08,
+    height: 9,
+    rotation: 0,
+    roof: 'flat' as const,
+    color: 0,
+  }
+  const b = {...a, u: 0.43, rotation: Math.PI / 4, height: 12}
+  const c = {...a, u: 0.7}
+  const result = nonOverlappingBuildings([a, {...a}, b, c], 10)
   expect(result).toHaveLength(2)
   expect(result).toContain(c)
 })
