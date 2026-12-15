@@ -714,6 +714,8 @@ export function MiniatureScene(props: Props) {
         touring ? director.neighborSubject : undefined,
       )
       diagnostics()
+      // Fixed city views still need a monotonic presentation clock.
+      if (touring) invalidate()
     }
     function reconcile() {
       if (disposed || contextLost) return

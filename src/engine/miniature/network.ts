@@ -44,7 +44,13 @@ import {cableTransform, RetroCableBatch} from '../map/retroAttachments'
 import {stationLayout} from '../map/stationLayout'
 import type {PresentedStation} from './stationPresentation'
 import {packetCurve, PacketTraffic} from '../map/packetTraffic'
-import {advanceGrowth, installLinkGrowth, LinkGrowth, type GrowthState} from '../map/linkGrowth'
+import {
+  advanceGrowth,
+  installLinkGrowth,
+  LinkGrowth,
+  linkRetraction,
+  type GrowthState,
+} from '../map/linkGrowth'
 import type {PacketPresentation} from '../../shared/packetModels'
 import type {Quality} from '../../shared/quality'
 import {
@@ -64,6 +70,9 @@ type LinkVisual = {
   opacity: number
   growth: GrowthState
   reveal: {value: number}
+  retract: {value: number}
+  from: string
+  to: string
 }
 const MAX = 500
 
@@ -431,6 +440,7 @@ export class MiniatureNetwork {
           (id) => this.trafficTops.get(id),
           (curve) => curveMayBeVisible(curve, frustum),
           RETRO_MAX_LINKS,
+          true,
         )
       : []
     for (const {key, link, curve} of candidates) {
@@ -457,11 +467,17 @@ export class MiniatureNetwork {
           retroLinkGeometry(curve, maxHalfWidth),
           retroLinkMaterial(this.viewportHeight, maxHalfWidth),
         )
-        const reveal = installLinkGrowth(beam.geometry, beam.material, state)
+        const retract = {value: 0}
+        const reverse = this.visuals.get(link.to + '>' + link.from)
+        if (reverse && reverse.reveal.value >= 1) state.value = 1
+        const reveal = installLinkGrowth(beam.geometry, beam.material, state, retract)
         visual = {
           beam,
           growth: state,
           reveal,
+          retract,
+          from: link.from,
+          to: link.to,
           curve,
           time: link.time,
           persistent: !!link.persistent,
@@ -475,7 +491,25 @@ export class MiniatureNetwork {
       visual.opacity = qualityOpacity(link.quality, now)
       visual.beam.material.color.set(qualityColor(link.quality?.snr))
     }
-    for (const [key, visual] of this.visuals) if (!keep.has(key)) this.removeLink(key, visual)
+    const ids = new Set(data.nodes.map((node) => node.id))
+    const pairs = new Set(candidates.map(({link}) => [link.from, link.to].sort().join('>')))
+    for (const [key, visual] of this.visuals) {
+      if (keep.has(key)) continue
+      // Retain already-visible expired edges only for their short erase.
+      if (
+        enabled &&
+        !visual.persistent &&
+        ids.has(visual.from) &&
+        ids.has(visual.to) &&
+        !pairs.has([visual.from, visual.to].sort().join('>')) &&
+        now - visual.time >= LINK_WINDOW_MS &&
+        linkRetraction(visual.time, now) < 1 &&
+        curveMayBeVisible(visual.curve, frustum) &&
+        keep.size < RETRO_MAX_LINKS
+      ) {
+        keep.add(key)
+      } else this.removeLink(key, visual)
+    }
     this.animate()
   }
 
@@ -490,19 +524,21 @@ export class MiniatureNetwork {
     clearTimeout(this.timer)
     if (this.disposed) return
     const now = Date.now()
-    let fading = false
+    let nextExpiry = Infinity
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     for (const [key, visual] of this.visuals) {
-      const age = Math.max(0, now - visual.time)
-      if (!visual.persistent && age >= LINK_WINDOW_MS) {
+      const retract = linkRetraction(visual.time, now, visual.persistent, reduced)
+      if (retract >= 1) {
         this.removeLink(key, visual)
         continue
       }
-      visual.beam.material.opacity = visual.persistent
-        ? visual.opacity
-        : 0.9 * (1 - age / LINK_WINDOW_MS)
-      fading ||= !visual.persistent
+      visual.retract.value = retract
+      visual.beam.material.opacity = visual.persistent ? visual.opacity : 0.9
+      if (!visual.persistent && now < visual.time + LINK_WINDOW_MS)
+        nextExpiry = Math.min(nextExpiry, visual.time + LINK_WINDOW_MS)
     }
-    if (fading) this.timer = setTimeout(this.animate, 250)
+    if (Number.isFinite(nextExpiry))
+      this.timer = setTimeout(this.animate, Math.max(1, nextExpiry - now))
     this.invalidate()
   }
 
@@ -585,9 +621,19 @@ export class MiniatureNetwork {
     this.pathsDirty = false
     const now = performance.now()
     let growing = false
+    const wallNow = Date.now()
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     for (const [key, visual] of this.visuals) {
+      const retract = linkRetraction(visual.time, wallNow, visual.persistent, reduced)
+      if (retract >= 1) {
+        this.removeLink(key, visual)
+        continue
+      }
+      visual.retract.value = retract
       visual.reveal.value = advanceGrowth(visual.growth, this.packets.linkProgress(key), now)
-      growing ||= visual.reveal.value < 1
+      growing ||=
+        visual.reveal.value < 1 ||
+        (!visual.persistent && wallNow >= visual.time + LINK_WINDOW_MS)
     }
     const reacting = this.reactions.render(
       now,

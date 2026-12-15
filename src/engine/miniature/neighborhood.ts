@@ -132,16 +132,16 @@ export function activeNeighborhoods(data: Snapshot, now: number): Neighborhood[]
       local.filter((node) => connected.has(node.id)),
       seed.id,
       12000,
-      32,
+      local.length,
     )
     if (!group) continue
-    // Include all participating radios at sites within the framed component,
-    // including co-located radios. They do not inflate the distinct-site test.
-    const shown = new Set(group.nodeIds)
-    const activePairs = pairs.filter(({a, b}) => shown.has(a) && shown.has(b)).length
+    const nodeIds = [...connected].sort()
+    const activePairs = pairs.filter(({a, b}) => connected.has(a) && connected.has(b)).length
     if (activePairs < 2) continue
-    const key = [...group.nodeIds].sort().join(',')
-    candidates.set(key, {...group, activePairs})
+    const key = nodeIds.join(',')
+    const previous = candidates.get(key)
+    if (!previous || group.radiusM < previous.radiusM)
+      candidates.set(key, {...group, nodeIds, activePairs})
   }
   return [...candidates.values()].sort(
     (a, b) =>

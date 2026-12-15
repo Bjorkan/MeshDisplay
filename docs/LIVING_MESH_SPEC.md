@@ -460,3 +460,7 @@ Repeater visits use a 900 m camera range and reserve part of the existing showca
 Replay fits the north-up rectangular extent of the route and mapped receivers to the viewport, with modest padding and a 600 m minimum range. The camera remains almost directly overhead throughout playback.
 
 The director searches the selected snapshot for compact groups of real stations. Recent connected radio links (the existing five-minute link window) take priority over quiet geographical clusters. Approach from the south and glide north at the established viewing altitude for 8–16 seconds, then hold the city view without orbiting. An active city holds for up to three minutes; 30 seconds without newly observed traffic between the selected sites ends the hold early. Repeated snapshots, old link measurements, persistent quality links without traffic and unrelated radio activity do not reset the silence timer. Quiet clusters retain the normal 25-second showcase. All motion remains terrain-gated and interruptible.
+
+### Directed link expiration
+
+Live miniature links retain full visibility for the existing five-minute lifetime. On expiry the visible segment retracts from the latest sender toward the receiver using the same 2200 ms duration as packet-driven creation. A new observation resets expiry. Persistent quality links do not retract; reduced motion removes expired links immediately. Retraction uses the existing beam shader and respects the existing visible-link budget and scoped node inventory.

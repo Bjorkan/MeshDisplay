@@ -57,12 +57,21 @@ export function advanceGrowth(state: GrowthState, packetProgress: number | undef
   return state.value
 }
 
+export const LINK_RETRACT_MS = PACKET_DURATION_MS
+
+/** Same duration and curve direction as link creation. */
+export function linkRetraction(time: number, now: number, persistent = false, reduced = false) {
+  if (persistent || now < time + LINK_WINDOW_MS) return 0
+  return reduced ? 1 : Math.min(1, (now - time - LINK_WINDOW_MS) / LINK_RETRACT_MS)
+}
+
 /** Clip within each triangle, not by whole beam segments. Geometry is
  * allocated once; only a uniform changes during each animation frame. */
 export function installLinkGrowth(
   geometry: THREE.BufferGeometry,
   material: THREE.MeshBasicMaterial,
   state: GrowthState,
+  retract = {value: 0},
 ) {
   if (!geometry.hasAttribute('trafficProgress')) {
     const uv = geometry.getAttribute('uv')
@@ -76,6 +85,7 @@ export function installLinkGrowth(
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer)
     shader.uniforms.linkReveal = uniform
+    shader.uniforms.linkRetract = retract
     shader.vertexShader =
       'attribute float trafficProgress;\nvarying float vTrafficProgress;\n' +
       shader.vertexShader.replace(
@@ -83,12 +93,12 @@ export function installLinkGrowth(
         '#include <begin_vertex>\nvTrafficProgress = trafficProgress;',
       )
     shader.fragmentShader =
-      'uniform float linkReveal;\nvarying float vTrafficProgress;\n' +
+      'uniform float linkReveal;\nuniform float linkRetract;\nvarying float vTrafficProgress;\n' +
       shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
-        '#include <clipping_planes_fragment>\nif (linkReveal <= 0.0 || vTrafficProgress > linkReveal) discard;',
+        '#include <clipping_planes_fragment>\nif (linkReveal <= 0.0 || linkRetract >= 1.0 || vTrafficProgress > linkReveal || vTrafficProgress < linkRetract) discard;',
       )
   }
-  material.customProgramCacheKey = () => cacheKey + ':link-growth-v1'
+  material.customProgramCacheKey = () => cacheKey + ':link-growth-v2'
   return uniform
 }

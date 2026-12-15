@@ -52,7 +52,9 @@ export class CameraDirector {
   private followed = false
   private neighborhoodShown = false
   private lastNeighborhood: string[] = []
-  private city: {ids: string[]; quietMs: number; latest: number | undefined} | undefined
+  private city:
+    | {ids: string[]; quietMs: number; latest: number | undefined; snapshot?: Snapshot}
+    | undefined
   private replayShown = false
   private nextHighlight: PacketHighlight['kind'] = 'distance'
   private readonly replayed = new Map<string, number>()
@@ -110,12 +112,15 @@ export class CameraDirector {
     const elapsed = Math.min(100, Math.max(0, dt))
     this.remaining -= elapsed
     if (this.city) {
-      const latest = neighborhoodActivity(data, this.city.ids, now)
-      if (this.city.latest === undefined || latest > this.city.latest) {
-        this.city.latest = latest
-        this.city.quietMs = 0
-      } else {
-        this.city.quietMs += elapsed
+      this.city.quietMs += elapsed
+      if (this.city.snapshot !== data) {
+        this.city.snapshot = data
+        const latest = neighborhoodActivity(data, this.city.ids, now)
+        if (this.city.latest === undefined) this.city.latest = latest
+        else if (latest > this.city.latest) {
+          this.city.latest = latest
+          this.city.quietMs = 0
+        }
       }
       if (this.city.quietMs >= CITY_QUIET_MS) this.remaining = 0
     }
@@ -123,8 +128,11 @@ export class CameraDirector {
     this.city = undefined
     this.neighborSubject = undefined
     const neighbor = this.neighborQueue.shift()
-    if (neighbor && data.nodes.some((node) => node.id === neighbor.nodeId) &&
-      data.nodes.some((node) => node.id === neighbor.neighborId)) {
+    if (
+      neighbor &&
+      data.nodes.some((node) => node.id === neighbor.nodeId) &&
+      data.nodes.some((node) => node.id === neighbor.neighborId)
+    ) {
       this.pending = neighbor
       this.state = 'flight'
       return neighbor
@@ -190,9 +198,7 @@ export class CameraDirector {
       this.state = 'neighborhood'
       this.lastNeighborhood = stop.nodeIds
       this.remaining = stop.activePairs ? CITY_HOLD_MS : SHOWCASE_MS
-      this.city = stop.activePairs
-        ? {ids: stop.nodeIds, quietMs: 0, latest: undefined}
-        : undefined
+      this.city = stop.activePairs ? {ids: stop.nodeIds, quietMs: 0, latest: undefined} : undefined
     } else if (stop.kind === 'overview') {
       this.state = 'overview'
       this.remaining = OVERVIEW_MS

@@ -46,17 +46,20 @@ export function visibleTrafficCandidates(
   resolve: (id: string) => THREE.Vector3 | undefined,
   visible: (curve: THREE.QuadraticBezierCurve3, link: Link) => boolean,
   limit: number,
+  latestDirectionOnly = false,
 ): TrafficCandidate[] {
   const active = new Set((data.trafficEvents ?? []).map((event) => event.from + '>' + event.to))
   const candidates: TrafficCandidate[] = []
   const seen = new Set<string>()
-  for (const link of data.links) {
+  const links = latestDirectionOnly ? [...data.links].sort((a, b) => b.time - a.time) : data.links
+  for (const link of links) {
     if (!link.persistent && now - link.time >= LINK_WINDOW_MS) continue
     const key = link.from + '>' + link.to
-    if (seen.has(key)) continue
+    const pair = latestDirectionOnly ? [link.from, link.to].sort().join('>') : key
+    if (seen.has(pair)) continue
     const curve = packetCurve(resolve(link.from), resolve(link.to))
     if (!curve || !visible(curve, link)) continue
-    seen.add(key)
+    seen.add(pair)
     candidates.push({key, link, curve})
   }
   candidates.sort(
