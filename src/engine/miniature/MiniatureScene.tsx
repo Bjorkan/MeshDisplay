@@ -260,6 +260,8 @@ export function MiniatureScene(props: Props) {
       d.stationDisplaced = String(n.stationDisplaced)
       d.stationMarkers = String(n.stationMarkers)
       d.linkCount = String(n.linkCount)
+      d.linkGrowing = String(n.linkGrowing)
+      d.linkReveal = String(n.linkReveal)
       d.packetModels = String(n.packetModels)
       d.packetAssetNames = n.packetAssetNames
       d.packetPulses = String(n.packetPulses)
@@ -320,8 +322,16 @@ export function MiniatureScene(props: Props) {
       diagnostics()
     }
     function reconcile() {
-      if (moving || disposed || contextLost) return
+      if (disposed || contextLost) return
       const p = latest.current
+      if (moving) {
+        if (p.data.links !== lastTraffic || p.traffic !== lastTrafficEnabled) {
+          network.updateLinks(p.data, p.traffic)
+          lastTraffic = p.data.links
+          lastTrafficEnabled = p.traffic
+        }
+        return
+      }
       const next = stationGeometrySignature(p.data.nodes)
       const packetSettings = String(p.packetDisplay) + ':' + String(p.packetSize)
       if (

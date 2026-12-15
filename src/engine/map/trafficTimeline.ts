@@ -2,14 +2,16 @@ import type {Snapshot, TrafficEvent} from '../../shared/types'
 import {linkTrafficTime} from '../../shared/linkQuality'
 import {MAX_TRAFFIC_EVENTS, TRAFFIC_EVENT_WINDOW_MS} from '../../shared/api'
 
-export const PACKET_DURATION_MS = 3500
+export const PACKET_DURATION_MS = 2200
 const WAIT_FOR_ANCHOR_MS = 5000
-const MIN_PACKET_SPACING_MS = 180
+const MIN_PACKET_SPACING_MS = 120
+const MAX_CHAIN_WAIT_MS = 60000
 const SEEN_TTL_MS = 60000
 
 type Pending<T> = {
   event: TrafficEvent
   queuedAt: number
+  eligibleAt?: number
   startedAt?: number
   path?: T
 }
@@ -20,6 +22,7 @@ export class TrafficTimeline<T> {
   private readonly seen = new Map<string, number>()
   private readonly pending = new Map<string, Pending<T>>()
   private readonly lastStartByLink = new Map<string, number>()
+  private readonly progress = new Map<string, number>()
   private previous: Snapshot | undefined
   private enabled = false
 
@@ -27,10 +30,15 @@ export class TrafficTimeline<T> {
     return this.pending.size > 0
   }
 
+  linkProgress(key: string) {
+    return this.progress.get(key)
+  }
+
   ingest(data: Snapshot, now: number, enabled: boolean) {
     if (!enabled) {
       this.pending.clear()
       this.lastStartByLink.clear()
+      this.progress.clear()
     }
     if (this.previous === data && this.enabled === enabled) return
     this.previous = data
@@ -57,7 +65,7 @@ export class TrafficTimeline<T> {
             ]
       })
     for (const event of events) {
-      const age = data.generatedAt - event.heardAt
+      const age = (data.trafficGeneratedAt ?? data.generatedAt) - event.heardAt
       if (age < 0 || age > TRAFFIC_EVENT_WINDOW_MS || this.seen.has(event.id)) continue
       this.seen.set(event.id, now)
       if (!enabled || this.pending.size >= MAX_TRAFFIC_EVENTS) continue
@@ -67,14 +75,33 @@ export class TrafficTimeline<T> {
 
   sample(now: number, resolve: (event: TrafficEvent) => T | undefined) {
     const active: {event: TrafficEvent; path: T; t: number}[] = []
+    this.progress.clear()
+    // Complete old hops first so their successor can start in this very frame.
     for (const [id, entry] of this.pending) {
+      if (
+        (entry.startedAt !== undefined && now - entry.startedAt >= PACKET_DURATION_MS) ||
+        now - entry.queuedAt > MAX_CHAIN_WAIT_MS
+      ) {
+        this.pending.delete(id)
+      }
+    }
+    for (const [id, entry] of this.pending) {
+      const link = entry.event.from + '>' + entry.event.to
+      const record = (value: number) =>
+        this.progress.set(link, Math.max(value, this.progress.get(link) ?? 0))
       if (entry.startedAt === undefined) {
-        if (now - entry.queuedAt > WAIT_FOR_ANCHOR_MS) {
+        const previous = entry.event.previousId
+        if (previous && previous !== id && this.pending.has(previous)) {
+          record(0)
+          continue
+        }
+        entry.eligibleAt ??= now
+        if (now - entry.eligibleAt > WAIT_FOR_ANCHOR_MS) {
           this.pending.delete(id)
           continue
         }
+        record(0)
         // Several packets in one delivery batch must not occupy the same pixel.
-        const link = entry.event.from + '>' + entry.event.to
         const lastStart = this.lastStartByLink.get(link) ?? -Infinity
         if (now - lastStart < MIN_PACKET_SPACING_MS) continue
         const path = resolve(entry.event)
@@ -88,6 +115,7 @@ export class TrafficTimeline<T> {
         this.pending.delete(id)
         continue
       }
+      record(t)
       if (entry.path !== undefined) active.push({event: entry.event, path: entry.path, t})
     }
     return active

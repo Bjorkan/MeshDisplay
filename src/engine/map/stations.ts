@@ -12,6 +12,7 @@ import {familyForKind, tipHeightM} from './stationModelCatalogue'
 import {stationLayout} from './stationLayout'
 import {pinholeCamera, projectedExtentPx} from './stationModels'
 import {packetCurve, PacketTraffic} from './packetTraffic'
+import {advanceGrowth, installLinkGrowth, LinkGrowth, type GrowthState} from './linkGrowth'
 import type {PacketPresentation} from '../../shared/packetModels'
 import type {MapConfig} from '../../shared/mapConfig'
 
@@ -46,6 +47,7 @@ export function stationLayer(
   let map: LibreMap | undefined
   const packets = new PacketTraffic(objects, () => map?.triggerRepaint())
   const tops = new Map<string, THREE.Vector3>()
+  const growth = new LinkGrowth()
   let lastSample = -Infinity
   let dirty = true
   let previous: StationView | undefined
@@ -65,6 +67,8 @@ export function stationLayer(
     time: number
     persistent: boolean
     opacity: number
+    growth: GrowthState
+    reveal: {value: number}
   }
   const visuals = new Map<string, Visual>()
 
@@ -89,6 +93,7 @@ export function stationLayer(
       return
     }
     const now = Date.now()
+    growth.prune(now)
     const bounds = map.getBounds()
     const limit = config.quality === 'performance' ? 20 : config.quality === 'balanced' ? 40 : 60
     const links = data.links.filter((link) => link.persistent || now - link.time < LINK_WINDOW_MS)
@@ -130,8 +135,9 @@ export function stationLayer(
       const key = link.from + '>' + link.to
       if (keep.has(key)) continue
       keep.add(key)
+      const state = growth.track(link, data, performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches)
       let visual = visuals.get(key)
-      if (visual && (!visual.a.equals(a) || !visual.b.equals(b))) {
+      if (visual && (visual.growth !== state || !visual.a.equals(a) || !visual.b.equals(b))) {
         removeVisual(key, visual)
         visual = undefined
       }
@@ -147,10 +153,13 @@ export function stationLayer(
           false,
         )
         const material = new THREE.MeshBasicMaterial({transparent: true})
+        const reveal = installLinkGrowth(geometry, material, state)
         const mesh = new THREE.Mesh(geometry, material)
         objects.add(mesh)
         visual = {
           mesh,
+          growth: state,
+          reveal,
           curve,
           a: a.clone(),
           b: b.clone(),
@@ -189,6 +198,7 @@ export function stationLayer(
       const now = performance.now()
       const view = read()
       const currentVersion = stationPlacementVersion()
+      const liveChanged = previous?.data.trafficEvents !== view.data.trafficEvents
       if (
         previous?.data.links !== view.data.links ||
         previous?.data.trafficEvents !== view.data.trafficEvents ||
@@ -199,7 +209,7 @@ export function stationLayer(
       previous = view
       placementVersion = currentVersion
       const moving = !!map && (map.isZooming() || (config.quality !== 'quality' && map.isMoving()))
-      if (dirty && !moving && now - lastSample >= 100) {
+      if (dirty && (!moving || liveChanged) && now - lastSample >= 100) {
         lastSample = now
         dirty = false
         synchronize()
@@ -207,7 +217,7 @@ export function stationLayer(
       root.updateMatrixWorld(true)
       const wallTime = Date.now()
       let removed = false
-      packets.ingest(view.data, view.traffic, view)
+      packets.ingest(view.data, view.traffic)
       let packetCamera: ReturnType<typeof pinholeCamera> | undefined
       if (packets.hasWork && map) {
         const center = map.getCenter()
@@ -247,7 +257,16 @@ export function stationLayer(
           ),
         (point, size) => (packetCamera ? projectedExtentPx(size, point, packetCamera) : 0),
       )
+      let growing = 0
+      let minReveal = 1
+      for (const [key, visual] of visuals) {
+        visual.reveal.value = advanceGrowth(visual.growth, packets.linkProgress(key), now)
+        if (visual.reveal.value < 1) growing++
+        minReveal = Math.min(minReveal, visual.reveal.value)
+      }
       if (map) {
+        map.getContainer().dataset.linkGrowing = String(growing)
+        map.getContainer().dataset.linkReveal = String(minReveal)
         map.getContainer().dataset.packetModels = String(packets.count)
         map.getContainer().dataset.packetAssetNames = packets.activeNames
         map.getContainer().dataset.packetPulses = String(packets.pulseCount)
@@ -256,7 +275,8 @@ export function stationLayer(
     },
     frame() {
       const now = Date.now()
-      if (packets.hasWork) return 16
+      if (packets.hasWork || [...visuals.values()].some((visual) => visual.reveal.value < 1))
+        return 16
       const times = [...visuals.values()]
         .filter((visual) => !visual.persistent)
         .map((visual) => visual.time)

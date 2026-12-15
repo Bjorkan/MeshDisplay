@@ -47,6 +47,10 @@ export class PacketTraffic {
     return this.timeline.hasWork
   }
 
+  linkProgress(key: string) {
+    return this.timeline.linkProgress(key)
+  }
+
   get count() {
     return this.models.count
   }
@@ -55,13 +59,11 @@ export class PacketTraffic {
     return this.models.activeNames
   }
 
-  ingest(data: Snapshot, enabled: boolean, settings: PacketPresentation) {
+  ingest(data: Snapshot, enabled: boolean) {
     this.timeline.ingest(
       data,
       performance.now(),
-      enabled &&
-        settings.packetDisplay !== 'off' &&
-        !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      enabled && !matchMedia('(prefers-reduced-motion: reduce)').matches,
     )
   }
 
@@ -79,6 +81,7 @@ export class PacketTraffic {
     this.models.begin()
     let pulses = 0
     for (const {event, path, t} of this.timeline.sample(performance.now(), resolve)) {
+      if (settings.packetDisplay === 'off') continue
       path.getPoint(t, this.point)
       // Native links have a 4 m radius. Shift along the sightline so the
       // tube cannot hide the symbol. Preserve screen position and terrain depth.

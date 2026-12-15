@@ -15,7 +15,7 @@ test('delayed packets start at zero and multiple packets share a path independen
   timeline.ingest(batch([event('a'), event('b')]), 100, true)
   expect(timeline.sample(100, () => 'path').map((p) => p.t)).toEqual([0])
   expect(timeline.sample(280, () => 'path')[1].t).toBe(0)
-  expect(timeline.sample(1850, () => 'path')[0].t).toBe(0.5)
+  expect(timeline.sample(100 + PACKET_DURATION_MS / 2, () => 'path')[0].t).toBe(0.5)
   timeline.ingest(batch([event('a'), event('b'), event('c')]), 2000, true)
   expect(timeline.sample(2000, () => 'path').map((p) => p.event.id)).toEqual(['a', 'b', 'c'])
   expect(timeline.sample(100 + PACKET_DURATION_MS, () => 'path').map((p) => p.event.id)).toEqual([
@@ -53,6 +53,7 @@ test('off mode discards traffic without replaying it on re-enable', () => {
 test('old events and unresolved anchors expire', () => {
   const timeline = new TrafficTimeline<string>()
   timeline.ingest(batch([event('old', 0), event('fresh', 19000)], 20000), 0, true)
+  expect(timeline.sample(0, () => undefined)).toEqual([])
   expect(timeline.sample(6000, () => undefined)).toEqual([])
   expect(timeline.hasWork).toBe(false)
 })
@@ -61,4 +62,28 @@ test('independent directed links can start in the same frame', () => {
   const timeline = new TrafficTimeline<string>()
   timeline.ingest(batch([event('a'), {...event('b'), from: 'c'}]), 100, true)
   expect(timeline.sample(100, () => 'path').map((p) => p.t)).toEqual([0, 0])
+})
+
+
+test('successive Beacon legs wait at the receiving node until the previous hop arrives', () => {
+  const timeline = new TrafficTimeline<string>()
+  const first = event('first')
+  const second = {...event('second'), from: 'b', to: 'c', previousId: first.id}
+  const third = {...event('third'), from: 'c', to: 'd', previousId: second.id}
+  timeline.ingest(batch([first, second, third]), 0, true)
+  expect(timeline.sample(0, () => 'path').map((p) => p.event.id)).toEqual(['first'])
+  expect(timeline.linkProgress('b>c')).toBe(0)
+  expect(timeline.sample(PACKET_DURATION_MS, () => 'path')).toMatchObject([
+    {event: second, t: 0},
+  ])
+  expect(timeline.sample(2 * PACKET_DURATION_MS, () => 'path')).toMatchObject([
+    {event: third, t: 0},
+  ])
+  expect(timeline.sample(3 * PACKET_DURATION_MS, () => 'path')).toEqual([])
+})
+
+test('direct event time does not change the snapshot generation clock', () => {
+  const timeline = new TrafficTimeline<string>()
+  timeline.ingest({...batch([event('a', 15000)], 14000), trafficGeneratedAt: 15100}, 0, true)
+  expect(timeline.sample(0, () => 'path')).toHaveLength(1)
 })

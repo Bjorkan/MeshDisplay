@@ -12,6 +12,7 @@ export function retroLinkGeometry(curve: THREE.QuadraticBezierCurve3, maxHalfWid
   const positions: number[] = []
   const offsets: number[] = []
   const colors: number[] = []
+  const progress: number[] = []
   const points = curve.getPoints(RETRO_LINK_SEGMENTS)
   const rings = points.map((_, i) => {
     const tangent = curve.getTangent(i / RETRO_LINK_SEGMENTS).normalize()
@@ -30,6 +31,7 @@ export function retroLinkGeometry(curve: THREE.QuadraticBezierCurve3, maxHalfWid
     positions.push(...points[ring].toArray())
     offsets.push(...rings[ring][corner].toArray())
     colors.push(shade, shade, shade)
+    progress.push(ring / RETRO_LINK_SEGMENTS)
   }
   const shades = [1, 0.72, 0.46, 0.82]
   for (let i = 0; i < RETRO_LINK_SEGMENTS; i++) {
@@ -59,6 +61,7 @@ export function retroLinkGeometry(curve: THREE.QuadraticBezierCurve3, maxHalfWid
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('retroOffset', new THREE.Float32BufferAttribute(offsets, 3))
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  geometry.setAttribute('trafficProgress', new THREE.Float32BufferAttribute(progress, 1))
   geometry.computeBoundingSphere()
   if (geometry.boundingSphere) geometry.boundingSphere.radius += maxHalfWidth * Math.SQRT2
   return geometry

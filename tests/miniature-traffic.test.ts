@@ -17,6 +17,10 @@ test('retro beam is a bounded square-section mesh with capped ends and shaded fa
   expect(positions.count / 3).toBe(RETRO_LINK_TRIANGLES)
   expect(offsets.count).toBe(positions.count)
   expect(geometry.getAttribute('color').count).toBe(positions.count)
+  const progress = geometry.getAttribute('trafficProgress')
+  expect(progress.count).toBe(positions.count)
+  expect(progress.getX(0)).toBe(0)
+  expect(progress.getX(progress.count - 1)).toBe(1)
   expect(new THREE.Vector3().fromBufferAttribute(positions, 0).equals(a)).toBe(true)
   expect(new THREE.Vector3().fromBufferAttribute(positions, positions.count - 1).equals(b)).toBe(
     true,

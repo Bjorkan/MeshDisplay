@@ -25,6 +25,7 @@ import {local, type Frame} from './geometry'
 import {cableTransform, RetroCableBatch} from '../map/retroAttachments'
 import {stationLayout} from '../map/stationLayout'
 import {packetCurve, PacketTraffic} from '../map/packetTraffic'
+import {advanceGrowth, installLinkGrowth, LinkGrowth, type GrowthState} from '../map/linkGrowth'
 import type {PacketPresentation} from '../../shared/packetModels'
 import type {Quality} from '../../shared/quality'
 import {
@@ -42,6 +43,8 @@ type LinkVisual = {
   time: number
   persistent: boolean
   opacity: number
+  growth: GrowthState
+  reveal: {value: number}
 }
 const MAX = 500
 const colors = {observer: '#66efff', room: '#ffc471', repeater: '#a8ffae'} as Record<string, string>
@@ -65,6 +68,7 @@ export class MiniatureNetwork {
   private lodSummary = ''
   private readonly placements = new Map<string, Placement>()
   private readonly visuals = new Map<string, LinkVisual>()
+  private readonly growth = new LinkGrowth()
   private readonly labels = new Map<string, HTMLDivElement>()
   private disposed = false
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -271,9 +275,10 @@ export class MiniatureNetwork {
     this.updateLinks(data, traffic)
   }
 
-  private updateLinks(data: Snapshot, enabled: boolean) {
+  updateLinks(data: Snapshot, enabled: boolean) {
     const keep = new Set<string>()
     const now = Date.now()
+    this.growth.prune(now)
     for (const link of enabled ? data.links : []) {
       if (keep.size >= RETRO_MAX_LINKS) break
       const a = this.placements.get(link.from)?.tip
@@ -283,8 +288,9 @@ export class MiniatureNetwork {
       const key = link.from + '>' + link.to
       if (keep.has(key)) continue
       keep.add(key)
+      const state = this.growth.track(link, data, performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches)
       let visual = this.visuals.get(key)
-      if (visual && (!visual.curve.v0.equals(a) || !visual.curve.v2.equals(b))) {
+      if (visual && (visual.growth !== state || !visual.curve.v0.equals(a) || !visual.curve.v2.equals(b))) {
         this.removeLink(key, visual)
         visual = undefined
       }
@@ -297,8 +303,11 @@ export class MiniatureNetwork {
           retroLinkGeometry(curve, maxHalfWidth),
           retroLinkMaterial(this.viewportHeight, maxHalfWidth),
         )
+        const reveal = installLinkGrowth(beam.geometry, beam.material, state)
         visual = {
           beam,
+          growth: state,
+          reveal,
           curve,
           time: link.time,
           persistent: !!link.persistent,
@@ -351,7 +360,7 @@ export class MiniatureNetwork {
     quality: Quality,
   ) {
     this.viewportHeight.value = Math.max(1, height)
-    this.packets.ingest(data, enabled, settings)
+    this.packets.ingest(data, enabled)
     const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
     const direction = this.camera.getWorldDirection(new THREE.Vector3())
     const offset = new THREE.Vector3()
@@ -366,7 +375,13 @@ export class MiniatureNetwork {
         return depth > 1 ? (size * focal) / depth : 0
       },
     )
-    if (this.packets.hasWork) this.invalidate()
+    const now = performance.now()
+    let growing = false
+    for (const [key, visual] of this.visuals) {
+      visual.reveal.value = advanceGrowth(visual.growth, this.packets.linkProgress(key), now)
+      growing ||= visual.reveal.value < 1
+    }
+    if (this.packets.hasWork || growing) this.invalidate()
   }
 
   positionLabels(width: number, height: number) {
@@ -424,6 +439,8 @@ export class MiniatureNetwork {
       stationLod: this.lodSummary,
       stationMarkers: this.markers.geometry.getAttribute('position')?.count ?? 0,
       linkCount: this.visuals.size,
+      linkGrowing: [...this.visuals.values()].filter((visual) => visual.reveal.value < 1).length,
+      linkReveal: Math.min(1, ...[...this.visuals.values()].map((visual) => visual.reveal.value)),
       packetModels: this.packets.count,
       packetAssetNames: this.packets.activeNames,
       packetPulses: this.packets.pulseCount,
