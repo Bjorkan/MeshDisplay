@@ -20,6 +20,7 @@ import {
 import {withinRadius} from '../src/shared/geo'
 import {packetReference} from '../src/shared/packetMetadata'
 import {packetMetadata} from './beacon/packetMetadata'
+import {HIGHLIGHT_ROW_LIMIT, HIGHLIGHT_WINDOW_MS, selectPacketHighlights, type HistoricalObservation} from './packetHighlights'
 import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
 import {aggregateSignals, decorateLinks, type SignalRow, type NeighborRow} from './linkQuality'
 import {config, observerPositions, site} from './config'
@@ -544,6 +545,24 @@ export function liveTrafficEvents(
   return [...events.values()].sort((a, b) => a.heardAt - b.heardAt).slice(-MAX_TRAFFIC_EVENTS)
 }
 
+let highlightCache: {key: string; expires: number; data: Snapshot['highlights']} | undefined
+function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
+  const key = nodes.map((n) => n.id + ':' + n.lat + ':' + n.lon).sort().join(',')
+  if (highlightCache?.key === key && now < highlightCache.expires) return highlightCache.data
+  const ids = new Set(nodes.map((n) => n.id))
+  const rows = db.query<TrafficObservation & HistoricalObservation & {hashSize: number}, [number, number, number]>(
+    `SELECT id,observerId,time,kind,hops,hashSize,senderId,packetHash,resolvedPath,resolvedConfidence
+     FROM observations WHERE time>=? AND time<=? ORDER BY time DESC,id DESC LIMIT ?`,
+  ).all(now - HIGHLIGHT_WINDOW_MS, now - 15000, HIGHLIGHT_ROW_LIMIT + 1)
+  const sampled = rows.length > HIGHLIGHT_ROW_LIMIT
+  const data = selectPacketHighlights(rows.slice(0, HIGHLIGHT_ROW_LIMIT), nodes, (row) =>
+    row.hops === 0 || [2,3].includes(row.hashSize)
+      ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null)
+      : [], now, sampled)
+  highlightCache = {key, expires: now + 300000, data}
+  return data
+}
+
 export function snapshot(source: Snapshot['source'], cacheQuality = false): Snapshot {
   const now = Date.now(),
     all = db.query<Node, []>('SELECT id,name,kind,lat,lon,lastSeen FROM nodes').all()
@@ -731,6 +750,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     recent,
     links: presentation.links,
     trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
+    highlights: packetHighlights(nodes, nodeByUuid, now),
     qualityLinks: presentation.qualityLinks,
     packets,
     siteStats: {

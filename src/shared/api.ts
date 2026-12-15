@@ -134,6 +134,17 @@ const siteStatsSchema = z.object({
   liveObservers: z.number(),
   receptionsPerMinute: z.number(),
 })
+export const packetHighlightSchema = z.object({
+  kind: z.enum(['distance', 'observers']),
+  packetRef: z.string().regex(/^[0-9a-f]{16}@\\d+$/i),
+  heardAt: z.number(),
+  payloadType: z.number().int().nullable(),
+  distanceKm: z.number().nonnegative(),
+  observerCount: z.number().int().positive(),
+  observerIds: z.array(z.string()).max(24),
+  route: z.array(z.object({from: z.string(), to: z.string()})).min(1).max(24),
+  sampled: z.boolean(),
+})
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
   site: siteSchema,
@@ -143,6 +154,7 @@ export const snapshotSchema = z.object({
   recent: z.array(receptionSchema),
   links: z.array(linkSchema),
   trafficEvents: z.array(trafficEventSchema).max(MAX_TRAFFIC_EVENTS).optional(),
+  highlights: z.array(packetHighlightSchema).max(2).optional(),
   qualityLinks: z.array(linkSchema).optional(),
   packets: z.array(logicalPacketSchema),
   siteStats: siteStatsSchema,

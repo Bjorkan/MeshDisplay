@@ -106,6 +106,19 @@ export type TrafficEvent = {
   /** MeshDisplay receipt time for a genuine live WebSocket observation. */
   receivedAt?: number
 }
+/** Historical, scoped observations. Never inserted into the live timeline. */
+export type PacketHighlight = {
+  kind: 'distance' | 'observers'
+  packetRef: string
+  heardAt: number
+  payloadType: number | null
+  distanceKm: number
+  observerCount: number
+  observerIds: string[]
+  route: {from: string; to: string}[]
+  sampled: boolean
+}
+
 export type Snapshot = {
   version: number
   site: Site
@@ -115,6 +128,7 @@ export type Snapshot = {
   recent: Reception[]
   links: Link[]
   trafficEvents?: TrafficEvent[]
+  highlights?: PacketHighlight[]
   /** Client-only live delivery clock, separate from snapshot generation. */
   trafficGeneratedAt?: number
   qualityLinks?: Link[]

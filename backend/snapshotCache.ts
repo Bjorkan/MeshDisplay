@@ -27,6 +27,7 @@ export function snapshotDelta(previous: Snapshot, next: Snapshot): SnapshotDelta
   if (changed(previous.links, next.links)) changes.links = next.links
   if (changed(previous.trafficEvents, next.trafficEvents))
     changes.trafficEvents = next.trafficEvents ?? []
+  if (changed(previous.highlights, next.highlights)) changes.highlights = next.highlights ?? []
   if (changed(previous.qualityLinks, next.qualityLinks))
     changes.qualityLinks = next.qualityLinks ?? []
   if (changed(previous.packets, next.packets)) changes.packets = next.packets
