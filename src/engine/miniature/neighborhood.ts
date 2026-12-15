@@ -30,10 +30,7 @@ export function chooseNeighborhood(
       z: (node.lat - seed.lat) * metres,
     }))
     .filter((point) => Math.hypot(point.x, point.z) <= 1600)
-    .sort(
-      (a, b) =>
-        Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z) || a.id.localeCompare(b.id),
-    )
+    .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z) || a.id.localeCompare(b.id))
   const distinct: typeof nearby = []
   for (const point of nearby) {
     if (distinct.length >= 8) break

@@ -527,7 +527,9 @@ export function MiniatureScene(props: Props) {
         const sample = cameraController.orbit(
           now,
           touring
-            ? director.state === 'showcase' || director.state === 'overview' || director.state === 'neighborhood'
+            ? director.state === 'showcase' ||
+                director.state === 'overview' ||
+                director.state === 'neighborhood'
             : latest.current.orbit && !orbitBlocked,
         )
         orbiting = sample.needsFrame

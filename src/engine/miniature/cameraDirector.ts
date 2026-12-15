@@ -14,7 +14,8 @@ export type TourStop =
   | {kind: 'packet'; subject: FollowSubject}
   | ({kind: 'neighborhood'} & Neighborhood)
 
-export type DirectorState = 'overview' | 'flight' | 'showcase' | 'rest' | 'packet-follow' | 'neighborhood'
+export type DirectorState =
+  'overview' | 'flight' | 'showcase' | 'rest' | 'packet-follow' | 'neighborhood'
 
 function family(node: Node) {
   return node.kind === 'room_server' ? 'room' : node.kind
