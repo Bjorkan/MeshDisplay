@@ -89,12 +89,14 @@ export class HistoricalReplay {
     }
     if (!curves.length) return false
     this.curves = curves
+    this.route.geometry.dispose()
     this.route.geometry.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3))
     this.route.geometry.computeBoundingSphere()
     const receivers = highlight.kind === 'observers' ? highlight.observerIds.flatMap((id) => {
       const p = anchor(id)
       return p ? [p.x,p.y,p.z] : []
     }) : []
+    this.observers.geometry.dispose()
     this.observers.geometry.setAttribute('position', new THREE.Float32BufferAttribute(receivers, 3))
     this.observers.geometry.computeBoundingSphere()
     this.observers.visible = receivers.length > 0

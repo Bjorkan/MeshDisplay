@@ -12,7 +12,7 @@ export const RETRO_PALETTE = {
   footprint: '#8a8e92',
 } as const
 
-export const BUILDING_COLORS = ['#c4c7c9', '#a8aeb4', '#b08e85', '#a3abb0'] as const
+export const BUILDING_COLORS = ['#c4c7c9', '#a8aeb4', '#b08e85', '#a4abb0'] as const
 const rgb = Object.values(RETRO_PALETTE).map((hex) => [
   Number.parseInt(hex.slice(1, 3), 16),
   Number.parseInt(hex.slice(3, 5), 16),
