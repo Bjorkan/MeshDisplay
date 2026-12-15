@@ -804,20 +804,51 @@ export function startBeaconSync(
   const highlightTimer = setInterval(() => {
     if (stopping || polling || enriching || !iatas.length) return
     enriching = true
-    void highlightProvider.step(client, iatas.join(','), (packet, detail) => {
-      const rows = []
-      for (const observation of detail.observations.slice(0, MAX_DETAIL_ROWS)) {
-        if (!observation.iata || !iatas.includes(observation.iata.toUpperCase())) continue
-        const key = observerKeys.get(observation.observerId) ?? resolveObserverKey(observation.observerId)
-        if (!key) continue
-        const row = adaptDetailObservation(packet.packetHash, packet.payloadType, packet.routeType === 2 || packet.routeType === 3 ? 'D' : 'F', detail.originPubkey ?? null, key, observation)
-        if (row) rows.push({...row, id: observation.id})
-        else rows.push({id: observation.id, packetHash: packet.packetHash, time: observation.heardAt, observerId: key, kind: packet.payloadType, resolvedConfidence: observation.resolvedSource?.confidence ?? null, hops: -1, hashSize: 0, senderId: null, resolvedPath: null})
-      }
-      return rows
-    }, resolveNodeUuid, resolveObserverKey).then((changed) => {
-      if (changed && !stopping) onChange()
-    }).finally(() => {enriching = false})
+    void highlightProvider
+      .step(
+        client,
+        iatas.join(','),
+        (packet, detail) => {
+          const rows = []
+          for (const observation of detail.observations.slice(0, MAX_DETAIL_ROWS)) {
+            if (!observation.iata || !iatas.includes(observation.iata.toUpperCase())) continue
+            const key =
+              observerKeys.get(observation.observerId) ?? resolveObserverKey(observation.observerId)
+            if (!key) continue
+            const row = adaptDetailObservation(
+              packet.packetHash,
+              packet.payloadType,
+              packet.routeType === 2 || packet.routeType === 3 ? 'D' : 'F',
+              detail.originPubkey ?? null,
+              key,
+              observation,
+            )
+            if (row) rows.push({...row, id: observation.id})
+            else
+              rows.push({
+                id: observation.id,
+                packetHash: packet.packetHash,
+                time: observation.heardAt,
+                observerId: key,
+                kind: packet.payloadType,
+                resolvedConfidence: observation.resolvedSource?.confidence ?? null,
+                hops: -1,
+                hashSize: 0,
+                senderId: null,
+                resolvedPath: null,
+              })
+          }
+          return rows
+        },
+        resolveNodeUuid,
+        resolveObserverKey,
+      )
+      .then((changed) => {
+        if (changed && !stopping) onChange()
+      })
+      .finally(() => {
+        enriching = false
+      })
   }, 5000)
   const pollTimer = setInterval(
     () => void poll(),

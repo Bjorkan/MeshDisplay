@@ -128,7 +128,11 @@ export class HistoricalReplay {
     info.textContent =
       date +
       ' · Last 24h, ' +
-      (highlight.source === 'beacon' ? 'Beacon candidate sample' : highlight.sampled ? 'local retained sample' : 'local retained data') +
+      (highlight.source === 'beacon'
+        ? 'Beacon candidate sample'
+        : highlight.sampled
+          ? 'local retained sample'
+          : 'local retained data') +
       ' · ' +
       packetAssetName(highlight.payloadType)
         .replace(/^packet_/, '')

@@ -182,7 +182,10 @@ export class CameraDirector {
     }
     const upstreamActivity = new Map<string, number>()
     for (const subject of data.directorSubjects ?? [])
-      upstreamActivity.set(subject.nodeId, Math.max(upstreamActivity.get(subject.nodeId) ?? 0, subject.observations))
+      upstreamActivity.set(
+        subject.nodeId,
+        Math.max(upstreamActivity.get(subject.nodeId) ?? 0, subject.observations),
+      )
     const candidates = data.nodes.flatMap((node) => {
       // Associated observers use their verified primary position, not a
       // fabricated independent geographical location.

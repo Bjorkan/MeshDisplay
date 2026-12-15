@@ -17,7 +17,11 @@ export type HighlightRow = HistoricalObservation & {
 }
 
 type Batch = {at: number; rows: HighlightRow[]; subjects: DirectorSubject[]}
-type Work = Batch & {stage: number; packets: BeaconPacketSummary[]; candidates: BeaconPacketSummary[]}
+type Work = Batch & {
+  stage: number
+  packets: BeaconPacketSummary[]
+  candidates: BeaconPacketSummary[]
+}
 
 /** Alternate high-hop and high-reception candidates, with four independent
  * six-hour slices. Counts only nominate packets; detail establishes evidence. */
@@ -25,9 +29,14 @@ export function chooseHighlightCandidates(packets: BeaconPacketSummary[]) {
   const unique = [...new Map(packets.map((packet) => [packet.packetHash, packet])).values()]
   const stable = (a: BeaconPacketSummary, b: BeaconPacketSummary) =>
     b.lastHeardAt - a.lastHeardAt || a.packetHash.localeCompare(b.packetHash)
-  const hops = [...unique].sort((a,b) =>
-    (b.latestObserver?.pathLength?.hopCount ?? 0) - (a.latestObserver?.pathLength?.hopCount ?? 0) || stable(a,b))
-  const receptions = [...unique].sort((a,b) => b.observationCount - a.observationCount || stable(a,b))
+  const hops = [...unique].sort(
+    (a, b) =>
+      (b.latestObserver?.pathLength?.hopCount ?? 0) -
+        (a.latestObserver?.pathLength?.hopCount ?? 0) || stable(a, b),
+  )
+  const receptions = [...unique].sort(
+    (a, b) => b.observationCount - a.observationCount || stable(a, b),
+  )
   const chosen = new Map<string, BeaconPacketSummary>()
   for (let i = 0; i < unique.length && chosen.size < MAX_DETAILS; i++) {
     for (const packet of [hops[i], receptions[i]]) {
@@ -41,7 +50,11 @@ export function preferBeaconHighlights(primary: PacketHighlight[], fallback: Pac
   return (['distance', 'observers'] as const).flatMap<PacketHighlight>((kind) => {
     const upstream = primary.find((item) => item.kind === kind)
     const local = fallback.find((item) => item.kind === kind)
-    return upstream ? [{...upstream, source: 'beacon' as const}] : local ? [{...local, source: 'sqlite' as const}] : []
+    return upstream
+      ? [{...upstream, source: 'beacon' as const}]
+      : local
+        ? [{...local, source: 'sqlite' as const}]
+        : []
   })
 }
 
@@ -67,7 +80,10 @@ export class HighlightProvider {
   }
 
   async step(
-    client: Pick<BeaconClient, 'listTopNodes' | 'listTopObservers' | 'listPackets' | 'getPacketDetail'>,
+    client: Pick<
+      BeaconClient,
+      'listTopNodes' | 'listTopObservers' | 'listPackets' | 'getPacketDetail'
+    >,
     iatas: string,
     adapt: (packet: BeaconPacketSummary, detail: BeaconPacketDetail) => HighlightRow[],
     nodeKey: (uuid: string) => string | null,
@@ -77,7 +93,14 @@ export class HighlightProvider {
     if (!iatas || this.busy || now < this.nextAt) return false
     this.busy = true
     const generation = this.generation
-    const work = (this.work ??= {at: now, stage: 0, rows: [], subjects: [], packets: [], candidates: []})
+    const work = (this.work ??= {
+      at: now,
+      stage: 0,
+      rows: [],
+      subjects: [],
+      packets: [],
+      candidates: [],
+    })
     try {
       if (work.stage === 0) {
         const res = await client.listTopNodes(iatas, work.at - 4 * SIX_HOURS)
@@ -90,7 +113,8 @@ export class HighlightProvider {
         const res = await client.listTopObservers(iatas, work.at - 4 * SIX_HOURS)
         for (const row of res.items) {
           const key = observerKey(row.observerId)
-          if (key) work.subjects.push({nodeId: key, kind: 'observer', observations: row.observationCount})
+          if (key)
+            work.subjects.push({nodeId: key, kind: 'observer', observations: row.observationCount})
         }
       } else if (work.stage < 6) {
         const until = work.at - (work.stage - 2) * SIX_HOURS
@@ -109,7 +133,7 @@ export class HighlightProvider {
       work.stage++
       // A completed refresh atomically replaces the previous cache.
       if (work.stage >= 6 + work.candidates.length && work.stage >= 6) {
-        this.cache = {at: work.at, rows: work.rows, subjects: work.subjects.slice(0,40)}
+        this.cache = {at: work.at, rows: work.rows, subjects: work.subjects.slice(0, 40)}
         this.work = undefined
         this.nextAt = now + REFRESH_MS
         return true
@@ -125,7 +149,7 @@ export class HighlightProvider {
         work.stage++
         if (work.stage === 6) work.candidates = chooseHighlightCandidates(work.packets)
         if (work.stage >= 6 + work.candidates.length && work.stage >= 6) {
-          this.cache = {at: work.at, rows: work.rows, subjects: work.subjects.slice(0,40)}
+          this.cache = {at: work.at, rows: work.rows, subjects: work.subjects.slice(0, 40)}
           this.work = undefined
           this.nextAt = now + REFRESH_MS
           return true

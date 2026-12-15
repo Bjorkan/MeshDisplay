@@ -306,20 +306,36 @@ export function createBeaconClient(config: BeaconClientConfig) {
     },
 
     listTopNodes: (iatas: string, since: number) =>
-      get('/stats/top-nodes', {iatas, since, limit: 20}, z.object({
-        items: z.array(z.object({
-          publicKey: z.string().nullable().optional(),
-          nodeId: z.string().nullable().optional(),
-          observationCount: z.number().int().nonnegative(),
-        })).max(50),
-      })),
+      get(
+        '/stats/top-nodes',
+        {iatas, since, limit: 20},
+        z.object({
+          items: z
+            .array(
+              z.object({
+                publicKey: z.string().nullable().optional(),
+                nodeId: z.string().nullable().optional(),
+                observationCount: z.number().int().nonnegative(),
+              }),
+            )
+            .max(50),
+        }),
+      ),
     listTopObservers: (iatas: string, since: number) =>
-      get('/stats/top-observers', {iatas, since, limit: 20}, z.object({
-        items: z.array(z.object({
-          observerId: z.string(),
-          observationCount: z.number().int().nonnegative(),
-        })).max(50),
-      })),
+      get(
+        '/stats/top-observers',
+        {iatas, since, limit: 20},
+        z.object({
+          items: z
+            .array(
+              z.object({
+                observerId: z.string(),
+                observationCount: z.number().int().nonnegative(),
+              }),
+            )
+            .max(50),
+        }),
+      ),
 
     getChannel: (id: number) => get('/channels/' + id, {}, beaconChannelSchema),
     listChannelMessages: (id: number, iatas?: string) =>
