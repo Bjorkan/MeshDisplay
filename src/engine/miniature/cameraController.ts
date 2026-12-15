@@ -21,8 +21,7 @@ export class CameraController {
     const elapsed = this.lastAt === undefined ? 0 : now - this.lastAt
     this.lastAt = now
     if (elapsed < 0 || elapsed > SUSPEND_GAP_MS) this.velocity = 0
-    const dt =
-      elapsed < 0 || elapsed > SUSPEND_GAP_MS ? 0 : Math.min(MAX_FRAME_MS, elapsed) / 1000
+    const dt = elapsed < 0 || elapsed > SUSPEND_GAP_MS ? 0 : Math.min(MAX_FRAME_MS, elapsed) / 1000
     const goal = enabled ? ORBIT_SPEED : 0
     const ramp = Math.min(dt, Math.abs(goal - this.velocity) / ORBIT_ACCELERATION)
     const next = this.velocity + Math.sign(goal - this.velocity) * ORBIT_ACCELERATION * ramp

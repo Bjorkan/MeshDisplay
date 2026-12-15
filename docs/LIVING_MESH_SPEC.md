@@ -6,7 +6,6 @@
 
 **Tekniskt reviderad:** 15 december 2026. Kameraspecifikationen har dessutom skärpts: den nuvarande automatiska orbit-implementeringen ska ersättas, inte utökas. Bibliotek, byggkedja och integrationspunkter har kontrollerats mot samma commit, inklusive `package.json`, `bun.lock`, Dockerfile, Vite-konfiguration, CI, frontend, terrängrenderare och Beacon-backend. Versionsnumren nedan avser detta låsta kodläge, inte rekommenderade uppgraderingar.
 
-
 **Implementation base:** PR #17 är mergad i `dev` via [7c203f2](https://github.com/Bjorkan/MeshDisplay/commit/7c203f23f7d7a06de0d96048a68a1629ec980463). Detta är startpunkten för det nya arbetet; specifikationens äldre SHA avser kodgranskningen före merge.
 
 ## 1. Produktmål
@@ -87,16 +86,16 @@ I den granskade `MiniatureScene.tsx` finns en `setInterval(..., 1000)` som roter
 
 ### Kamerabeteenden
 
-| Motiv | Beteende | Föreslagen varaktighet |
-| --- | --- | --- |
-| Regional överblick | Bred vy över nätverket, eventuellt långsam rotation | 30–60 s |
-| Repeaterbesök | Mjuk närbild, visa nodbubbla och lokal trafik | 20–40 s |
-| Room server | Visa noden och dess omgivning | 20–40 s |
-| Observer | Visa observern eller dess association med primär nod | 20–40 s |
-| Neighborhood | Visa flera geografiskt närliggande noder | 20–40 s |
-| Flyover | Lyft vid behov, förflytta, sjunk mjukt mot nästa motiv | 5–12 s |
-| Rest | Stilla vy med tid för tittaren att observera | Anpassas efter turen |
-| Packet follow | Följ ett verkligt paket eller dess område när en lämplig känd rutt finns | Högst den naturliga trafiksekvensen |
+| Motiv              | Beteende                                                                 | Föreslagen varaktighet              |
+| ------------------ | ------------------------------------------------------------------------ | ----------------------------------- |
+| Regional överblick | Bred vy över nätverket, eventuellt långsam rotation                      | 30–60 s                             |
+| Repeaterbesök      | Mjuk närbild, visa nodbubbla och lokal trafik                            | 20–40 s                             |
+| Room server        | Visa noden och dess omgivning                                            | 20–40 s                             |
+| Observer           | Visa observern eller dess association med primär nod                     | 20–40 s                             |
+| Neighborhood       | Visa flera geografiskt närliggande noder                                 | 20–40 s                             |
+| Flyover            | Lyft vid behov, förflytta, sjunk mjukt mot nästa motiv                   | 5–12 s                              |
+| Rest               | Stilla vy med tid för tittaren att observera                             | Anpassas efter turen                |
+| Packet follow      | Följ ett verkligt paket eller dess område när en lämplig känd rutt finns | Högst den naturliga trafiksekvensen |
 
 Tiderna är startvärden, inte låsta produktkrav. Kameran ska inte röra sig konstant. Undvik att jaga varje inkommande paket eller abrupt byta motiv. Packet follow är ett senare delsteg efter stabil nodtour; om en rutt tar slut, försvinner eller är för kort, återgå mjukt till en normal vy utan att upprepa paketet.
 
@@ -169,14 +168,14 @@ Behåll befintliga `TrafficEvent.from`/`to` som radiohoppets ändpunkter. Lägg 
 
 Etiketterna ska följa voxelpaketets projicerade skärmposition genom hela kända rutten. De visas tydligast runt popcorn-effektens mitt, men texten ska ha stabil och läsbar skärmstorlek. Kort fade in/ut; ingen stor chattyta, ingen permanent logg.
 
-| Paket/metadata | Illustrativ etikett |
-| --- | --- |
-| Advert med känd ursprungsnod | `Jespers companion` |
-| Riktat paket med känd mottagare | `Till Jesper` |
-| Riktat paket med båda kända | `Anna → Jesper` |
-| Endast avsändare känd | `Från Anna` |
-| Ingen säker identifiering | `Direktmeddelande`, `Request`, `ACK` eller motsvarande typ |
-| Publikt gruppmeddelande, godkänt för visning | `Public · Jesper` + kort meddelandetext |
+| Paket/metadata                               | Illustrativ etikett                                        |
+| -------------------------------------------- | ---------------------------------------------------------- |
+| Advert med känd ursprungsnod                 | `Jespers companion`                                        |
+| Riktat paket med känd mottagare              | `Till Jesper`                                              |
+| Riktat paket med båda kända                  | `Anna → Jesper`                                            |
+| Endast avsändare känd                        | `Från Anna`                                                |
+| Ingen säker identifiering                    | `Direktmeddelande`, `Request`, `ACK` eller motsvarande typ |
+| Publikt gruppmeddelande, godkänt för visning | `Public · Jesper` + kort meddelandetext                    |
 
 Använd samma regel för alla relevanta pakettyper där slutmottagare kan identifieras, inklusive request/response när underlaget stöder det. ACK får inte automatiskt få avsändare/mottagare baserat på ett gissat tidigare meddelande.
 
@@ -211,12 +210,12 @@ Inför automatiskt ljusläge som följer vald lokal tid för den visade platsen 
 
 Inställningar öppnas bara vid aktiv interaktion. Gruppera ett litet antal begripliga val:
 
-| Grupp | Inställningar |
-| --- | --- |
-| Presentation | Autopilot/fast vy, återuppta efter inaktivitet, nodbubblor, textskala för TV |
-| Radiotrafik | Trafik/länkar, paketstorlek, modell/reservsymbol/av, namnvisning, opt-in för publika meddelanden och godkända kanaler |
-| Värld | Ljusläge inkl. auto; årstid först när en riktig Miniature-implementation finns |
-| Grafik | Befintlig grafikprofil och tillgängliga terränginställningar |
+| Grupp        | Inställningar                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------- |
+| Presentation | Autopilot/fast vy, återuppta efter inaktivitet, nodbubblor, textskala för TV                                          |
+| Radiotrafik  | Trafik/länkar, paketstorlek, modell/reservsymbol/av, namnvisning, opt-in för publika meddelanden och godkända kanaler |
+| Värld        | Ljusläge inkl. auto; årstid först när en riktig Miniature-implementation finns                                        |
+| Grafik       | Befintlig grafikprofil och tillgängliga terränginställningar                                                          |
 
 Ingen permanent statistik i Presentation, inte heller som standardvalbar HUD. Eventuell översikt eller felsökningsinformation är tillfälligt åtkomlig i Explore eller i befintliga diagnostikverktyg. Behåll funktionaliteten för verklig nätverksanalys i Beacon.
 
@@ -246,22 +245,22 @@ Denna sektion är normerande för implementationen. Utgå från den faktiska mer
 
 Versioner hämtade från [`package.json`](https://github.com/Bjorkan/MeshDisplay/blob/7411b44e4e87e652d7007c0895f189ccaa6bcc7f/package.json) och de faktiskt upplösta versionerna i [`bun.lock`](https://github.com/Bjorkan/MeshDisplay/blob/7411b44e4e87e652d7007c0895f189ccaa6bcc7f/bun.lock). Bun-versionen är låst i Dockerfile och CI, inte i ett separat runtime-manifest.
 
-| Komponent | Låst version | Roll i nästa PR |
-| --- | --- | --- |
-| Bun | 1.4.4 | Befintlig paketinstallation, backend, `Bun.serve`, `bun:sqlite`, testkörning och produktionsruntime |
-| React / React DOM | 19.3.1 | Presentation/Explore, tillgängliga inställningar, tillfälliga UI-element, portalhantering |
-| TanStack React Start | 1.170.1 | Vite-baserad fullstack-/SSR-byggkedja; behåll befintlig serverentry |
-| TanStack React Router | 1.171.0 | Filbaserad routing, `validateSearch`, typade och kompatibla URL-preferenser |
-| TanStack React Query | 5.108.7 | Befintlig snapshot-/map-config-cache, återhämtning och query-invalidering |
-| Three.js | 0.186.0 | Befintlig Miniature-renderare, WebGLRenderer, PerspectiveCamera, OrbitControls, GLTFLoader, instanser och kurvor |
-| Zod | 4.6.7 | Backendmiljö, upstream-API, delade wire-scheman och URL-validering |
-| @mapbox/vector-tile | 3.0.0 | Avkodning av MVT i befintlig terrängworker, inte en separat kartmotor |
-| pbf | 5.2.1 | Protobuf-läsning i terrängworker |
-| pngjs | 7.0.0 | Befintligt bild-/fixture- och browser-teststöd |
-| TypeScript | 5.9.3 | Strikt ES2022/ESNext, bundler-modulresolution och `react-jsx`; kör separat typecheck |
-| Vite | 8.4.2 | Devserver, React Start/React-plugin, klient- och serverbygge, worker-/asset-bundling |
-| Playwright | 1.66.0 | Chromium-baserad visuell och funktionell regression |
-| ESLint / Prettier | 10.17.0 / 3.10.2 | Befintlig lint och formattering i CI |
+| Komponent             | Låst version     | Roll i nästa PR                                                                                                  |
+| --------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Bun                   | 1.4.4            | Befintlig paketinstallation, backend, `Bun.serve`, `bun:sqlite`, testkörning och produktionsruntime              |
+| React / React DOM     | 19.3.1           | Presentation/Explore, tillgängliga inställningar, tillfälliga UI-element, portalhantering                        |
+| TanStack React Start  | 1.170.1          | Vite-baserad fullstack-/SSR-byggkedja; behåll befintlig serverentry                                              |
+| TanStack React Router | 1.171.0          | Filbaserad routing, `validateSearch`, typade och kompatibla URL-preferenser                                      |
+| TanStack React Query  | 5.108.7          | Befintlig snapshot-/map-config-cache, återhämtning och query-invalidering                                        |
+| Three.js              | 0.186.0          | Befintlig Miniature-renderare, WebGLRenderer, PerspectiveCamera, OrbitControls, GLTFLoader, instanser och kurvor |
+| Zod                   | 4.6.7            | Backendmiljö, upstream-API, delade wire-scheman och URL-validering                                               |
+| @mapbox/vector-tile   | 3.0.0            | Avkodning av MVT i befintlig terrängworker, inte en separat kartmotor                                            |
+| pbf                   | 5.2.1            | Protobuf-läsning i terrängworker                                                                                 |
+| pngjs                 | 7.0.0            | Befintligt bild-/fixture- och browser-teststöd                                                                   |
+| TypeScript            | 5.9.3            | Strikt ES2022/ESNext, bundler-modulresolution och `react-jsx`; kör separat typecheck                             |
+| Vite                  | 8.4.2            | Devserver, React Start/React-plugin, klient- och serverbygge, worker-/asset-bundling                             |
+| Playwright            | 1.66.0           | Chromium-baserad visuell och funktionell regression                                                              |
+| ESLint / Prettier     | 10.17.0 / 3.10.2 | Befintlig lint och formattering i CI                                                                             |
 
 **Arkitekturval:** använd React och vanlig CSS för kontroller, Three.js direkt för scenen och rena TypeScript-moduler för tidslinjer/motivval. Lägg inte till React Three Fiber, Drei, en separat kamera-/tweenmotor, Tailwind, shadcn, en ny kartmotor eller en ny state manager. TanStack DB, Pacer, Form, Table och Virtual nämns som framtidsidéer i äldre roadmap, men ingår inte i det aktuella paketmanifestet; de är inte förutsättningar för detta PR. Undvik att skapa parallella nätverkscachar eller nya generella datasystem.
 
@@ -278,14 +277,14 @@ Kontrollerade källor: [`vite.config.ts`](https://github.com/Bjorkan/MeshDisplay
 
 ### 12.3 Frontend, routing och preferenser
 
-| Befintlig integrationspunkt | Konkret ändring |
-| --- | --- |
-| [`src/routes/__root.tsx`](https://github.com/Bjorkan/MeshDisplay/blob/7411b44e4e87e652d7007c0895f189ccaa6bcc7f/src/routes/__root.tsx) | Behåll en stabil `QueryClient` via `QueryClientProvider`, global CSS och SSR-shell. |
-| `src/routes/index.tsx` | Dela upp `Display` så att lägeshantering och tillfälliga kontroller inte äger eller nycklar om kartkomponenten. Behåll `useQuery`, `useQueryClient`, `/api/snapshot`, `/api/map/config`, `/live`, `applySnapshotDelta` och snapshotfallback. |
-| `src/styles.css` | Ersätt äldre header/footer/focus-card/kiosk-CSS med en enkel Explore-shell och diskreta världsetiketter. Ingen ny CSS-ramverksstack. Presentation döljer/avmonterar permanenta UI-element och deras tabbstopp; avmontera inte scenen. |
-| `src/components/FocusCard.tsx` | Återanvänd vid behov rena upplösnings-/formateringsfunktioner, men ersätt den stora permanenta inspektören med kort nodbubbla. |
-| `src/shared/appearance.ts` | Utöka nuvarande `day`/`night` först med `auto`; håll en upplöst numerisk ljusblandning separat från vald preferens. |
-| `src/shared/quality.ts`, `mapConfig.ts` | Respektera aktuell quality-enum och serverns DEM-/vectorbegränsning. Importera inte de borttagna MapLibre-profilerna. |
+| Befintlig integrationspunkt                                                                                                           | Konkret ändring                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/routes/__root.tsx`](https://github.com/Bjorkan/MeshDisplay/blob/7411b44e4e87e652d7007c0895f189ccaa6bcc7f/src/routes/__root.tsx) | Behåll en stabil `QueryClient` via `QueryClientProvider`, global CSS och SSR-shell.                                                                                                                                                          |
+| `src/routes/index.tsx`                                                                                                                | Dela upp `Display` så att lägeshantering och tillfälliga kontroller inte äger eller nycklar om kartkomponenten. Behåll `useQuery`, `useQueryClient`, `/api/snapshot`, `/api/map/config`, `/live`, `applySnapshotDelta` och snapshotfallback. |
+| `src/styles.css`                                                                                                                      | Ersätt äldre header/footer/focus-card/kiosk-CSS med en enkel Explore-shell och diskreta världsetiketter. Ingen ny CSS-ramverksstack. Presentation döljer/avmonterar permanenta UI-element och deras tabbstopp; avmontera inte scenen.        |
+| `src/components/FocusCard.tsx`                                                                                                        | Återanvänd vid behov rena upplösnings-/formateringsfunktioner, men ersätt den stora permanenta inspektören med kort nodbubbla.                                                                                                               |
+| `src/shared/appearance.ts`                                                                                                            | Utöka nuvarande `day`/`night` först med `auto`; håll en upplöst numerisk ljusblandning separat från vald preferens.                                                                                                                          |
+| `src/shared/quality.ts`, `mapConfig.ts`                                                                                               | Respektera aktuell quality-enum och serverns DEM-/vectorbegränsning. Importera inte de borttagna MapLibre-profilerna.                                                                                                                        |
 
 Föreslaget URL-kontrakt (nya fältnamn är förslag, inte befintlig API): `mode=present|explore`, `autopilot=true|false`, `resume=true|false`, `nodeBubbles=true|false`, `packetNames=true|false`, `theme=auto|day|night`, och eventuellt `uiScale` med begränsat intervall. Använd Zod i befintliga `validateSearch`, TanStack Routers funktionella `navigate({search: old => …, replace: true})` och dokumenterade defaults. `kiosk=true` ska mappas till Presentation; `orbit=true` ska, om parametern bevaras, mappas till den nya kontrollerns mjuka rotation runt aktuell vy; `orbit=false` ska inte starta en oväntad automatisk rotation. Dokumentera företräde för uttryckliga nya preferenser. Detta är inte samma sak som autopilotens kameratur och får aldrig aktivera en separat timer. Bevara `labels`, `traffic`, `linkMode`, `packetDisplay`, `packetSize`, `quality`, `terrain`, `selected` och kamerahashen där relevanta. `packetSize` fortsätter använda gamla värden 3/6/12, som nu betyder nominell peak på 40/64/96 CSS-px, inte meter. Hantera `engine=miniature` och äldre `engine=native` utan att återinföra motorn. Inga hemligheter eller meddelandetext i URL. Låt manuell kamera och explicit sparad vy styra bokmärket; automatiska turer ska inte skriva sökparametern `selected` eller fylla historiken.
 
@@ -312,17 +311,17 @@ Kontrollerade integrationspunkter: `src/engine/miniature/MiniatureScene.tsx`, `c
 
 Den faktiska pipeline som ska utökas är `backend/beacon/stream.ts` → `sync.ts` → `backend/database.ts` → `server.ts` → `/live` → `src/routes/index.tsx` → `src/shared/liveTraffic.ts` → `TrafficTimeline`/`PacketTraffic`. Upstreamkontrakt valideras i `backend/beacon/types.ts`; klientkontrakt valideras i `src/shared/api.ts` och deklareras i `src/shared/types.ts`. `backend/beacon/client.ts` är befintlig HTTP-adapter, inklusive `FetchFn` för fixturetest, sammanslagna identiska GET, bodycap, timeout, bearer-header och 429/Retry-After-cooldown. Återanvänd denna, inte browserfetch direkt till Beacon.
 
-| Befintligt kodkontrakt | Nytt arbete |
-| --- | --- |
-| `wsPacketSchema` | Har `originPubkey` (valfri full 64-hexnyckel), payload/route-typ, scope; inget uttryckligt kanal-/meddelandefält. |
-| `wsObservationSchema` | Har `resolvedSource` och `resolvedPath`, inte `resolvedDestination` i nuvarande schema. Verifiera upstream WS innan detta fält läggs till. Zod strippar okända fält, så rådata får inte antas överleva nuvarande parser. |
-| `detailObservationSchema` | Har redan valfri `resolvedDestination` och `resolvedSource`. Återanvänd dess strukturer; kräv entydig högkonfidensresolution. |
-| `beaconPacketDetailSchema` | Har packetHash, originPubkey, first/lastHeardAt och observations; `parsedPayload`, `channelHash`, `decrypted` saknas i det aktuella lokala schemat trots verifierat REST-stöd. Utöka försiktigt med minsta nödvändiga typade fält, inte obegränsat passthrough. |
-| `createBeaconClient().getPacketDetail(hash)` | Återanvänd för berikning och samordna med `sync.ts` befintliga `ingestDetails()`/poll. Lägg endast till validerade `message`/`channel`-GET-metoder som behövs. Public API eller prenumerationskontrakt ska verifieras mot Beacon-versionen innan de används. |
-| `adaptWsObservation` / `adaptDetailObservation` | Behåll `senderId` och befintlig fullnyckel-/confidence-policy. Addera metadata separat; hoppen får inte ändras för att en etikett kommer in. |
-| `observationLegs` / `liveTrafficEvents` | Nuvarande id korreleras som packetHash + 30-sekundersbucket + riktat nodpar (eller fallback för hash-löst). Exponera en uttrycklig logisk paketreferens och full 16-hexhash i wiretypen där verifierad. Sätt referens vid skapande, inte genom skör parsning av visnings-id. Hantera bucketgränser, återkommande hash, hash-löst och delvis löst path enligt befintlig korrelationspolicy. |
-| `server.ts` / `traffic-events` | Publicerar i batchar om högst 32, dedup ca 60 s, separat från snapshotgeneration. Låt detta förbli den omedelbara vägen för hoppen. Lägg exempelvis till ett separat `packet-metadata`-meddelande med egen tydlig Zod-discriminator, logisk paketreferens, revisions-/tidsinformation och endast tillåtna presentationsfält. Föreslaget namn, inte befintligt. |
-| `mergeTrafficMessages` / `trafficView` | Behåll `receivedAt`, `heardAt`, `previousId` och event-id stabila. Lägg metadata i separat begränsad cache, slå upp vid rendering av samma paketreferens. Sen metadata får inte räknas som ett nytt hopp eller ändra `trafficGeneratedAt`. |
+| Befintligt kodkontrakt                          | Nytt arbete                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wsPacketSchema`                                | Har `originPubkey` (valfri full 64-hexnyckel), payload/route-typ, scope; inget uttryckligt kanal-/meddelandefält.                                                                                                                                                                                                                                                                          |
+| `wsObservationSchema`                           | Har `resolvedSource` och `resolvedPath`, inte `resolvedDestination` i nuvarande schema. Verifiera upstream WS innan detta fält läggs till. Zod strippar okända fält, så rådata får inte antas överleva nuvarande parser.                                                                                                                                                                   |
+| `detailObservationSchema`                       | Har redan valfri `resolvedDestination` och `resolvedSource`. Återanvänd dess strukturer; kräv entydig högkonfidensresolution.                                                                                                                                                                                                                                                              |
+| `beaconPacketDetailSchema`                      | Har packetHash, originPubkey, first/lastHeardAt och observations; `parsedPayload`, `channelHash`, `decrypted` saknas i det aktuella lokala schemat trots verifierat REST-stöd. Utöka försiktigt med minsta nödvändiga typade fält, inte obegränsat passthrough.                                                                                                                            |
+| `createBeaconClient().getPacketDetail(hash)`    | Återanvänd för berikning och samordna med `sync.ts` befintliga `ingestDetails()`/poll. Lägg endast till validerade `message`/`channel`-GET-metoder som behövs. Public API eller prenumerationskontrakt ska verifieras mot Beacon-versionen innan de används.                                                                                                                               |
+| `adaptWsObservation` / `adaptDetailObservation` | Behåll `senderId` och befintlig fullnyckel-/confidence-policy. Addera metadata separat; hoppen får inte ändras för att en etikett kommer in.                                                                                                                                                                                                                                               |
+| `observationLegs` / `liveTrafficEvents`         | Nuvarande id korreleras som packetHash + 30-sekundersbucket + riktat nodpar (eller fallback för hash-löst). Exponera en uttrycklig logisk paketreferens och full 16-hexhash i wiretypen där verifierad. Sätt referens vid skapande, inte genom skör parsning av visnings-id. Hantera bucketgränser, återkommande hash, hash-löst och delvis löst path enligt befintlig korrelationspolicy. |
+| `server.ts` / `traffic-events`                  | Publicerar i batchar om högst 32, dedup ca 60 s, separat från snapshotgeneration. Låt detta förbli den omedelbara vägen för hoppen. Lägg exempelvis till ett separat `packet-metadata`-meddelande med egen tydlig Zod-discriminator, logisk paketreferens, revisions-/tidsinformation och endast tillåtna presentationsfält. Föreslaget namn, inte befintligt.                             |
+| `mergeTrafficMessages` / `trafficView`          | Behåll `receivedAt`, `heardAt`, `previousId` och event-id stabila. Lägg metadata i separat begränsad cache, slå upp vid rendering av samma paketreferens. Sen metadata får inte räknas som ett nytt hopp eller ändra `trafficGeneratedAt`.                                                                                                                                                 |
 
 Wirekontraktet har `SNAPSHOT_VERSION=2`, `TRAFFIC_EVENT_WINDOW_MS=15000` och `MAX_TRAFFIC_EVENTS=128`. Gör valfria tillägg bakåtkompatibla, och utöka `parseSnapshot`, `trafficMessageSchema`, `snapshotDeltaSchema`/`applySnapshotDelta` bara där relevant. Om kontraktet i stället blir inkompatibelt måste versionshantering och fixtures uppdateras tillsammans. Webbläsarens snapshotfallback och överlappande livebatchar ska fortsatt fungera. Servern använder `Bun.serve` och topic `changes`, `backpressureLimit:65536` och stänger vid backpressure; metadata måste därför vara kort, batchbegränsad och få falla bort utan att blockera radiohopp. Skilj transportens tidsstämplar från animationsklockan.
 
