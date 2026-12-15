@@ -190,113 +190,101 @@ try {
       await fetch(fixtureOrigin + '/control', {method: 'POST'})
     }
   })
-  await scenario(
-    'environment-layers',
-    {width: 1280, height: 800},
-    fixture,
-    async (page) => {
-      await ready(page, '/?orbit=false#map=17/57.7833/14.15698/-28/52', fixture.site.name)
-      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-      await page.waitForFunction(
-        () => {
-          const h = document.querySelector('.map-host')?.dataset
-          return (
-            Number(h?.treeCount) >= 5 &&
-            Number(h?.treeCount) <= 120 &&
-            Number(h?.treeScattered) >= 5
-          )
-        },
-        undefined,
-        {timeout: 30000},
-      )
-      const camera = new URL(page.url()).hash
-      await page.evaluate(() => {
-        const canvas = document.querySelector('.scene canvas')
-        const gl = canvas.getContext('webgl2')
-        const extension = gl.getExtension('WEBGL_lose_context')
-        if (!extension) throw new Error('Expected WEBGL_lose_context in Chromium')
-        window.restoreMeshDisplayContext = () => extension.restoreContext()
-        extension.loseContext()
-      })
-      await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 30000})
-      await page.evaluate(() => window.restoreMeshDisplayContext())
-      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
-      await page.waitForFunction(
-        () => {
-          const h = document.querySelector('.map-host')?.dataset
-          return Number(h?.treeCount) >= 5 && Number(h?.treeScattered) >= 5
-        },
-        undefined,
-        {timeout: 30000},
-      )
-      assert.equal(new URL(page.url()).hash, camera, 'Context restoration must retain camera')
-      await page.evaluate(() => (location.hash = 'map=16/57.7808/14.1647/-28/52'))
-      await page.waitForFunction(
-        () => Number(document.querySelector('.map-host')?.dataset.waterPieces) > 0,
-        undefined,
-        {timeout: 30000},
-      )
-      await page.evaluate(() => (location.hash = 'map=17/57.7808/14.1609/-28/52'))
-      await page.waitForFunction(
-        () => Number(document.querySelector('.map-host')?.dataset.roofCount) > 0,
-        undefined,
-        {timeout: 30000},
-      )
-    },
-  )
-  await scenario(
-    'native-appearance',
-    {width: 1280, height: 800},
-    fixture,
-    async (page) => {
-      await ready(page, '/?orbit=false#map=17/57.7808/14.1609/-28/52', fixture.site.name)
-      await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-      await page.waitForFunction(
-        () => {
-          const h = document.querySelector('.map-host')?.dataset
-          return (
-            Number(h?.powerSupports) >= 2 &&
-            Number(h?.powerSpans) > 0 &&
-            Number(h?.streetLamps) > 0 &&
-            Number(h?.streetObjects) > 0 &&
-            h?.labelOcclusion === 'true'
-          )
-        },
-        undefined,
-        {timeout: 30000},
-      )
-      const lighting = page.getByRole('combobox', {name: 'Lighting theme'})
-      const weather = page.getByRole('combobox', {name: 'Illustrative weather'})
-      const season = page.getByRole('combobox', {name: 'Vegetation season'})
-      await lighting.selectOption('dawn')
-      await page.locator('.map-host[data-theme="dawn"]').waitFor()
-      await lighting.selectOption('dusk')
-      await page.locator('.map-host[data-theme="dusk"]').waitFor()
-      await lighting.selectOption('night')
-      await page.locator('.map-host[data-theme="night"]').waitFor()
-      await lighting.selectOption('day')
-      await season.selectOption('autumn')
-      await page.locator('.map-host[data-theme="day"][data-season="autumn"]').waitFor()
-      for (const preset of ['fog', 'cloudy', 'rain', 'snow']) {
-        if (preset === 'snow') await season.selectOption('winter')
-        await weather.selectOption(preset)
-        await page.waitForFunction(
-          (name) => {
-            const h = document.querySelector('.map-host')?.dataset
-            return (
-              h?.weather === name &&
-              Number(h.weatherLayers) === 1 &&
-              (!['rain', 'snow'].includes(name) || Number(h.weatherParticles) > 0)
-            )
-          },
-          preset,
-          {timeout: 30000},
+  await scenario('environment-layers', {width: 1280, height: 800}, fixture, async (page) => {
+    await ready(page, '/?orbit=false#map=17/57.7833/14.15698/-28/52', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await page.waitForFunction(
+      () => {
+        const h = document.querySelector('.map-host')?.dataset
+        return (
+          Number(h?.treeCount) >= 5 && Number(h?.treeCount) <= 120 && Number(h?.treeScattered) >= 5
         )
-      }
-      await weather.selectOption('clear')
-      await page.locator('.map-host[data-weather="clear"][data-weather-layers="0"]').waitFor()
-    },
-  )
+      },
+      undefined,
+      {timeout: 30000},
+    )
+    const camera = new URL(page.url()).hash
+    await page.evaluate(() => {
+      const canvas = document.querySelector('.scene canvas')
+      const gl = canvas.getContext('webgl2')
+      const extension = gl.getExtension('WEBGL_lose_context')
+      if (!extension) throw new Error('Expected WEBGL_lose_context in Chromium')
+      window.restoreMeshDisplayContext = () => extension.restoreContext()
+      extension.loseContext()
+    })
+    await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 30000})
+    await page.evaluate(() => window.restoreMeshDisplayContext())
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
+    await page.waitForFunction(
+      () => {
+        const h = document.querySelector('.map-host')?.dataset
+        return Number(h?.treeCount) >= 5 && Number(h?.treeScattered) >= 5
+      },
+      undefined,
+      {timeout: 30000},
+    )
+    assert.equal(new URL(page.url()).hash, camera, 'Context restoration must retain camera')
+    await page.evaluate(() => (location.hash = 'map=16/57.7808/14.1647/-28/52'))
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.waterPieces) > 0,
+      undefined,
+      {timeout: 30000},
+    )
+    await page.evaluate(() => (location.hash = 'map=17/57.7808/14.1609/-28/52'))
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.roofCount) > 0,
+      undefined,
+      {timeout: 30000},
+    )
+  })
+  await scenario('native-appearance', {width: 1280, height: 800}, fixture, async (page) => {
+    await ready(page, '/?orbit=false#map=17/57.7808/14.1609/-28/52', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    await page.waitForFunction(
+      () => {
+        const h = document.querySelector('.map-host')?.dataset
+        return (
+          Number(h?.powerSupports) >= 2 &&
+          Number(h?.powerSpans) > 0 &&
+          Number(h?.streetLamps) > 0 &&
+          Number(h?.streetObjects) > 0 &&
+          h?.labelOcclusion === 'true'
+        )
+      },
+      undefined,
+      {timeout: 30000},
+    )
+    const lighting = page.getByRole('combobox', {name: 'Lighting theme'})
+    const weather = page.getByRole('combobox', {name: 'Illustrative weather'})
+    const season = page.getByRole('combobox', {name: 'Vegetation season'})
+    await lighting.selectOption('dawn')
+    await page.locator('.map-host[data-theme="dawn"]').waitFor()
+    await lighting.selectOption('dusk')
+    await page.locator('.map-host[data-theme="dusk"]').waitFor()
+    await lighting.selectOption('night')
+    await page.locator('.map-host[data-theme="night"]').waitFor()
+    await lighting.selectOption('day')
+    await season.selectOption('autumn')
+    await page.locator('.map-host[data-theme="day"][data-season="autumn"]').waitFor()
+    for (const preset of ['fog', 'cloudy', 'rain', 'snow']) {
+      if (preset === 'snow') await season.selectOption('winter')
+      await weather.selectOption(preset)
+      await page.waitForFunction(
+        (name) => {
+          const h = document.querySelector('.map-host')?.dataset
+          return (
+            h?.weather === name &&
+            Number(h.weatherLayers) === 1 &&
+            (!['rain', 'snow'].includes(name) || Number(h.weatherParticles) > 0)
+          )
+        },
+        preset,
+        {timeout: 30000},
+      )
+    }
+    await weather.selectOption('clear')
+    await page.locator('.map-host[data-weather="clear"][data-weather-layers="0"]').waitFor()
+  })
   await scenario('terrain-recovery', desktop, fixture, async (page) => {
     await fetch(fixtureOrigin + '/control?blocked=true', {method: 'POST'})
     try {
