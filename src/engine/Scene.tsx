@@ -271,7 +271,12 @@ export function Scene(props: Props) {
       if (disposed || contextLost || !map.style || !map.getLayer('building-blocks')) return
       const host = map.getContainer()
       if (map.getZoom() < 14) {
+        if (map.getLayoutProperty('building-blocks', 'visibility') !== 'visible')
+          map.setLayoutProperty('building-blocks', 'visibility', 'visible')
+        host.dataset.buildingsSource = 'openfreemap'
         delete host.dataset.nearbyBuildings
+        delete host.dataset.detailedBuildingCount
+        delete host.dataset.taggedRoofFeatures
         return
       }
       const detailed = DETAIL_WALLS.filter((id) => !!map.getLayer(id))
