@@ -21,6 +21,7 @@ import {useEffect, useRef, useState} from 'react'
 import {renderedElevation, validMapCoordinate} from './geo/mapElevation'
 import {DEM, RELIEF, VECTOR, landscapeStyle} from './map/style'
 import {stationLayer, type StationView} from './map/stations'
+import {addStationModels} from './map/stationModels'
 import {cameraRangeAtZoom} from './geo/mapFrame'
 import {addStationLabels, updateStationLabels} from './map/labels'
 import {addWoodland} from './map/vegetation'
@@ -46,6 +47,7 @@ export function Scene(props: Props) {
   const {lat, lon, radiusKm} = data.site
   const host = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | null>(null)
+  const stationModelsRef = useRef<ReturnType<typeof addStationModels> | null>(null)
   const latest = useRef(props)
   latest.current = props
   const [status, setStatus] = useState<TerrainStatus>(
@@ -105,6 +107,8 @@ export function Scene(props: Props) {
     const disposeLayers = () => {
       disposeLabels?.()
       disposeLabels = undefined
+      stationModelsRef.current?.dispose()
+      stationModelsRef.current = null
       disposeWoodland?.()
       disposeWoodland = undefined
       for (const layer of customLayers.splice(0).reverse()) {
@@ -231,6 +235,7 @@ export function Scene(props: Props) {
         addCustom(roofsLayer)
         disposeWoodland = addWoodland(map)
       }
+      stationModelsRef.current = addStationModels(map, () => latest.current.data.nodes, lat)
       addCustom(
         stationLayer(
           {lat, lon, radiusKm, name: latest.current.data.site.name},
@@ -325,6 +330,7 @@ export function Scene(props: Props) {
     const map = mapRef.current
     if (!map || !loaded) return
     updateStationLabels(map, data.nodes, selectedId, labels)
+    stationModelsRef.current?.update()
     map.triggerRepaint()
   }, [data, labels, selectedId, loaded, traffic])
 

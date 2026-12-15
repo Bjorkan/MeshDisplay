@@ -15,7 +15,9 @@ PR #15 targets one geographic/rendering stack: MapLibre GL JS 6.22.0, MapLibre L
 | Water surface geometry and materials                                           | Landmarks WaterLayer     |
 | Tagged roof geometry and wall adjustment                                       | Landmarks RoofsLayer     |
 | Catalogue model loading, residency and removal                                 | Landmarks LandmarksLayer |
-| MeshCore models, observed links, packet animation, data and UI                 | MeshDisplay              |
+| MeshCore feature data, observed links, packet animation and UI                 | MeshDisplay              |
+
+Native `StreetFurnitureLayer` owns the communication tower meshes, instancing, placement and resource lifecycle. All MeshCore roles use its tower silhouette; labels distinguish roles. Source tags supply a symbolic zoom-dependent height rather than measured mast heights.
 
 ## Necessary application integration
 

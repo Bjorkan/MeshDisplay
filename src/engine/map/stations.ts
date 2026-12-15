@@ -4,7 +4,6 @@ import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
 import {localFrame} from '../geo/mapFrame'
-import {stationModels} from './stationModels'
 import {symbolHeight} from './symbolHeight'
 import type {MapConfig} from '../../shared/mapConfig'
 
@@ -23,7 +22,6 @@ export function stationLayer(
   const root = new THREE.Group()
   const objects = new THREE.Group()
   root.add(objects)
-  const models = stationModels()
   const pulseGeometry = new THREE.SphereGeometry(0.1, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
   const linkMaterials = {
@@ -62,7 +60,7 @@ export function stationLayer(
     const {data, selectedId, traffic} = read()
     const zoom = map.getZoom()
     const bounds = map.getBounds()
-    const size = symbolHeight(zoom, site.lat)
+    const size = symbolHeight(Math.round(zoom * 8) / 8, site.lat)
     const anchors = data.nodes.slice(0, 500).flatMap((node) => {
       if (node.lon === null || node.lat === null || !validMapCoordinate(node.lon, node.lat))
         return []
@@ -106,14 +104,8 @@ export function stationLayer(
     clearObjects()
     const tops = new Map<string, THREE.Vector3>()
     for (const {node, anchor, coord} of anchors) {
-      const group = models.mesh(node.kind, node.id === selectedId)
-      group.position.copy(frame.point(...coord, anchor.modelBaseMeters))
-      const scale = size * frame.scale(...coord)
-      group.scale.setScalar(scale)
-      objects.add(group)
-      tops.set(node.id, group.position.clone().add(new THREE.Vector3(0, scale, 0)))
+      tops.set(node.id, frame.point(...coord, anchor.modelBaseMeters + size))
     }
-    map.getContainer().dataset.stationCount = String(anchors.length)
     let linkCount = 0
     map.getContainer().dataset.linkCount = '0'
     if (!traffic) return
@@ -186,7 +178,6 @@ export function stationLayer(
     onRemove() {
       map?.off('move', invalidate)
       map?.off('sourcedata', invalidate)
-      models.dispose()
       lastGood.clear()
       clearObjects()
       for (const resource of [pulseGeometry, selectedMaterial, ...Object.values(linkMaterials)])

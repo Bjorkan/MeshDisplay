@@ -16,7 +16,12 @@ export function stationFeatures(nodes: Node[], selectedId?: string) {
           type: 'Feature' as const,
           id: node.id,
           geometry: {type: 'Point' as const, coordinates: [node.lon, node.lat]},
-          properties: {nodeId: node.id, name: node.name, priority: node.id === selectedId ? 0 : 1},
+          properties: {
+            nodeId: node.id,
+            name: node.name,
+            kind: node.kind,
+            priority: node.id === selectedId ? 0 : 1,
+          },
         },
       ]
     }),
@@ -48,7 +53,12 @@ export function stationLabelStyle(latitude: number): SymbolLayerSpecification {
       'text-padding': 3,
     },
     paint: {
-      'text-color': ['case', ['==', ['get', 'priority'], 0], '#ffffff', '#e5f1f8'],
+      'text-color': [
+        'case',
+        ['==', ['get', 'priority'], 0],
+        '#ffffff',
+        ['match', ['get', 'kind'], 'observer', '#9be6ff', 'room', '#ffd799', '#e5f1f8'],
+      ],
       'text-halo-color': '#101e2b',
       'text-halo-width': 1.5,
     },
