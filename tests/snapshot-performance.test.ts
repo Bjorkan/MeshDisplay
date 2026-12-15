@@ -50,11 +50,25 @@ test('quality edges round-trip as a separate optional snapshot section', () => {
   const previous = fixture(1000)
   const next: Snapshot = {
     ...fixture(2000),
-    qualityLinks: [{
-      id: 'quality:a>b', from: 'a', to: 'b', time: 1000, confidence: 'inferred',
-      quality: {snr: 0, rssi: null, samples: 2, lastSeen: 1000, source: 'receptions', direction: 'directed'},
-      persistent: true, trafficAt: null,
-    }],
+    qualityLinks: [
+      {
+        id: 'quality:a>b',
+        from: 'a',
+        to: 'b',
+        time: 1000,
+        confidence: 'inferred',
+        quality: {
+          snr: 0,
+          rssi: null,
+          samples: 2,
+          lastSeen: 1000,
+          source: 'receptions',
+          direction: 'directed',
+        },
+        persistent: true,
+        trafficAt: null,
+      },
+    ],
   }
   expect(applySnapshotDelta(previous, snapshotDelta(previous, next))).toEqual(next)
 })

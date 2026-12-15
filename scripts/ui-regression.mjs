@@ -68,7 +68,14 @@ const fixture = {
     to: ids[to],
     time: now,
     confidence,
-    quality: {snr: [8, 2, -3, -8, -12][i], rssi: -100, samples: 8, lastSeen: now, source: 'receptions', direction: 'directed'},
+    quality: {
+      snr: [8, 2, -3, -8, -12][i],
+      rssi: -100,
+      samples: 8,
+      lastSeen: now,
+      source: 'receptions',
+      direction: 'directed',
+    },
   })),
   receptionsPerMinute: 42,
   lastPacket: now,
@@ -177,11 +184,25 @@ const cityFixture = {
     to: cityNodes[i + 1].id,
     time: now,
     confidence: 'inferred',
-    quality: {snr: [8, 2, -3, -8, -12][i % 5], rssi: -100, samples: 8, lastSeen: now, source: 'receptions', direction: 'directed'},
+    quality: {
+      snr: [8, 2, -3, -8, -12][i % 5],
+      rssi: -100,
+      samples: 8,
+      lastSeen: now,
+      source: 'receptions',
+      direction: 'directed',
+    },
   })),
   siteStats: {...fixture.siteStats, nodes: cityNodes.length},
 }
-cityFixture.qualityLinks = cityFixture.links.map((link) => ({...link, id: 'quality:' + link.id, time: now - 3600000, persistent: true, trafficAt: null, quality: {...link.quality, lastSeen: now - 3600000}}))
+cityFixture.qualityLinks = cityFixture.links.map((link) => ({
+  ...link,
+  id: 'quality:' + link.id,
+  time: now - 3600000,
+  persistent: true,
+  trafficAt: null,
+  quality: {...link.quality, lastSeen: now - 3600000},
+}))
 async function measureCityNavigation(page) {
   const host = page.locator('.map-host')
   await page.evaluate(() => {
@@ -359,7 +380,9 @@ try {
     await page.getByRole('combobox', {name: 'Link display'}).selectOption('quality')
     await page.getByText('Network quality · SNR', {exact: false}).waitFor()
     await page.getByRole('region', {name: 'Connection quality'}).waitFor()
-    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.linkCount) > 0)
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.linkCount) > 0,
+    )
     await page.getByRole('combobox', {name: 'Map engine'}).selectOption('native')
     await page.waitForFunction(() => !document.querySelector('.miniature-host'))
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})

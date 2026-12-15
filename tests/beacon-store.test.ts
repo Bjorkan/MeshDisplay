@@ -430,7 +430,9 @@ test('neighbor pairs never invent live traffic; quality mode can show measured n
   )
   // The R1->obsA arch comes from packet observations, grouped to one arch.
   expect(links.filter((l) => l.from === R1 && l.to === obsA)).toHaveLength(1)
-  const neighbor = qualityLinks?.find((l) => [l.from, l.to].includes(R2) && [l.from, l.to].includes(obsB))
+  const neighbor = qualityLinks?.find(
+    (l) => [l.from, l.to].includes(R2) && [l.from, l.to].includes(obsB),
+  )
   expect(neighbor?.quality).toMatchObject({source: 'neighbor', samples: 0, snr: 0})
   expect(neighbor?.trafficAt).toBeNull()
   expect(neighbor?.persistent).toBe(true)
