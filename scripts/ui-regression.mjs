@@ -327,7 +327,10 @@ try {
     assert.equal(await host.getAttribute('data-terrain-mesh-size'), '32')
     assert.ok(metrics.cachedChunks <= 64)
     assert.ok(metrics.buildingCount <= 25 * 512)
-    assert.ok(metrics.buildingCount >= 25 * 400, 'Dense city should retain thousands of real footprints')
+    assert.ok(
+      metrics.buildingCount >= 25 * 400,
+      'Dense city should retain thousands of real footprints',
+    )
     assert.ok(metrics.gabledBuildings > 0)
     assert.ok(metrics.buildingBatches <= 25 * 2)
     assert.ok(metrics.terrainTriangles <= 25 * (2 * 32 ** 2 + 8 * 32))

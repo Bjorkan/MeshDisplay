@@ -126,13 +126,20 @@ function denseBuildings(tileId: number) {
     const y = 110 + Math.floor(i / 25) * 155
     const w = i % 7 === 0 ? 105 : 28 + (i % 4) * 12
     const d = i % 7 === 0 ? 120 : 36 + (i % 3) * 12
-    const points = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]
-    features.push(...data(2, [
-      ...integer(1, tileId * 1024 + i),
-      ...data(2, [0, i % 7 === 0 ? 1 : 0, 1, i % 7 === 0 ? 3 : 2]),
-      ...integer(3, 3),
-      ...data(4, geometryCommands(3, points).flatMap(varint)),
-    ]))
+    const points = [
+      [x, y],
+      [x + w, y],
+      [x + w, y + d],
+      [x, y + d],
+    ]
+    features.push(
+      ...data(2, [
+        ...integer(1, tileId * 1024 + i),
+        ...data(2, [0, i % 7 === 0 ? 1 : 0, 1, i % 7 === 0 ? 3 : 2]),
+        ...integer(3, 3),
+        ...data(4, geometryCommands(3, points).flatMap(varint)),
+      ]),
+    )
   }
   return data(3, [
     ...string(1, 'building'),
@@ -217,19 +224,21 @@ function vectorForTile(featureId: number, woodland = false, dense = false) {
       'class',
       'primary',
     ),
-    ...(dense ? denseBuildings(featureId) : encodeLayer(
-      'building',
-      3,
-      [
-        [1900, 1900],
-        [2000, 1900],
-        [2000, 2000],
-        [1900, 2000],
-      ],
-      'render_height',
-      20,
-      {render_min_height: 0, roof_shape: 'gabled', roof_height: 4, roof_color: '#9c4939'},
-    )),
+    ...(dense
+      ? denseBuildings(featureId)
+      : encodeLayer(
+          'building',
+          3,
+          [
+            [1900, 1900],
+            [2000, 1900],
+            [2000, 2000],
+            [1900, 2000],
+          ],
+          'render_height',
+          20,
+          {render_min_height: 0, roof_shape: 'gabled', roof_height: 4, roof_color: '#9c4939'},
+        )),
   ])
 }
 const origin = 'http://127.0.0.1:3001'
