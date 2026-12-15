@@ -221,7 +221,9 @@ try {
       await page.mouse.wheel(0, -180)
       await page.waitForTimeout(100)
     }
-    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.cameraZoom) >= 16)
+    await page.waitForFunction(
+      () => Number(document.querySelector('.map-host')?.dataset.cameraZoom) >= 16,
+    )
     for (let i = 0; i < 3; i++) {
       await page.mouse.move(640, 400)
       await page.mouse.down()

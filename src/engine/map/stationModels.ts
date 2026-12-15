@@ -190,7 +190,10 @@ class StationLandmarksModule implements LayerModule {
   }
 
   private waitingForCamera(): boolean {
-    return !!this.map && (this.map.isZooming() || (this.terrain.deferMovement && this.map.isMoving()))
+    return (
+      !!this.map &&
+      (this.map.isZooming() || (this.terrain.deferMovement === true && this.map.isMoving()))
+    )
   }
 
   private readonly onMoveEnd = () => {
@@ -592,16 +595,18 @@ class StationLandmarksModule implements LayerModule {
       }
       for (const mesh of meshes) {
         mesh.count = group.items.length
+        mesh.visible = true
         updateBatchBounds(mesh)
       }
     }
-    for (const [batchKey, batch] of [...this.batches]) {
+    // Keep at most the fixed family/LOD inventory resident. Avoid tearing down
+    // and recreating GPU instance buffers when zoom crosses an LOD threshold.
+    for (const [batchKey, batch] of this.batches) {
       if (!byBatch.has(batchKey)) {
         for (const mesh of batch) {
-          this.root.remove(mesh)
-          mesh.dispose()
+          mesh.count = 0
+          mesh.visible = false
         }
-        this.batches.delete(batchKey)
       }
     }
     this.count = assignments.filter((assignment) => !assignment.key.includes('#acc')).length

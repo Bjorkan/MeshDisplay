@@ -528,16 +528,21 @@ export function Scene(props: Props) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !map.style || !loaded) return
-    const update = () => updateStationLabels(
-      map,
-      latest.current.data.nodes,
-      selectedId,
-      labels,
-      stationModelsRef.current?.getRepresentations(),
-    )
+    const update = () => {
+      if (!map.style) return
+      updateStationLabels(
+        map,
+        latest.current.data.nodes,
+        selectedId,
+        labels,
+        stationModelsRef.current?.getRepresentations(),
+      )
+    }
     if (map.isZooming()) {
       map.once('moveend', update)
-      return () => { map.off('moveend', update) }
+      return () => {
+        map.off('moveend', update)
+      }
     }
     update()
   }, [geometrySignature, labels, selectedId, loaded, reprTick])

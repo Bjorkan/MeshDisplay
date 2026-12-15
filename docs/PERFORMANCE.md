@@ -5,17 +5,17 @@ Use Settings → Graphics quality or the normal URL parameter
 `?quality=performance`, `?quality=balanced` or `?quality=quality`.
 Changing quality recreates the native map; the camera hash preserves its location.
 
-| Feature                             | Performance                      | Balanced | Quality  |
-| ----------------------------------- | -------------------------------- | -------- | -------- |
-| Real DEM terrain                    | Opt-in                           | On       | On       |
-| Station models                      | On                               | On       | On       |
-| Native building extrusions          | Footprints only                  | Zoom 14+ | Zoom 13+ |
-| 3D trees                            | Off (native forest fill remains) | 600      | 1600     |
-| Detailed roofs / street objects     | Off                              | Off      | On       |
-| Volumetric weather                  | Off                              | Reduced  | On       |
-| Water triangles                     | Native fill                      | 15000    | 50000    |
-| Pixel ratio cap                     | 1                                | 1.25     | 2        |
-| Traffic links                       | 20                               | 40       | 60       |
+| Feature                         | Performance                      | Balanced | Quality  |
+| ------------------------------- | -------------------------------- | -------- | -------- |
+| Real DEM terrain                | Opt-in                           | On       | On       |
+| Station models                  | On                               | On       | On       |
+| Native building extrusions      | Footprints only                  | Zoom 14+ | Zoom 13+ |
+| 3D trees                        | Off (native forest fill remains) | 600      | 1600     |
+| Detailed roofs / street objects | Off                              | Off      | On       |
+| Volumetric weather              | Off                              | Reduced  | On       |
+| Water triangles                 | Native fill                      | 15000    | 50000    |
+| Pixel ratio cap                 | 1                                | 1.25     | 2        |
+| Traffic links                   | 20                               | 40       | 60       |
 
 Auto-orbit is opt-in. On Performance and Balanced, sustained slow frames
 can lower pixel ratio at the end of movement, with a 10-second cooldown

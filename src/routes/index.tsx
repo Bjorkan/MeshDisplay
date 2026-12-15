@@ -361,7 +361,8 @@ function Display() {
                   void navigate({
                     search: (old) => ({
                       ...old,
-                      terrain: event.target.value === 'auto' ? undefined : event.target.value === 'true',
+                      terrain:
+                        event.target.value === 'auto' ? undefined : event.target.value === 'true',
                     }),
                     replace: true,
                   })
