@@ -67,7 +67,7 @@ Designen ska kännas handgjord, inte som en SaaS-mall med ett retrofilter. Terr�
 - Inga permanenta dashboardkort, bento-layout, KPI-rader, pillformade badges, glassmorphism, dekorativa gradienter, glow, accentstreck, CRT-scanlines, militär- eller cyberpunkdekor.
 - Inga stora rubriker med generiska versala överrubriker eller upprepade informationsblock.
 - Solida matta ytor och enkla kantiga kontroller där UI faktiskt behövs. Använd funktionella, projektspecifika pixel-/voxel-ikoner där de är begripliga; undvik ikonöverlastning.
-- Läsbar sans-serif för normal text, monospace där numeriska värden behöver jämföras, sparsamt retrotypsnitt för enstaka element. Lokalt hostade, licensierade typsnitt; inget beroende av externa fonttjänster.
+- Endast Pixelify Sans (400–700) för logotyp, rubriker, stora statistikvärden och framträdande kartetiketter, samt Rubik (300–900) för läsbar stationsinformation, etiketter, menyer, knappar och löptext. Använd tabulära siffror där det behövs, inte ett tredje monospace-typsnitt. Båda levereras som lokala variabla fontfiler med SIL OFL 1.1 i `public/fonts/`; inga externa fonttjänster vid körning. Å, Ä och Ö ska fungera i båda.
 - En neutral, landskapskompatibel palett. Tidigare oliv-/elfenbenspalett är en möjlig utgångspunkt, inte en fast stilregel. Bevara befintlig SNR-semantik och paketmodellernas färger.
 - Anpassa text och tryckytor till TV-avstånd och smartboard. Testa ljus och mörk terräng, olika upplösningar, tangentbord, touch och `prefers-reduced-motion`. Normal text ska ha minst 4,5:1 kontrast där den renderas mot sin definierade bakgrund.
 - UI får inte vara ett eget visuellt skådespel. Rörelse i gränssnittet begränsas till korta funktionella övergångar; radiotrafik och kameraregissering står för upplevelsen.

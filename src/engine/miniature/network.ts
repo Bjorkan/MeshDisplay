@@ -707,6 +707,12 @@ export class MiniatureNetwork {
     return placement.node.id
   }
 
+  invalidateTypography() {
+    // Re-measure cached bubble bounds when the local fonts finish loading.
+    this.bubbleScale = 0
+    this.invalidate()
+  }
+
   pick(x: number, y: number, width: number, height: number) {
     let best: string | null = null
     let distance = 24 ** 2

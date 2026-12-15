@@ -816,6 +816,10 @@ export function MiniatureScene(props: Props) {
       gesture = false
       changed()
     })
+    const fontsChanged = () => {
+      if (!disposed) network.invalidateTypography()
+    }
+    document.fonts.addEventListener('loadingdone', fontsChanged)
     const resize = new ResizeObserver(() => {
       if (disposed) return
       const width = Math.max(1, element.clientWidth)
@@ -960,6 +964,7 @@ export function MiniatureScene(props: Props) {
       document.removeEventListener('visibilitychange', resetMotionClock)
       motionPreference.removeEventListener('change', resetMotionClock)
       resize.disconnect()
+      document.fonts.removeEventListener('loadingdone', fontsChanged)
       controls.dispose()
       canvas.removeEventListener('wheel', wheel, true)
       canvas.removeEventListener('pointerdown', down, true)

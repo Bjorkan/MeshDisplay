@@ -73,3 +73,7 @@ Download the `meshdisplay-ui` or `meshdisplay-live-ui` artifacts (PNGs, logs and
 The separate **UI regression** workflow runs deterministic browser assertions against local fixtures, including terrain and WebGL recovery, city navigation, terrain seams, voxel sculptures, packet animations and controls. It uploads fixture screenshots, logs and diagnostics separately from live production captures. It does not expose a test mode in the application.
 
 For local screenshots, run the production container normally against Beacon, install browser tooling with `bun install --frozen-lockfile` and `bunx playwright install chromium`, then run `bun run ui:screenshots`. Output defaults to `live-ui-artifacts/`. `UI_BASE_URL` can target another running production deployment. `UI_VIEW_GROUP` selects overview, detail, appearance or all; it is a browser runner setting, not an application setting.
+
+## Typography
+
+MeshDisplay uses exactly two project typefaces: **Pixelify Sans** (400–700, display headings and prominent labels) and **Rubik** (300–900, UI, body text and ordinary labels). The original variable fonts and SIL Open Font License 1.1 texts are vendored in `public/fonts/` and served from the same origin. Vite copies them into the production client output, including the Docker image. No runtime font service, new package dependency or CDN is needed. Both support Swedish Å, Ä and Ö. See [font provenance](public/fonts/README.md) and [design rules](docs/DESIGN.md).

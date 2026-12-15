@@ -597,6 +597,36 @@ try {
     }
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })
+  await scenario('typography', desktop, fixture, async (page) => {
+    const fontRequests = new Set()
+    page.on('request', (request) => {
+      if (request.resourceType() === 'font') fontRequests.add(request.url())
+    })
+    await ready(page, '/?kiosk=false&orbit=false&tour=false', fixture.site.name)
+    const result = await page.evaluate(async () => {
+      const text = 'ÅÄÖ åäö MeshDisplay'
+      const pixel = await document.fonts.load('600 18px "Pixelify Sans"', text)
+      const rubik = await document.fonts.load('400 14px "Rubik"', text)
+      return {
+        body: getComputedStyle(document.body).fontFamily,
+        heading: getComputedStyle(document.querySelector('h1')).fontFamily,
+        button: getComputedStyle(document.querySelector('button')).fontFamily,
+        pixel: pixel.some((face) => face.status === 'loaded'),
+        rubik: rubik.some((face) => face.status === 'loaded'),
+        families: [...document.fonts].map((face) => face.family.replaceAll('"', '').replaceAll("'", '')),
+      }
+    })
+    assert.match(result.body, /^"?Rubik"?$/)
+    assert.match(result.heading, /Pixelify Sans/)
+    assert.match(result.button, /^"?Rubik"?$/)
+    assert.ok(result.pixel && result.rubik, 'Both local faces must load')
+    assert.deepEqual([...new Set(result.families)].sort(), ['Pixelify Sans', 'Rubik'])
+    assert.equal(fontRequests.size, 2)
+    for (const url of fontRequests) {
+      assert.equal(new URL(url).origin, new URL(base).origin)
+      assert.match(new URL(url).pathname, /^\/fonts\/(PixelifySans|Rubik)-Variable\.ttf$/)
+    }
+  })
   await scenario('desktop', desktop, fixture, async (page) => {
     await ready(page, '/?orbit=false&labels=true&traffic=true&kiosk=false', fixture.site.name)
     await page.getByText('CONNECTED', {exact: true}).waitFor()
