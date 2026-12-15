@@ -29,7 +29,11 @@ import {
   type StationAnchorSet,
   type StationAsset,
 } from './stationAssets'
-import {clearStationPlacements, setStationPlacements, type StationPlacement} from './stationPlacement'
+import {
+  clearStationPlacements,
+  setStationPlacements,
+  type StationPlacement,
+} from './stationPlacement'
 
 const MAX_STATIONS = 500
 /** Screen margin in CSS px: nodes outside viewport + margin are markers. */

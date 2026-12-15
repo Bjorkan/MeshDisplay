@@ -25,8 +25,11 @@ export function stationFeatures(
       .slice(0, 500)
       .sort((a, b) => a.id.localeCompare(b.id))
       .flatMap((node) => {
-        if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat)) return []
-        const modelled = representation ? (representation.get(node.id) ?? 'marker') !== 'marker' : false
+        if (node.lon == null || node.lat == null || !validMapCoordinate(node.lon, node.lat))
+          return []
+        const modelled = representation
+          ? (representation.get(node.id) ?? 'marker') !== 'marker'
+          : false
         // Associated observer nodes share their primary's anchor: no second
         // standalone marker, lower label priority so the primary name wins.
         const associated = node.kind === 'observer' && !!node.assoc
