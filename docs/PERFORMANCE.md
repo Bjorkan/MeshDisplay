@@ -90,3 +90,28 @@ The dense-city UI regression now requires real positive elevation and checks
 the actual 512 px drape / 128-cell mesh on the running renderer, before and
 after a scroll zoom. The optional flat switch remains available for A/B
 diagnosis, not as the recommended configuration.
+
+## Experimental Miniature engine
+
+Select Map engine → Miniature (experimental), or use
+`/?engine=miniature&quality=performance&orbit=false`.
+The original MapLibre engine remains the default and is available with
+`engine=native`. Both share the existing camera hash format and snapshot API.
+
+This prototype renders a regional local-Mercator world directly in Three.js.
+It uses one Web Worker and four in-flight requests to decode Terrarium DEMs,
+simplify the surface to a 32 × 32-cell mesh per chunk, paint landuse, woods,
+water, major roads and building footprints onto a static 128 × 128 colour
+bitmap, and extract up to 80 illustrative rectangular buildings per chunk.
+A maximum 25 active chunks and 64 cached chunks limits geometry and memory.
+The previous cover remains visible while a new LOD is loaded; work is deferred
+until a scroll/pan settles. Beyond tile zoom 14, camera zoom is independent
+of tile loading. Station height uses the same triangles that are rendered.
+Stations reuse the existing GLB LOD2 assets; labels and traffic are bounded.
+
+There is no native MapLibre terrain, GPU render-to-texture pass, per-tile
+vector style compilation, hillshade, weather, landmark catalogue or detailed
+building/vegetation module in this mode. This is intentionally a simplified
+miniature, not a fully compatible replacement. Map tiles remain browser-fetched
+with a bounded in-memory cache; server pre-generation / persistent chunk cache
+and adaptive Martini triangulation are future experiments, not implemented.

@@ -10,12 +10,14 @@ import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
 
 const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
+const MiniatureScene = lazy(() => import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})))
 const search = z.object({
   kiosk: z.boolean().catch(false),
   labels: z.boolean().catch(true),
   traffic: z.boolean().catch(true),
   orbit: z.boolean().catch(false),
   quality: qualitySchema.optional().catch(undefined),
+  engine: z.enum(['native', 'miniature']).catch('native'),
   terrain: z.boolean().optional().catch(undefined),
   theme: themeSchema.catch('day'),
   weather: weatherSchema.catch('clear'),
@@ -170,6 +172,7 @@ function Display() {
         {query.isError ? 'Waiting for the local server. Retrying…' : 'Loading network…'}
       </main>
     )
+  const MapScene = prefs.engine === 'miniature' ? MiniatureScene : Scene
   const active = data.siteStats.liveObservers
   const labels: Record<number, string> = {
     0: 'Request',
@@ -198,7 +201,7 @@ function Display() {
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           {effectiveMapConfig ? (
-            <Scene
+            <MapScene
               data={data}
               creditsHost={creditsHost}
               fullscreenHost={fullscreenHost}
@@ -337,6 +340,13 @@ function Display() {
                   ×
                 </button>
               </div>
+              <label>Map engine</label>
+              <select aria-label="Map engine" value={prefs.engine} onChange={(event) =>
+                void navigate({search: (old) => ({...old, engine: event.target.value === 'miniature' ? 'miniature' : 'native'}), replace: true})
+              }>
+                <option value="native">MapLibre</option>
+                <option value="miniature">Miniature (experimental)</option>
+              </select>
               <label>Graphics quality</label>
               <select
                 aria-label="Graphics quality"
@@ -390,8 +400,8 @@ function Display() {
               <label>Illustrative weather</label>
               <select
                 aria-label="Illustrative weather"
-                disabled={effectiveMapConfig?.quality === 'performance'}
-                value={effectiveMapConfig?.quality === 'performance' ? 'clear' : prefs.weather}
+                disabled={prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance'}
+                value={prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance' ? 'clear' : prefs.weather}
                 onChange={(event) =>
                   void navigate({
                     search: (old) => ({...old, weather: weatherSchema.parse(event.target.value)}),
