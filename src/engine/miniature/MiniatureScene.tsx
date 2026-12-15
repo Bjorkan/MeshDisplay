@@ -292,7 +292,7 @@ export function MiniatureScene(props: Props) {
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
       d.cameraFollowing = String(!!following)
-      d.cameraReplay = replayReady ? replay?.kind ?? 'off' : 'off'
+      d.cameraReplay = replayReady ? (replay?.kind ?? 'off') : 'off'
       d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
@@ -402,7 +402,13 @@ export function MiniatureScene(props: Props) {
           gesture)
       )
         finishFollow()
-      if (replay && (!touring || !latest.current.historicalReplays || !latest.current.traffic || latest.current.packetDisplay === 'off')) {
+      if (
+        replay &&
+        (!touring ||
+          !latest.current.historicalReplays ||
+          !latest.current.traffic ||
+          latest.current.packetDisplay === 'off')
+      ) {
         if (flight) cancelFlight()
         finishReplay()
       }
@@ -416,7 +422,12 @@ export function MiniatureScene(props: Props) {
           now - network.followSampledAt <= 250
             ? chooseFollow(network.followSamples, view.data.trafficEvents ?? [], readPose())
             : undefined
-        const stop = director.advance(tourDt, view.data, packet, view.historicalReplays && view.traffic && view.packetDisplay !== 'off')
+        const stop = director.advance(
+          tourDt,
+          view.data,
+          packet,
+          view.historicalReplays && view.traffic && view.packetDisplay !== 'off',
+        )
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
           startFlight(x, z, 650, 'tour')
@@ -536,7 +547,10 @@ export function MiniatureScene(props: Props) {
       if (replay && !flight) {
         if (!replayReady) {
           replayWait += tourDt
-          if (chunks.cameraReady(controls.target.x, controls.target.z, zoom()) && network.startReplay(replay, latest.current.data, config.timeZone)) {
+          if (
+            chunks.cameraReady(controls.target.x, controls.target.z, zoom()) &&
+            network.startReplay(replay, latest.current.data, config.timeZone)
+          ) {
             replayReady = true
             director.replayStarted()
           } else if (replayWait > 5000) finishReplay()

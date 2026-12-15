@@ -12,7 +12,8 @@ const COLOR = '#b7c8ff'
 export function replayFrame(highlight: PacketHighlight, nodes: Node[], frame: Frame) {
   const ids = new Set(highlight.route.flatMap((leg) => [leg.from, leg.to]))
   const observers = new Set(highlight.kind === 'observers' ? highlight.observerIds : [])
-  const points = nodes.filter((n) => (ids.has(n.id) || observers.has(n.id)) && n.lat !== null && n.lon !== null)
+  const points = nodes
+    .filter((n) => (ids.has(n.id) || observers.has(n.id)) && n.lat !== null && n.lon !== null)
     .map((node) => ({id: node.id, xy: local(frame, node.lon!, node.lat!)}))
   if (!points.length || [...ids].some((id) => !points.some((p) => p.id === id))) return
   const x = points.reduce((sum, p) => sum + p.xy[0], 0) / points.length
@@ -48,7 +49,13 @@ export class HistoricalReplay {
   private readonly group = new THREE.Group()
   private readonly route = new THREE.LineSegments(
     new THREE.BufferGeometry(),
-    new THREE.LineBasicMaterial({color: COLOR, transparent: true, opacity: 0.9, fog: false, depthWrite: false}),
+    new THREE.LineBasicMaterial({
+      color: COLOR,
+      transparent: true,
+      opacity: 0.9,
+      fog: false,
+      depthWrite: false,
+    }),
   )
   private readonly packet = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1),
@@ -73,7 +80,11 @@ export class HistoricalReplay {
     host.append(this.caption)
   }
 
-  start(highlight: PacketHighlight, anchor: (id: string) => THREE.Vector3 | undefined, timeZone?: string) {
+  start(
+    highlight: PacketHighlight,
+    anchor: (id: string) => THREE.Vector3 | undefined,
+    timeZone?: string,
+  ) {
     this.stop()
     const curves: THREE.QuadraticBezierCurve3[] = []
     const segments: number[] = []
@@ -92,26 +103,41 @@ export class HistoricalReplay {
     this.route.geometry.dispose()
     this.route.geometry.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3))
     this.route.geometry.computeBoundingSphere()
-    const receivers = highlight.kind === 'observers' ? highlight.observerIds.flatMap((id) => {
-      const p = anchor(id)
-      return p ? [p.x,p.y,p.z] : []
-    }) : []
+    const receivers =
+      highlight.kind === 'observers'
+        ? highlight.observerIds.flatMap((id) => {
+            const p = anchor(id)
+            return p ? [p.x, p.y, p.z] : []
+          })
+        : []
     this.observers.geometry.dispose()
     this.observers.geometry.setAttribute('position', new THREE.Float32BufferAttribute(receivers, 3))
     this.observers.geometry.computeBoundingSphere()
     this.observers.visible = receivers.length > 0
     const title = document.createElement('strong')
-    title.textContent = highlight.kind === 'distance'
-      ? 'Replay · Longest resolved route · ' + highlight.distanceKm.toFixed(1) + ' km'
-      : 'Replay · Most mapped observers · ' + highlight.observerCount
+    title.textContent =
+      highlight.kind === 'distance'
+        ? 'Replay · Longest resolved route · ' + highlight.distanceKm.toFixed(1) + ' km'
+        : 'Replay · Most mapped observers · ' + highlight.observerCount
     const info = document.createElement('span')
-    const date = new Intl.DateTimeFormat(undefined, {dateStyle: 'short', timeStyle: 'short', timeZone: timeZone || undefined}).format(highlight.heardAt)
-    info.textContent = date + ' · Last 24h, ' + (highlight.sampled ? 'retained sample' : 'retained data') +
-      ' · ' + packetAssetName(highlight.payloadType).replace(/^packet_/, '').replace(/_/g, ' ')
+    const date = new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'short',
+      timeStyle: 'short',
+      timeZone: timeZone || undefined,
+    }).format(highlight.heardAt)
+    info.textContent =
+      date +
+      ' · Last 24h, ' +
+      (highlight.sampled ? 'retained sample' : 'retained data') +
+      ' · ' +
+      packetAssetName(highlight.payloadType)
+        .replace(/^packet_/, '')
+        .replace(/_/g, ' ')
     const note = document.createElement('span')
-    note.textContent = highlight.kind === 'observers'
-      ? 'One resolved route; dots mark mapped receivers (' + receivers.length / 3 + ' shown)'
-      : 'Observed contiguous route segment; distance estimated from coordinates'
+    note.textContent =
+      highlight.kind === 'observers'
+        ? 'One resolved route; dots mark mapped receivers (' + receivers.length / 3 + ' shown)'
+        : 'Observed contiguous route segment; distance estimated from coordinates'
     this.caption.replaceChildren(title, info, note)
     this.caption.hidden = false
     this.clock = new ReplayClock(curves.length)
@@ -129,7 +155,14 @@ export class HistoricalReplay {
     }
     this.curves[sample.index].getPointAt(sample.t, this.point)
     this.packet.position.copy(this.point)
-    const size = Math.max(5, Math.min(1000, camera.position.distanceTo(this.point) * 32 * 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1,height)))
+    const size = Math.max(
+      5,
+      Math.min(
+        1000,
+        (camera.position.distanceTo(this.point) * 32 * 2 * Math.tan((camera.fov * Math.PI) / 360)) /
+          Math.max(1, height),
+      ),
+    )
     this.packet.scale.setScalar(size * (0.5 + 0.5 * Math.sin(Math.PI * sample.t)))
     this.packet.visible = sample.moving
     return true

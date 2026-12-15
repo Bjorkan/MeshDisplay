@@ -637,5 +637,9 @@ select:focus-visible {
   z-index: 3;
 }
 .historical-replay strong,
-.historical-replay span { display: block; }
-.historical-replay[hidden] { display: none; }
+.historical-replay span {
+  display: block;
+}
+.historical-replay[hidden] {
+  display: none;
+}

@@ -393,7 +393,11 @@ function Display() {
                   Follow live packets during tours
                 </label>
                 <label>
-                  <input type="checkbox" checked={prefs.historicalReplays} onChange={() => toggle('historicalReplays')} />
+                  <input
+                    type="checkbox"
+                    checked={prefs.historicalReplays}
+                    onChange={() => toggle('historicalReplays')}
+                  />
                   Historical packet highlights (last 24h)
                 </label>
                 <label>World text size</label>

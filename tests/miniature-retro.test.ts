@@ -112,13 +112,23 @@ test('roads and neutral built-up areas have no strong yellow bias', () => {
 })
 
 test('daylight palette keeps neutral structures neutral and vegetation green, not ochre', () => {
-  for (const hex of [RETRO_PALETTE.ground, RETRO_PALETTE.meadow, RETRO_PALETTE.woodland, RETRO_PALETTE.park]) {
+  for (const hex of [
+    RETRO_PALETTE.ground,
+    RETRO_PALETTE.meadow,
+    RETRO_PALETTE.woodland,
+    RETRO_PALETTE.park,
+  ]) {
     const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
     expect(g).toBeGreaterThan(r)
     expect(g).toBeGreaterThan(b)
     expect(b).toBeGreaterThan(r)
   }
-  for (const hex of [BUILDING_COLORS[0], BUILDING_COLORS[1], BUILDING_COLORS[3], RETRO_PALETTE.footprint]) {
+  for (const hex of [
+    BUILDING_COLORS[0],
+    BUILDING_COLORS[1],
+    BUILDING_COLORS[3],
+    RETRO_PALETTE.footprint,
+  ]) {
     const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
     expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(12)
   }

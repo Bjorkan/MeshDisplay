@@ -20,7 +20,12 @@ import {
 import {withinRadius} from '../src/shared/geo'
 import {packetReference} from '../src/shared/packetMetadata'
 import {packetMetadata} from './beacon/packetMetadata'
-import {HIGHLIGHT_ROW_LIMIT, HIGHLIGHT_WINDOW_MS, selectPacketHighlights, type HistoricalObservation} from './packetHighlights'
+import {
+  HIGHLIGHT_ROW_LIMIT,
+  HIGHLIGHT_WINDOW_MS,
+  selectPacketHighlights,
+  type HistoricalObservation,
+} from './packetHighlights'
 import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
 import {aggregateSignals, decorateLinks, type SignalRow, type NeighborRow} from './linkQuality'
 import {config, observerPositions, site} from './config'
@@ -547,19 +552,39 @@ export function liveTrafficEvents(
 
 let highlightCache: {key: string; expires: number; data: Snapshot['highlights']} | undefined
 function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
-  const key = nodes.map((n) => n.id + ':' + n.lat + ':' + n.lon).sort().join(',')
+  const key = nodes
+    .map((n) => n.id + ':' + n.lat + ':' + n.lon)
+    .sort()
+    .join(',')
   if (highlightCache && now < highlightCache.expires)
-    return highlightCache.key === key ? highlightCache.data : highlightCache.data?.filter((item) => item.route.every((leg) => nodes.some((n) => n.id === leg.from) && nodes.some((n) => n.id === leg.to)))
+    return highlightCache.key === key
+      ? highlightCache.data
+      : highlightCache.data?.filter((item) =>
+          item.route.every(
+            (leg) => nodes.some((n) => n.id === leg.from) && nodes.some((n) => n.id === leg.to),
+          ),
+        )
   const ids = new Set(nodes.map((n) => n.id))
-  const rows = db.query<TrafficObservation & HistoricalObservation & {hashSize: number}, [number, number, number]>(
-    `SELECT id,observerId,time,kind,hops,hashSize,senderId,packetHash,resolvedPath,resolvedConfidence
+  const rows = db
+    .query<
+      TrafficObservation & HistoricalObservation & {hashSize: number},
+      [number, number, number]
+    >(
+      `SELECT id,observerId,time,kind,hops,hashSize,senderId,packetHash,resolvedPath,resolvedConfidence
      FROM observations WHERE time>=? AND time<=? ORDER BY time DESC,id DESC LIMIT ?`,
-  ).all(now - HIGHLIGHT_WINDOW_MS, now - 15000, HIGHLIGHT_ROW_LIMIT + 1)
+    )
+    .all(now - HIGHLIGHT_WINDOW_MS, now - 15000, HIGHLIGHT_ROW_LIMIT + 1)
   const sampled = rows.length > HIGHLIGHT_ROW_LIMIT
-  const data = selectPacketHighlights(rows.slice(0, HIGHLIGHT_ROW_LIMIT), nodes, (row) =>
-    row.hops === 0 || [2,3].includes(row.hashSize)
-      ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null)
-      : [], now, sampled)
+  const data = selectPacketHighlights(
+    rows.slice(0, HIGHLIGHT_ROW_LIMIT),
+    nodes,
+    (row) =>
+      row.hops === 0 || [2, 3].includes(row.hashSize)
+        ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null)
+        : [],
+    now,
+    sampled,
+  )
   highlightCache = {key, expires: now + 300000, data}
   return data
 }

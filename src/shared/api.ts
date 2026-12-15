@@ -142,7 +142,10 @@ export const packetHighlightSchema = z.object({
   distanceKm: z.number().nonnegative(),
   observerCount: z.number().int().positive(),
   observerIds: z.array(z.string()).max(24),
-  route: z.array(z.object({from: z.string(), to: z.string()})).min(1).max(24),
+  route: z
+    .array(z.object({from: z.string(), to: z.string()}))
+    .min(1)
+    .max(24),
   sampled: z.boolean(),
 })
 export const snapshotSchema = z.object({

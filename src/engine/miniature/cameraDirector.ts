@@ -71,7 +71,13 @@ export class CameraDirector {
     return !this.pending && !this.followed && this.visits < 3 && this.remaining <= 100
   }
 
-  advance(dt: number, data: Snapshot, packet?: FollowSubject, replayEnabled = false, now = Date.now()): TourStop | undefined {
+  advance(
+    dt: number,
+    data: Snapshot,
+    packet?: FollowSubject,
+    replayEnabled = false,
+    now = Date.now(),
+  ): TourStop | undefined {
     if (this.pending) return undefined
     this.remaining -= Math.min(100, Math.max(0, dt))
     if (this.remaining > 0) return undefined
@@ -152,7 +158,9 @@ export class CameraDirector {
     }
     const ids = new Set(data.nodes.map((node) => node.id))
     const pool = (data.highlights ?? []).filter(
-      (item) => now - item.heardAt >= 15000 && now - item.heardAt <= 86400000 &&
+      (item) =>
+        now - item.heardAt >= 15000 &&
+        now - item.heardAt <= 86400000 &&
         !this.replayed.has(item.packetRef) &&
         item.route.every((leg) => ids.has(leg.from) && ids.has(leg.to)),
     )
