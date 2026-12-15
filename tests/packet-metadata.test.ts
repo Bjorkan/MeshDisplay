@@ -116,9 +116,9 @@ test('Public previews require exact approved channel ID and a unique fresh obser
   expect(cache.publicMessages({...channel, id: 17}, 16, [message], time)).toBe(false)
   expect(cache.publicMessages({...channel, name: 'Private'}, 16, [message], time)).toBe(false)
   expect(cache.publicMessages(channel, 16, [{...message, channelHash: '25'}], time)).toBe(false)
-  expect(cache.publicMessages(channel, 16, [message], time + 16000)).toBe(false)
-  expect(cache.publicMessages(channel, 16, [message], time)).toBe(true)
-  expect(cache.get(ref, time)?.publicMessage?.preview).toBe('Hello')
+  expect(cache.publicMessages(channel, 16, [message], time + 60000)).toBe(false)
+  expect(cache.publicMessages(channel, 16, [message], time + 30000)).toBe(true)
+  expect(cache.get(ref, time + 30000)?.publicMessage?.preview).toBe('Hello')
   expect(
     packetLabel({...leg, payloadType: 5, metadata: cache.get(ref, time)}, () => undefined),
   ).toBe('#Public · Reported name')

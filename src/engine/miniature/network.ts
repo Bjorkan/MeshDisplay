@@ -771,7 +771,6 @@ export class MiniatureNetwork {
       enabled && !replay && settings.packetNames !== false,
       quality,
       subject,
-      settings.publicChat === true,
       textScale,
     )
     const focal = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
@@ -858,8 +857,10 @@ export class MiniatureNetwork {
 
   private chatPanel: HTMLDivElement | undefined
   private chatKey = ''
+  private chatExpiry: ReturnType<typeof setTimeout> | undefined
 
   private positionChat(data: Snapshot, enabled: boolean, avoid: ScreenBox[]) {
+    clearTimeout(this.chatExpiry)
     const messages = enabled
       ? (data.publicMessages ?? [])
           .filter((m) => Date.now() - m.firstHeard >= 0 && Date.now() - m.firstHeard < 60000)
@@ -902,6 +903,10 @@ export class MiniatureNetwork {
       list.scrollTop = list.scrollHeight
     }
     this.chatPanel.hidden = false
+    this.chatExpiry = setTimeout(
+      this.invalidate,
+      Math.max(1, messages[0].firstHeard + 60000 - Date.now()),
+    )
     const r = this.chatPanel.getBoundingClientRect(),
       h = this.host.getBoundingClientRect()
     avoid.push({
@@ -1152,6 +1157,7 @@ export class MiniatureNetwork {
     for (const meshes of this.batches.values()) for (const mesh of meshes) mesh.dispose()
     this.cables.dispose()
     this.replay.dispose()
+    clearTimeout(this.chatExpiry)
     this.chatPanel?.remove()
     this.packetLabels.dispose()
     this.observerAnchors.clear()

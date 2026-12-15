@@ -122,11 +122,18 @@ export class PacketMetadataCache {
         now,
       ),
     )
-    if (ref && event.packet.payloadType === 5 && Math.abs(now - event.observation.heardAt) <= 60000)
-      this.groups.set(ref, {
-        hash: event.packetHash.toLowerCase(),
-        heardAt: Math.min(this.groups.get(ref)?.heardAt ?? Infinity, event.observation.heardAt),
-      })
+    if (event.packet.payloadType === 5)
+      this.observeGroup(event.packetHash, event.observation.heardAt, now)
+  }
+
+  observeGroup(hash: string, heardAt: number, now = Date.now()) {
+    const ref = packetReference(hash, heardAt)
+    if (!ref || now - heardAt < 0 || now - heardAt >= 60000) return
+    if (!this.get(ref, now)) this.put(ref, {updatedAt: now})
+    this.groups.set(ref, {
+      hash: hash.toLowerCase(),
+      heardAt: Math.min(this.groups.get(ref)?.heardAt ?? Infinity, heardAt),
+    })
   }
 
   hasRecentGroups(now = Date.now()) {
@@ -153,7 +160,7 @@ export class PacketMetadataCache {
       const matches = [...this.groups].filter(
         ([, group]) =>
           group.hash === message.packetHash.toLowerCase() &&
-          Math.abs(now - group.heardAt) <= 15000 &&
+          Math.abs(now - group.heardAt) < 60000 &&
           Math.abs(message.sentAt - group.heardAt) <= 15000,
       )
       if (matches.length !== 1) continue

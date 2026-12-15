@@ -780,7 +780,7 @@ function recentPublicMessages(
         region.sql +
         ' ORDER BY time ASC LIMIT 5000',
     )
-    .all(now - 60000, now, ...region.args)
+    .all(now - 90000, now, ...region.args)
   const result = new Map<string, NonNullable<Snapshot['publicMessages']>[number]>()
   for (const row of rows) {
     if (!ids.has(row.observerId)) continue
@@ -799,7 +799,10 @@ function recentPublicMessages(
       preview: metadata.publicMessage.preview,
     })
   }
-  return [...result.values()].sort((a, b) => a.firstHeard - b.firstHeard).slice(-100)
+  return [...result.values()]
+    .filter((message) => now - message.firstHeard < 60000)
+    .sort((a, b) => a.firstHeard - b.firstHeard)
+    .slice(-100)
 }
 export function snapshot(source: Snapshot['source'], cacheQuality = false, scope = ''): Snapshot {
   const displaySite = siteForScope(scope)

@@ -49,7 +49,6 @@ export class PacketLabels {
     enabled: boolean,
     quality: Quality,
     subject?: string,
-    _publicChat = false,
     textScale = 1,
   ) {
     this.candidates.length = 0
@@ -70,7 +69,6 @@ export class PacketLabels {
     const p = this.projected.copy(position).project(this.camera)
     if (p.z < -1 || p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return
     const text = packetLabel(event, (id) => this.names.get(id))
-    const preview = undefined
     const priority =
       Number(!!event.metadata?.sender || !!event.metadata?.recipient) * 2 +
       Number(event.from === this.subject || event.to === this.subject) * 4 +
@@ -79,7 +77,6 @@ export class PacketLabels {
     this.candidates.push({
       ref: event.packetRef ?? event.id,
       text,
-      preview,
       x: ((p.x + 1) * this.width) / 2,
       y: ((1 - p.y) * this.height) / 2 - extent / 2 - 5,
       opacity: Math.min(1, (t - 0.12) / 0.13, (0.88 - t) / 0.13),

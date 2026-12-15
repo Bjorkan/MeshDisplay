@@ -107,11 +107,11 @@ function Display() {
   const query = useQuery({
     queryKey: key,
     enabled: Boolean(scope),
-    queryFn: async ({signal}) => {
-      const r = await fetch('/api/snapshot' + scopeQuery, {signal})
+    queryFn: async ({signal, queryKey}) => {
+      const r = await fetch('/api/snapshot?iata=' + encodeURIComponent(queryKey[1]), {signal})
       if (!r.ok) throw new Error('Snapshot unavailable')
       const next = parseSnapshot(await r.json()) as Snapshot
-      const current = client.getQueryData<Snapshot>(key)
+      const current = client.getQueryData<Snapshot>(queryKey)
       return current && current.generatedAt > next.generatedAt ? current : next
     },
     refetchInterval: live ? 15000 : 5000,

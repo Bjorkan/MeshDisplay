@@ -266,7 +266,7 @@ export function startBeaconSync(
     return {
       state: () => 'unconfigured' as const,
       details,
-      ensureBorders: (_scope: string) => {},
+      ensureBorders: () => {},
       stop: async () => {},
     }
   }
@@ -752,6 +752,8 @@ export function startBeaconSync(
       }
       if (rows.length) {
         insertObservations(rows)
+        for (const row of rows)
+          if (row.kind === 5) packetMetadata.observeGroup(row.packetHash, row.time)
         upsertPackets([
           packetRow(
             s,
