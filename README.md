@@ -35,6 +35,10 @@ Packet names come from confidently resolved Beacon identities, not the intermedi
 
 Presentation defaults to `theme=auto`; Explore retains its daylight default. Explicit `theme=day` and `theme=night` lock the lighting. Set `SITE_TIME_ZONE` to an IANA zone such as `Europe/Stockholm` for the displayed site; an empty value uses the browser's local clock. Auto uses an illustrative local-time dawn (06–08) and dusk (18–20), not measured weather or astronomical sunrise. Lighting and fog blend without rebuilding terrain or resetting traffic.
 
+## Neighborhood shots
+
+Once per tour cycle, after two station visits, the director can frame a compact group of three to eight real nearby station positions. Associated observers and co-located models do not count as separate positions. The shot uses the existing terrain-gated flight and viewport-aware framing; if there is no suitable group it continues to individual stations. No synthetic links or stations are added.
+
 ## Packet-follow shots and TV text
 
 Automatic tours may follow a visible live packet with a known consecutive hop, at most once per regional tour cycle and for at most 6.6 seconds. No new terrain requests are made for these short shots; the camera stays at its current range and returns to a normal tour if the route ends or the view becomes unsafe. Disable with `packetFollow=false`. World text defaults to 150% in Presentation and 100% in Explore; set `textScale=1`, `1.5` or `2` to lock it. Larger labels share the same bounded overlay layout and do not reload the scene.

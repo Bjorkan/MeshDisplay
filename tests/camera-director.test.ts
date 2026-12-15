@@ -88,3 +88,23 @@ test('a packet shot is opportunistic, bounded to once per tour cycle, and return
   for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject)
   expect(stop).toMatchObject({kind: 'station', nodeId: 'a'})
 })
+
+test('a compact neighborhood is shown once between individual station stops', () => {
+  const d = new CameraDirector()
+  const snapshot = data([
+    node('a', 'repeater'),
+    {...node('b', 'room'), lon: 14.21},
+    {...node('c', 'observer'), lat: 57.705},
+  ])
+  expect(next(d, snapshot)).toMatchObject({kind: 'station', nodeId: 'a'})
+  d.complete(true)
+  expect(next(d, snapshot)).toMatchObject({kind: 'station', nodeId: 'b'})
+  d.complete(true)
+  expect(next(d, snapshot)).toMatchObject({kind: 'neighborhood'})
+  d.complete(true)
+  expect(d.state).toBe('neighborhood')
+  expect(d.subject).toBeUndefined()
+  expect(next(d, snapshot)).toMatchObject({kind: 'station', nodeId: 'c'})
+  d.complete(true)
+  expect(next(d, snapshot)).toEqual({kind: 'overview'})
+})

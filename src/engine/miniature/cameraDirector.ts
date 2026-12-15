@@ -1,5 +1,6 @@
 import type {Node, Snapshot} from '../../shared/types'
 import type {FollowSubject} from './packetFollow'
+import {chooseNeighborhood, type Neighborhood} from './neighborhood'
 
 const KINDS = ['repeater', 'room', 'observer', 'companion'] as const
 const INTRO_MS = 12000
@@ -11,8 +12,9 @@ export type TourStop =
   | {kind: 'overview'}
   | {kind: 'station'; nodeId: string; lon: number; lat: number}
   | {kind: 'packet'; subject: FollowSubject}
+  | ({kind: 'neighborhood'} & Neighborhood)
 
-export type DirectorState = 'overview' | 'flight' | 'showcase' | 'rest' | 'packet-follow'
+export type DirectorState = 'overview' | 'flight' | 'showcase' | 'rest' | 'packet-follow' | 'neighborhood'
 
 function family(node: Node) {
   return node.kind === 'room_server' ? 'room' : node.kind
@@ -39,6 +41,8 @@ export class CameraDirector {
   private pending: TourStop | undefined
   private visits = 0
   private followed = false
+  private neighborhoodShown = false
+  private lastStation: string | undefined
   private kindIndex = 0
   private order = 0
   private readonly visited = new Map<string, number>()
@@ -50,6 +54,8 @@ export class CameraDirector {
     this.pending = undefined
     this.visits = 0
     this.followed = false
+    this.neighborhoodShown = false
+    this.lastStation = undefined
     this.kindIndex = 0
     this.order = 0
     this.visited.clear()
@@ -67,12 +73,18 @@ export class CameraDirector {
     if (this.visits >= 3) {
       this.visits = 0
       this.followed = false
+      this.neighborhoodShown = false
       stop = {kind: 'overview'}
     } else if (packet && !this.followed) {
       this.followed = true
       stop = {kind: 'packet', subject: packet}
     } else {
-      stop = this.choose(data)
+      if (this.visits >= 2 && !this.neighborhoodShown) {
+        this.neighborhoodShown = true
+        const cluster = chooseNeighborhood(data.nodes, this.lastStation)
+        if (cluster) stop = {kind: 'neighborhood', ...cluster}
+      }
+      stop ??= this.choose(data)
     }
     if (!stop) {
       this.state = 'rest'
@@ -102,13 +114,17 @@ export class CameraDirector {
       this.remaining = REST_MS
       return
     }
-    if (stop.kind === 'overview') {
+    if (stop.kind === 'neighborhood') {
+      this.state = 'neighborhood'
+      this.remaining = SHOWCASE_MS
+    } else if (stop.kind === 'overview') {
       this.state = 'overview'
       this.remaining = OVERVIEW_MS
     } else {
       this.visited.set(stop.nodeId, ++this.order)
       this.visits++
       this.subject = stop.nodeId
+      this.lastStation = stop.nodeId
       this.state = 'showcase'
       this.remaining = SHOWCASE_MS
     }

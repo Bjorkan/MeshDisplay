@@ -10,6 +10,7 @@ import {stationGeometrySignature} from '../map/performance'
 import {StationPresentation} from './stationPresentation'
 import {CameraController, CameraFlight, cameraPosition, type CameraPose} from './cameraController'
 import {CameraDirector} from './cameraDirector'
+import {neighborhoodRange} from './neighborhood'
 import {chooseFollow, PacketFollow} from './packetFollow'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
@@ -409,6 +410,9 @@ export function MiniatureScene(props: Props) {
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
           startFlight(x, z, 650, 'tour')
+        } else if (stop?.kind === 'neighborhood') {
+          const [x, z] = local(frame, stop.lon, stop.lat)
+          startFlight(x, z, neighborhoodRange(stop.radiusM, camera.fov, camera.aspect), 'tour')
         } else if (stop?.kind === 'packet') {
           targetHeight = undefined
           cameraController.interrupt()
@@ -523,7 +527,7 @@ export function MiniatureScene(props: Props) {
         const sample = cameraController.orbit(
           now,
           touring
-            ? director.state === 'showcase' || director.state === 'overview'
+            ? director.state === 'showcase' || director.state === 'overview' || director.state === 'neighborhood'
             : latest.current.orbit && !orbitBlocked,
         )
         orbiting = sample.needsFrame
