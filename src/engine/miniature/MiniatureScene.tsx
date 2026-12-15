@@ -8,7 +8,7 @@ import type {Snapshot} from '../../shared/types'
 import type {PacketPresentation} from '../../shared/packetModels'
 import {stationGeometrySignature} from '../map/performance'
 import {StationPresentation} from './stationPresentation'
-import {CameraController} from './cameraController'
+import {CameraController, CameraFlight, cameraPosition, type CameraPose} from './cameraController'
 import {STATION_WORLD_HEIGHT_M, STATION_FOCUS_SCALE} from '../map/stationModelCatalogue'
 import {clamp, frameAt, geographic, local, DRAPE, GRID} from './geometry'
 import {MiniatureChunks} from './chunks'
@@ -152,6 +152,9 @@ export function MiniatureScene(props: Props) {
     let lastOrbit = latest.current.orbit
     let orbitBlocked = false
     let orbiting = false
+    let flight: CameraFlight | undefined
+    let flightKind: 'manual' | 'tour' = 'manual'
+    let lastFlightRequest = -Infinity
     let lastPresentationFrame = -Infinity
 
     function rangeFor(zoom: number) {
@@ -190,6 +193,24 @@ export function MiniatureScene(props: Props) {
       controls.update()
       camera.updateMatrixWorld()
     }
+    function readPose(): CameraPose {
+      return {
+        x: controls.target.x,
+        y: controls.target.y,
+        z: controls.target.z,
+        range: camera.position.distanceTo(controls.target),
+        bearing: controls.getAzimuthalAngle(),
+        pitch: controls.getPolarAngle(),
+      }
+    }
+    function applyPose(pose: CameraPose) {
+      const position = cameraPosition(pose)
+      adjusting = true
+      controls.target.set(pose.x, pose.y, pose.z)
+      camera.position.set(position.x, position.y, position.z)
+      controls.update()
+      adjusting = false
+    }
     limits()
     const start = bookmark(latest.current.data.site)
     const [startX, startZ] = local(frame, start.lon, start.lat)
@@ -208,7 +229,7 @@ export function MiniatureScene(props: Props) {
       scene,
       () => {
         const y = chunks.height(controls.target.x, controls.target.z)
-        if (y !== null) {
+        if (y !== null && !flight) {
           targetHeight = y
         }
         needsNetwork = true
@@ -244,6 +265,7 @@ export function MiniatureScene(props: Props) {
       d.quality = config.quality
       d.theme = latest.current.appearance.theme
       d.labelMode = latest.current.labels ? 'names' : 'dots'
+      d.cameraFlight = flight?.phase ?? 'idle'
       d.cameraOrbit = String(orbiting)
       d.cameraBearing = ((controls.getAzimuthalAngle() * 180) / Math.PI).toFixed(4)
       d.cameraZoom = zoom().toFixed(3)
@@ -321,9 +343,54 @@ export function MiniatureScene(props: Props) {
         if (done) targetHeight = undefined
         else invalidate()
       }
+      if (flight && !document.hidden) {
+        const previous = readPose()
+        const pose = flight.advance(now, (candidate, phase) => {
+          // Camera moves are not manual gestures: allow the chunk worker to
+          // commit covers during a flight, and leave the old cover until ready.
+          if (now - lastFlightRequest >= 120) {
+            lastFlightRequest = now
+            chunks.request(candidate.x, candidate.z, zoom(candidate.range))
+          }
+          if (phase === 'approach' && candidate.range <= 1100 && !chunks.cameraReady())
+            return null
+          const ground = chunks.cameraHeight(candidate.x, candidate.z)
+          if (ground === null) return null
+          // A modest vertical blend at overview altitude; lift immediately
+          // when needed for clearance rather than flying below new terrain.
+          const y = phase === 'approach' ? ground : Math.max(ground, previous.y + (ground - previous.y) * blend)
+          const next = {...candidate, y}
+          const position = cameraPosition(next)
+          const priorPosition = cameraPosition(previous)
+          // Sample the short swept camera segment. This is a conservative DEM
+          // and model-height margin, not collision detection against every mesh.
+          for (let i = 1; i <= 4; i++) {
+            const t = i / 4
+            const x = priorPosition.x + (position.x - priorPosition.x) * t
+            const z = priorPosition.z + (position.z - priorPosition.z) * t
+            const altitude = chunks.cameraHeight(x, z)
+            if (altitude === null) return null
+            const cameraY = priorPosition.y + (position.y - priorPosition.y) * t
+            // Permit an already-low camera to climb out without getting stuck.
+            const clearance = Math.min(220, Math.max(0, previous.range * Math.cos(previous.pitch) - 1))
+            if (cameraY < altitude + clearance) return null
+          }
+          return next
+        })
+        applyPose(pose)
+        if (flight.outcome) {
+          const arrived = flight.outcome === 'arrived'
+          flight = undefined
+          chunks.request(controls.target.x, controls.target.z, zoom())
+          needsNetwork = true
+          reconcile()
+          if (arrived && flightKind === 'manual') saveBookmark()
+        } else invalidate()
+      }
       // Pure rotation keeps the target, range and tile cover unchanged. Do
       // not route this programmatic update through the manual gesture handler.
       if (
+        flight ||
         moving ||
         gesture ||
         wheelGoal !== undefined ||
@@ -472,7 +539,37 @@ export function MiniatureScene(props: Props) {
       if (!gesture && wheelGoal === undefined) settle = setTimeout(settled, 180)
       invalidate()
     }
+    function cancelFlight() {
+      if (!flight) return
+      flight = undefined
+      chunks.request(controls.target.x, controls.target.z, zoom())
+      needsNetwork = true
+      invalidate()
+    }
+    function startFlight(x: number, z: number, range: number, kind: 'manual' | 'tour') {
+      cancelFlight()
+      clearTimeout(settle)
+      moving = false
+      chunks.setMoving(false)
+      wheelGoal = undefined
+      targetHeight = undefined
+      cameraController.interrupt()
+      const from = readPose()
+      const to = {
+        x,
+        z,
+        y: chunks.cameraHeight(x, z) ?? from.y,
+        range: clamp(range, controls.minDistance, controls.maxDistance),
+        bearing: from.bearing,
+        pitch: (40 * Math.PI) / 180,
+      }
+      flightKind = kind
+      lastFlightRequest = -Infinity
+      flight = new CameraFlight(from, to, controls.maxDistance)
+      invalidate()
+    }
     function interruptOrbit() {
+      cancelFlight()
       cameraController.interrupt()
       orbiting = false
       if (latest.current.orbit && !orbitBlocked) {
@@ -482,6 +579,8 @@ export function MiniatureScene(props: Props) {
       invalidate()
     }
     function resetMotionClock() {
+      flight?.suspend()
+      if (motionPreference.matches) cancelFlight()
       cameraController.interrupt()
       orbiting = false
       invalidate()
@@ -504,7 +603,8 @@ export function MiniatureScene(props: Props) {
       camera.aspect = width / height
       limits()
       renderer.setSize(width, height)
-      changed()
+      if (flight) invalidate()
+      else changed()
     })
     resize.observe(element)
     const canvas = renderer.domElement
@@ -538,6 +638,7 @@ export function MiniatureScene(props: Props) {
     const lost = (event: Event) => {
       event.preventDefault()
       contextLost = true
+      flight?.suspend()
       cameraController.interrupt()
       orbiting = false
       setStatus('fallback')
@@ -545,7 +646,8 @@ export function MiniatureScene(props: Props) {
     const restored = () => {
       contextLost = false
       setStatus(config.terrainEnabled ? 'ready' : 'disabled')
-      settled()
+      if (flight) invalidate()
+      else settled()
     }
     canvas.addEventListener('webglcontextlost', lost)
     canvas.addEventListener('webglcontextrestored', restored)
@@ -568,6 +670,7 @@ export function MiniatureScene(props: Props) {
         invalidate()
       }
       if (selected !== p.selectedId) {
+        cancelFlight()
         selected = p.selectedId
         needsNetwork = true
         const node = p.data.nodes.find((n) => n.id === selected)
@@ -575,15 +678,20 @@ export function MiniatureScene(props: Props) {
           const [x, z] = local(frame, node.lon, node.lat)
           wheelGoal = undefined
           targetHeight = undefined
-          placeCamera(
-            x,
-            z,
-            17.5 - Math.log2(STATION_FOCUS_SCALE),
-            start.bearing,
-            40,
-            chunks.height(x, z) ?? 0,
-          )
-          changed()
+          if (motionPreference.matches) {
+            cancelFlight()
+            placeCamera(
+              x,
+              z,
+              17.5 - Math.log2(STATION_FOCUS_SCALE),
+              start.bearing,
+              40,
+              chunks.height(x, z) ?? 0,
+            )
+            changed()
+          } else {
+            startFlight(x, z, 650, 'manual')
+          }
         }
       }
       reconcile()

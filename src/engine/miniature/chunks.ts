@@ -109,6 +109,9 @@ export class MiniatureChunks {
       this.level,
     )
     this.level = tiles[0]?.z
+    // Rotation or small camera steps within one cover need no cache churn.
+    if (tiles.length === this.wanted.size && tiles.every((tile) => this.wanted.has(tileKey(tile))))
+      return
     this.wanted = new Map(
       tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
     )
@@ -331,6 +334,30 @@ export class MiniatureChunks {
       this.cache.get(id)!.data.heights,
       wx * 2 ** level - tile.x,
       wy * 2 ** level - tile.y,
+    )
+  }
+
+  /** Camera safety requires real DEM, not the flat fallback used for rendering.
+   * Disabled terrain is an explicit flat world; missing enabled DEM is unknown. */
+  cameraHeight(x: number, z: number): number | null {
+    if (!this.options.demUrl) return 0
+    const key = this.active.values().next().value
+    if (!key) return null
+    const level = this.cache.get(key)!.data.tile.z
+    const tile = tileAt(this.frame.x + x / this.frame.metres, this.frame.y + z / this.frame.metres, level)
+    const id = tileKey(tile)
+    if (!this.active.has(id) || !this.cache.get(id)?.data.elevationReady) return null
+    return this.height(x, z)
+  }
+
+  /** Don't begin a close shot while the destination cover is still loading. */
+  cameraReady() {
+    return (
+      this.wanted.size > 0 &&
+      !this.outgoing.size &&
+      [...this.wanted.keys()].every(
+        (key) => this.active.has(key) && (!this.options.demUrl || this.cache.get(key)?.data.elevationReady),
+      )
     )
   }
 

@@ -30,3 +30,106 @@ export class CameraController {
     return {radians, needsFrame: enabled || this.velocity > 1e-8}
   }
 }
+
+// Pose uses local metres and radians, with Three.js spherical bearing.
+export type CameraPose = {
+  x: number
+  y: number
+  z: number
+  range: number
+  bearing: number
+  pitch: number
+}
+
+export type FlightPhase = 'lift' | 'travel' | 'approach'
+
+type FlightLeg = {phase: FlightPhase; to: CameraPose; duration: number}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const smooth = (t: number) => t * t * t * (10 + t * (-15 + t * 6))
+
+export function cameraPosition(pose: CameraPose) {
+  const horizontal = Math.sin(pose.pitch) * pose.range
+  return {
+    x: pose.x + Math.sin(pose.bearing) * horizontal,
+    y: pose.y + Math.cos(pose.pitch) * pose.range,
+    z: pose.z + Math.cos(pose.bearing) * horizontal,
+  }
+}
+
+export function interpolatePose(from: CameraPose, to: CameraPose, progress: number): CameraPose {
+  const t = smooth(Math.max(0, Math.min(1, progress)))
+  const turn = Math.atan2(Math.sin(to.bearing - from.bearing), Math.cos(to.bearing - from.bearing))
+  return {
+    x: mix(from.x, to.x, t),
+    y: mix(from.y, to.y, t),
+    z: mix(from.z, to.z, t),
+    range: Math.exp(mix(Math.log(from.range), Math.log(to.range), t)),
+    bearing: from.bearing + turn * t,
+    pitch: mix(from.pitch, to.pitch, t),
+  }
+}
+
+/** Fly at a broad scale between areas, then descend around a fixed target.
+ * Each phase can be held by the terrain gate without advancing its clock. */
+export class CameraFlight {
+  private readonly legs: FlightLeg[]
+  private from: CameraPose
+  private index = 0
+  private elapsed = 0
+  private lastAt: number | undefined
+  private blockedAt: number | undefined
+  pose: CameraPose
+  outcome: 'arrived' | 'blocked' | undefined
+
+  constructor(from: CameraPose, to: CameraPose, maxRange: number) {
+    this.from = this.pose = {...from}
+    const distance = Math.hypot(to.x - from.x, to.z - from.z)
+    const transitRange = Math.min(maxRange, Math.max(from.range, to.range, distance * 1.2, 1200))
+    const lift = {...from, range: transitRange, pitch: 30 * DEG}
+    const travel = {...to, range: transitRange, pitch: lift.pitch}
+    this.legs = [
+      {phase: 'lift', to: lift, duration: Math.min(2400, 900 + 450 * Math.abs(Math.log(transitRange / from.range)))},
+      {phase: 'travel', to: travel, duration: Math.min(6000, 1200 + distance / 12)},
+      {phase: 'approach', to, duration: Math.min(3000, 1000 + 500 * Math.abs(Math.log(transitRange / to.range)))},
+    ]
+    if (distance < 150 && Math.max(from.range, to.range) < 1500) {
+      this.legs = [{phase: 'approach', to, duration: 1800}]
+    }
+  }
+
+  get phase() {
+    return this.legs[this.index]?.phase ?? 'approach'
+  }
+
+  suspend() {
+    this.lastAt = undefined
+    this.blockedAt = undefined
+  }
+
+  advance(now: number, accept: (pose: CameraPose, phase: FlightPhase) => CameraPose | null) {
+    if (this.outcome) return this.pose
+    const leg = this.legs[this.index]
+    const raw = this.lastAt === undefined ? 0 : now - this.lastAt
+    this.lastAt = now
+    const dt = raw >= 0 && raw <= SUSPEND_GAP_MS ? Math.min(MAX_FRAME_MS, raw) : 0
+    const elapsed = Math.min(leg.duration, this.elapsed + dt)
+    const proposed = interpolatePose(this.from, leg.to, elapsed / leg.duration)
+    const accepted = accept(proposed, leg.phase)
+    if (!accepted) {
+      this.blockedAt ??= now
+      if (now - this.blockedAt >= 15000) this.outcome = 'blocked'
+      return this.pose
+    }
+    this.blockedAt = undefined
+    this.elapsed = elapsed
+    this.pose = accepted
+    if (elapsed === leg.duration) {
+      this.from = accepted
+      this.elapsed = 0
+      this.index++
+      if (this.index === this.legs.length) this.outcome = 'arrived'
+    }
+    return this.pose
+  }
+}

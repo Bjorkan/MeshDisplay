@@ -95,7 +95,7 @@ async function scenario(name, viewport, snapshot, run) {
     viewport,
     deviceScaleFactor: 1,
     reducedMotion:
-      name === 'miniature-city-pan' || name.startsWith('retro-assets-')
+      name === 'miniature-city-pan' || name === 'continuous-orbit' || name === 'smooth-focus' || name.startsWith('retro-assets-')
         ? 'no-preference'
         : 'reduce',
   })
@@ -643,6 +643,7 @@ try {
     await page.waitForFunction(
       () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'true',
     )
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     const bearing = Number(await host.getAttribute('data-camera-bearing'))
     const range = Number(await host.getAttribute('data-camera-range'))
     const bookmark = new URL(page.url()).hash
@@ -660,6 +661,31 @@ try {
       () => document.querySelector('.map-host')?.dataset.cameraOrbit === 'false',
     )
     await page.waitForFunction(() => new URL(location.href).searchParams.get('orbit') === 'false')
+  })
+  await scenario('smooth-focus', desktop, fixture, async (page) => {
+    await ready(page, '/?orbit=false#map=14/57.782/14.162/-28/40', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
+    const host = page.locator('.map-host')
+    const range = Number(await host.getAttribute('data-camera-range'))
+    await page.getByRole('combobox', {name: 'Select station'}).selectOption(ids[0])
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraFlight !== 'idle',
+      undefined,
+      {timeout: 10000},
+    )
+    await page.waitForFunction(
+      (start) => {
+        const d = document.querySelector('.map-host')?.dataset
+        return d?.cameraFlight !== 'idle' && Number(d?.cameraRange) < start * 0.9
+      },
+      range,
+      {timeout: 25000},
+    )
+    await page.mouse.move(desktop.width / 2, desktop.height / 2)
+    await page.mouse.wheel(0, -100)
+    await page.waitForFunction(
+      () => document.querySelector('.map-host')?.dataset.cameraFlight === 'idle',
+    )
   })
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(
