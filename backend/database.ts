@@ -26,6 +26,7 @@ import {
   selectPacketHighlights,
   type HistoricalObservation,
 } from './packetHighlights'
+import {highlightProvider, preferBeaconHighlights} from './beacon/highlightProvider'
 import {QUALITY_WINDOW_MS} from '../src/shared/linkQuality'
 import {aggregateSignals, decorateLinks, type SignalRow, type NeighborRow} from './linkQuality'
 import {config, observerPositions, site} from './config'
@@ -551,7 +552,7 @@ export function liveTrafficEvents(
 }
 
 let highlightCache: {key: string; expires: number; data: Snapshot['highlights']} | undefined
-function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
+function localPacketHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
   const key = nodes
     .map((n) => n.id + ':' + n.lat + ':' + n.lon)
     .sort()
@@ -587,6 +588,26 @@ function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: n
   )
   highlightCache = {key, expires: now + 300000, data}
   return data
+}
+
+let upstreamHighlightCache: {batch: ReturnType<typeof highlightProvider.get>; key: string; expires: number; data: NonNullable<Snapshot['highlights']>} | undefined
+function packetHighlights(nodes: Node[], nodeByUuid: Map<string, string>, now: number) {
+  const batch = highlightProvider.get(now)
+  const key = nodes.map((node) => node.id + ':' + node.lat + ':' + node.lon).sort().join(',')
+  let primary: NonNullable<Snapshot['highlights']> = []
+  if (batch) {
+    if (upstreamHighlightCache?.batch === batch && upstreamHighlightCache.key === key && now < upstreamHighlightCache.expires)
+      primary = upstreamHighlightCache.data
+    else {
+      const ids = new Set(nodes.map((node) => node.id))
+      primary = selectPacketHighlights(batch.rows, nodes, (row) =>
+        row.hops >= 0 ? observationLegs(row, ids, (uuid) => nodeByUuid.get(uuid) ?? null) : [], now, true)
+      upstreamHighlightCache = {batch, key, expires: now + 300000, data: primary}
+    }
+    primary = primary.filter((item) => now - item.heardAt <= HIGHLIGHT_WINDOW_MS)
+  }
+  const fallback = primary.length === 2 ? [] : localPacketHighlights(nodes, nodeByUuid, now) ?? []
+  return preferBeaconHighlights(primary, fallback).filter((item) => now - item.heardAt <= HIGHLIGHT_WINDOW_MS)
 }
 
 export function snapshot(source: Snapshot['source'], cacheQuality = false): Snapshot {
@@ -777,6 +798,7 @@ export function snapshot(source: Snapshot['source'], cacheQuality = false): Snap
     links: presentation.links,
     trafficEvents: trafficEvents.sort((a, b) => a.heardAt - b.heardAt),
     highlights: packetHighlights(nodes, nodeByUuid, now),
+    directorSubjects: highlightProvider.get(now)?.subjects.filter((subject) => ids.has(subject.nodeId)),
     qualityLinks: presentation.qualityLinks,
     packets,
     siteStats: {

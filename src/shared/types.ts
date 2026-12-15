@@ -117,7 +117,11 @@ export type PacketHighlight = {
   observerIds: string[]
   route: {from: string; to: string}[]
   sampled: boolean
+  source?: 'beacon' | 'sqlite'
 }
+
+/** Ranked upstream activity, not a local RF transmission counter. */
+export type DirectorSubject = {nodeId: string; kind: 'node' | 'observer'; observations: number}
 
 export type Snapshot = {
   version: number
@@ -129,6 +133,7 @@ export type Snapshot = {
   links: Link[]
   trafficEvents?: TrafficEvent[]
   highlights?: PacketHighlight[]
+  directorSubjects?: DirectorSubject[]
   /** Client-only live delivery clock, separate from snapshot generation. */
   trafficGeneratedAt?: number
   qualityLinks?: Link[]

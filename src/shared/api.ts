@@ -147,6 +147,7 @@ export const packetHighlightSchema = z.object({
     .min(1)
     .max(24),
   sampled: z.boolean(),
+  source: z.enum(['beacon', 'sqlite']).optional(),
 })
 export const snapshotSchema = z.object({
   version: z.literal(SNAPSHOT_VERSION),
@@ -158,6 +159,7 @@ export const snapshotSchema = z.object({
   links: z.array(linkSchema),
   trafficEvents: z.array(trafficEventSchema).max(MAX_TRAFFIC_EVENTS).optional(),
   highlights: z.array(packetHighlightSchema).max(2).optional(),
+  directorSubjects: z.array(z.object({nodeId: z.string(), kind: z.enum(['node', 'observer']), observations: z.number().int().nonnegative()})).max(40).optional(),
   qualityLinks: z.array(linkSchema).optional(),
   packets: z.array(logicalPacketSchema),
   siteStats: siteStatsSchema,

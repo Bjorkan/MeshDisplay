@@ -180,6 +180,9 @@ export class CameraDirector {
     for (const event of data.trafficEvents ?? []) {
       for (const id of [event.from, event.to]) activity.set(id, (activity.get(id) ?? 0) + 1)
     }
+    const upstreamActivity = new Map<string, number>()
+    for (const subject of data.directorSubjects ?? [])
+      upstreamActivity.set(subject.nodeId, Math.max(upstreamActivity.get(subject.nodeId) ?? 0, subject.observations))
     const candidates = data.nodes.flatMap((node) => {
       // Associated observers use their verified primary position, not a
       // fabricated independent geographical location.
@@ -194,6 +197,7 @@ export class CameraDirector {
       pool.sort(
         (a, b) =>
           (this.visited.get(a.node.id) ?? 0) - (this.visited.get(b.node.id) ?? 0) ||
+          (upstreamActivity.get(b.node.id) ?? 0) - (upstreamActivity.get(a.node.id) ?? 0) ||
           (activity.get(b.node.id) ?? 0) - (activity.get(a.node.id) ?? 0) ||
           a.node.id.localeCompare(b.node.id),
       )
