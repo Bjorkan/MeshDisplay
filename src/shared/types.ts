@@ -41,7 +41,7 @@ export type Link = {
   from: string
   to: string
   time: number
-  confidence: 'inferred' | 'direct-advert' | 'neighbor-report'
+  confidence: 'inferred' | 'direct-advert'
 }
 /**
  * One logical radio packet correlated across observers. Receptions that

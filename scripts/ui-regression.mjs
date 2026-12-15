@@ -53,7 +53,7 @@ const fixture = {
   links: [
     [0, 2, 'direct-advert'],
     [1, 2, 'inferred'],
-    [3, 2, 'neighbor-report'],
+    [3, 2, 'inferred'],
     [4, 2, 'inferred'],
     [5, 2, 'direct-advert'],
   ].map(([from, to, confidence], i) => ({

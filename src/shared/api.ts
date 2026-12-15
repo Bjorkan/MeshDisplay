@@ -11,6 +11,13 @@ import {z} from 'zod'
  */
 export const SNAPSHOT_VERSION = 2
 
+/**
+ * Link lifetime in milliseconds. Arches are drawn from packet observations
+ * whose per-hop path hash is 2 or 3 bytes and fade out over this window;
+ * 1-byte hashes are ambiguous by construction and never draw.
+ */
+export const LINK_WINDOW_MS = 5 * 60 * 1000
+
 const siteSchema = z.object({
   name: z.string(),
   lat: z.number(),
@@ -53,7 +60,7 @@ const linkSchema = z.object({
   from: z.string(),
   to: z.string(),
   time: z.number(),
-  confidence: z.enum(['inferred', 'direct-advert', 'neighbor-report']),
+  confidence: z.enum(['inferred', 'direct-advert']),
 })
 const logicalPacketSchema = z.object({
   id: z.string(),

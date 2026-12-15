@@ -3,6 +3,7 @@ import type {Map as LibreMap} from 'maplibre-gl'
 import * as THREE from 'three'
 import {renderedElevation, terrainAnchor, validMapCoordinate} from '../geo/mapElevation'
 import type {Snapshot} from '../../shared/types'
+import {LINK_WINDOW_MS} from '../../shared/api'
 import {localFrame} from '../geo/mapFrame'
 import {symbolHeight} from './symbolHeight'
 import type {MapConfig} from '../../shared/mapConfig'
@@ -24,19 +25,11 @@ export function stationLayer(
   root.add(objects)
   const pulseGeometry = new THREE.SphereGeometry(0.15, 8, 6)
   const selectedMaterial = new THREE.MeshBasicMaterial({color: '#ffffff'})
-  const linkMaterials = {
-    'direct-advert': new THREE.MeshBasicMaterial({
-      color: '#70e9ff',
-      transparent: true,
-      opacity: 0.9,
-    }),
-    inferred: new THREE.MeshBasicMaterial({color: '#ffd084', transparent: true, opacity: 0.9}),
-    'neighbor-report': new THREE.MeshBasicMaterial({
-      color: '#dfb1ff',
-      transparent: true,
-      opacity: 0.85,
-    }),
-  }
+  const linkColors = {
+    'direct-advert': '#70e9ff',
+    inferred: '#ffd084',
+  } as const
+  const linkBaseOpacity = 0.9
   let map: LibreMap | undefined
   let signature = ''
   let lastSample = -Infinity
@@ -47,11 +40,13 @@ export function stationLayer(
     dirty = true
   }
   let pulses: {mesh: THREE.Mesh; curve: THREE.QuadraticBezierCurve3; time: number}[] = []
+  const fades: {mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; time: number}[] = []
   const dynamicGeometries: THREE.BufferGeometry[] = []
 
   function clearObjects() {
     objects.clear()
     for (const geometry of dynamicGeometries.splice(0)) geometry.dispose()
+    for (const fade of fades.splice(0)) fade.material.dispose()
     pulses = []
   }
 
@@ -113,16 +108,26 @@ export function stationLayer(
       const a = tops.get(link.from)
       const b = tops.get(link.to)
       if (!a || !b || a.equals(b)) continue
+      // Arches fade out over the link window; a new packet for the same pair
+      // restarts its arch at full opacity.
+      const fade = Math.max(0, 1 - Math.max(0, Date.now() - link.time) / LINK_WINDOW_MS)
+      if (fade <= 0) continue
       const midpoint = a.clone().lerp(b, 0.5)
       midpoint.y += Math.max(size, a.distanceTo(b) * 0.15)
       const curve = new THREE.QuadraticBezierCurve3(a, midpoint, b)
       const geometry = new THREE.TubeGeometry(curve, 32, size * 0.055, 4, false)
       dynamicGeometries.push(geometry)
-      objects.add(new THREE.Mesh(geometry, linkMaterials[link.confidence]))
+      const material = new THREE.MeshBasicMaterial({
+        color: linkColors[link.confidence],
+        transparent: true,
+        opacity: linkBaseOpacity * fade,
+      })
+      const mesh = new THREE.Mesh(geometry, material)
+      objects.add(mesh)
+      fades.push({mesh, material, time: link.time})
       linkCount++
       if (
         !matchMedia('(prefers-reduced-motion: reduce)').matches &&
-        link.confidence !== 'neighbor-report' &&
         Date.now() - link.time < 3500
       ) {
         const mesh = new THREE.Mesh(pulseGeometry, selectedMaterial)
@@ -170,9 +175,16 @@ export function stationLayer(
         mesh.visible = t >= 0 && t <= 1
         if (mesh.visible) curve.getPoint(t, mesh.position)
       }
+      for (const fade of fades) {
+        const opacity =
+          linkBaseOpacity * Math.max(0, 1 - Math.max(0, Date.now() - fade.time) / LINK_WINDOW_MS)
+        fade.material.opacity = opacity
+        fade.mesh.visible = opacity > 0.01
+      }
     },
     frame() {
       if (pulses.some(({time}) => Date.now() >= time && Date.now() - time <= 3500)) return true
+      if (fades.length > 0) return true
       return dirty ? 100 : false
     },
     onRemove() {
@@ -180,8 +192,7 @@ export function stationLayer(
       map?.off('sourcedata', invalidate)
       lastGood.clear()
       clearObjects()
-      for (const resource of [pulseGeometry, selectedMaterial, ...Object.values(linkMaterials)])
-        resource.dispose()
+      for (const resource of [pulseGeometry, selectedMaterial]) resource.dispose()
       root.removeFromParent()
       map = undefined
     },

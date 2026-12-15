@@ -254,7 +254,6 @@ function Display() {
         <div className="legend">
           <span>● Direct advert</span>
           <span>◇ Inferred source relationship</span>
-          <span>— Neighbor report</span>
           <small>
             * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
             observers · Illustrative links

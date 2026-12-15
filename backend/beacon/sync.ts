@@ -7,7 +7,6 @@ import {
   nodeRow,
   observerRow,
   packetRow,
-  replaceNeighbors,
   resolveNodeUuid,
   resolveObserverKey,
   setObserverNode,
@@ -56,13 +55,12 @@ export function lastHopFromPath(pathBytes: string, hashSize: number): string | n
 }
 
 /**
- * The 1-byte path-hash rule: observations whose remaining path uses
- * single-byte hop identifiers are dropped entirely. A 2-hex-char prefix
- * matches hundreds of keys and any attribution from it is a guess.
- * Zero-hop receptions carry no path and are unaffected.
+ * Only 2- and 3-byte path hashes are usable. 1-byte hashes match hundreds of
+ * keys, so anything carrying them is dropped at ingest and never logged —
+ * there is nothing to attribute and nothing to draw from it.
  */
-export function isUsableObservation(hopCount: number, hashSize: number): boolean {
-  return hopCount <= 0 || hashSize > 1
+export function isUsableObservation(_hopCount: number, hashSize: number): boolean {
+  return hashSize > 1
 }
 
 export function adaptWsObservation(
@@ -82,6 +80,7 @@ export function adaptWsObservation(
     kind: e.packet.payloadType,
     route: e.packet.routeType === 2 || e.packet.routeType === 3 ? 'D' : 'F',
     hops,
+    hashSize,
     rssi: e.observation.rssi ?? null,
     snr: e.observation.snr ?? null,
     senderId,
@@ -121,6 +120,7 @@ export function adaptDetailObservation(
     kind,
     route,
     hops,
+    hashSize,
     rssi: o.rssi ?? null,
     snr: o.snr ?? null,
     senderId,
@@ -237,7 +237,6 @@ export function startBeaconSync(
 
   // UUID (Beacon row id) -> public key, seeded from the database on boot.
   const observerKeys = new Map<string, string>()
-  const nodeKeys = new Map<string, string>()
   const pendingObserverEvents: {uuid: string; resolve: (key: string) => void}[] = []
   const resolving = new Map<string, Promise<string | null>>()
 
@@ -397,7 +396,6 @@ export function startBeaconSync(
       const rows = nodes.map(nodeRow)
       upsertNodes(rows)
       for (const n of nodes) {
-        if (n.id && n.publicKey) nodeKeys.set(n.id, n.publicKey.toLowerCase())
         if (n.observerId) {
           try {
             setObserverNode(n.observerId, n.publicKey.toLowerCase(), n.lastSeen)
@@ -405,20 +403,6 @@ export function startBeaconSync(
             // Association is best-effort positioning help, never fatal.
           }
         }
-      }
-      // Neighbor pairs from the opt-in neighborIds (no N+1 detail fetches).
-      for (const n of nodes) {
-        if (!n.neighborIds) continue
-        const self = n.publicKey.toLowerCase()
-        const peers: {id: string; time: number; snr: number | null}[] = []
-        for (const peerUuid of n.neighborIds) {
-          const peer = nodeKeys.get(peerUuid) ?? resolveNodeUuid(peerUuid)
-          if (peer) {
-            nodeKeys.set(peerUuid, peer)
-            peers.push({id: peer, time: n.lastSeen, snr: null})
-          }
-        }
-        replaceNeighbors(self, peers)
       }
       const observers = await client.collectObserverDirectory({
         iatas: iatas.length ? iatas.join(',') : undefined,
@@ -533,7 +517,6 @@ export function startBeaconSync(
       if (stopping) return
       upsertNodes(nodes.map(nodeRow))
       for (const n of nodes) {
-        if (n.id && n.publicKey) nodeKeys.set(n.id, n.publicKey.toLowerCase())
         if (n.observerId) {
           try {
             setObserverNode(n.observerId, n.publicKey.toLowerCase(), n.lastSeen)
@@ -541,20 +524,6 @@ export function startBeaconSync(
             // Association is best-effort positioning help, never fatal.
           }
         }
-      }
-      // Neighbor pairs from the opt-in neighborIds (no N+1 detail fetches).
-      for (const n of nodes) {
-        if (!n.neighborIds) continue
-        const self = n.publicKey.toLowerCase()
-        const peers: {id: string; time: number; snr: number | null}[] = []
-        for (const peerUuid of n.neighborIds) {
-          const peer = nodeKeys.get(peerUuid) ?? resolveNodeUuid(peerUuid)
-          if (peer) {
-            nodeKeys.set(peerUuid, peer)
-            peers.push({id: peer, time: n.lastSeen, snr: null})
-          }
-        }
-        replaceNeighbors(self, peers)
       }
       onChange()
     } catch (e) {

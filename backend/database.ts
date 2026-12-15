@@ -10,7 +10,7 @@ import type {
   Reception,
   Snapshot,
 } from '../src/shared/types'
-import {SNAPSHOT_VERSION} from '../src/shared/api'
+import {SNAPSHOT_VERSION, LINK_WINDOW_MS} from '../src/shared/api'
 import {withinRadius} from '../src/shared/geo'
 import {config, observerPositions, site} from './config'
 import {noteFlushed} from './diagnostics'
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY,uuid TEXT,name TEXT NOT NUL
 CREATE UNIQUE INDEX IF NOT EXISTS nodes_uuid ON nodes(uuid);
 CREATE TABLE IF NOT EXISTS observers(uuid TEXT PRIMARY KEY,publicKey TEXT UNIQUE,name TEXT NOT NULL,region TEXT NOT NULL,lastSeen INTEGER NOT NULL,status TEXT NOT NULL,firmware TEXT);
 CREATE TABLE IF NOT EXISTS packets(hash TEXT PRIMARY KEY,payloadType INTEGER NOT NULL,routeType INTEGER NOT NULL,firstHeard INTEGER NOT NULL,lastHeard INTEGER NOT NULL,obsCount INTEGER NOT NULL,summary TEXT,observers TEXT NOT NULL DEFAULT '[]');
-CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,live INTEGER NOT NULL DEFAULT 0,UNIQUE(packetHash,observerId,time));
+CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,serverId INTEGER,packetHash TEXT NOT NULL,time INTEGER NOT NULL,observerId TEXT NOT NULL,kind INTEGER NOT NULL,route TEXT NOT NULL,hops INTEGER NOT NULL,hashSize INTEGER NOT NULL DEFAULT 0,rssi REAL,snr REAL,senderId TEXT,lastHop TEXT,resolvedSource TEXT,resolvedConfidence TEXT,live INTEGER NOT NULL DEFAULT 0,UNIQUE(packetHash,observerId,time));
 CREATE INDEX IF NOT EXISTS observations_time ON observations(time);
 CREATE INDEX IF NOT EXISTS observations_packet ON observations(packetHash);
 CREATE INDEX IF NOT EXISTS observations_observer ON observations(observerId,time);
@@ -39,6 +39,14 @@ if (
     .some((c) => c.name === 'live')
 ) {
   db.exec('ALTER TABLE observations ADD COLUMN live INTEGER NOT NULL DEFAULT 0')
+}
+if (
+  !db
+    .query<{name: string}, []>('PRAGMA table_info(observations)')
+    .all()
+    .some((c) => c.name === 'hashSize')
+) {
+  db.exec('ALTER TABLE observations ADD COLUMN hashSize INTEGER NOT NULL DEFAULT 0')
 }
 
 const upNode = db.query(
@@ -57,7 +65,7 @@ const findObservation = db.query<{id: number}, [string, string, number]>(
   'SELECT id FROM observations WHERE packetHash=? AND observerId=? AND time=?',
 )
 const insertObservation = db.query(
-  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `INSERT INTO observations(serverId,packetHash,time,observerId,kind,route,hops,hashSize,rssi,snr,senderId,lastHop,resolvedSource,resolvedConfidence,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
    ON CONFLICT(packetHash,observerId,time) DO UPDATE SET
    serverId=coalesce(observations.serverId,excluded.serverId),
    rssi=coalesce(observations.rssi,excluded.rssi),snr=coalesce(observations.snr,excluded.snr),
@@ -65,6 +73,7 @@ const insertObservation = db.query(
    lastHop=coalesce(observations.lastHop,excluded.lastHop),
    resolvedSource=coalesce(excluded.resolvedSource,observations.resolvedSource),
    resolvedConfidence=CASE WHEN observations.resolvedConfidence='conflict' OR (observations.senderId IS NOT NULL AND excluded.senderId IS NOT NULL AND observations.senderId<>excluded.senderId) THEN 'conflict' ELSE coalesce(excluded.resolvedConfidence,observations.resolvedConfidence) END,
+   hashSize=max(observations.hashSize,excluded.hashSize),
    live=max(observations.live,excluded.live)`,
 )
 const upNeighbor = db.query(
@@ -238,6 +247,8 @@ export type ObservationRow = {
   kind: number
   route: string
   hops: number
+  /** Per-hop path hash size in bytes (1, 2 or 3 per the Beacon API). */
+  hashSize: number
   rssi: number | null
   snr: number | null
   senderId: string | null
@@ -265,6 +276,7 @@ export const insertObservations = db.transaction((rows: ObservationRow[]) => {
       r.kind,
       r.route,
       r.hops,
+      r.hashSize,
       r.rssi,
       r.snr,
       r.senderId,
@@ -418,34 +430,46 @@ export function snapshot(source: Snapshot['source']): Snapshot {
     )
     .all(now - 60000)
   const links: Link[] = []
-  for (const r of recent) {
-    if (!ids.has(r.observerId) || now - r.time > 15000) continue
-    // Every drawn link has an identified sender. The sender comes from the
-    // packet's origin key or a single high-confidence resolved source; an
-    // ambiguous or missing attribution shows as a node pulse, never a link.
-    if (r.senderId && r.senderId !== r.observerId && ids.has(r.senderId)) {
-      links.push({
-        id: String(r.id),
-        from: r.senderId,
-        to: r.observerId,
-        time: r.time,
-        confidence: r.kind === 4 && r.hops === 0 ? 'direct-advert' : 'inferred',
-      })
-    }
-  }
-  for (const n of db
-    .query<{observerId: string; peerId: string; time: number}, [number]>(
-      'SELECT observerId,peerId,time FROM neighbors WHERE time>=? ORDER BY time DESC LIMIT 200',
+  // Arches come only from packet observations with 2- or 3-byte path hashes
+  // inside the fade window. 1-byte hashes are ambiguous by construction (the
+  // prefix matches hundreds of keys), and any sender that is not a full key
+  // resolved from an origin pubkey or a single high-confidence source draws
+  // nothing. A link already earned stays until ambiguity strikes: an
+  // observation draws unless an ambiguous or conflicting observation of the
+  // same packet happened at or before it. The ambiguous observation itself
+  // (no sender) and everything after it never draw.
+  // Latest observation per sender/observer pair wins.
+  const FULL_KEY = /^[0-9a-f]{64}$/i
+  const linkCandidates = db
+    .query<Reception, [number, number]>(
+      `SELECT id,observerId,time,kind,route,hops,rssi,snr,senderId,lastHop,packetHash FROM observations o
+       WHERE o.time>=? AND o.hashSize IN (2,3)
+       AND NOT EXISTS (SELECT 1 FROM observations bad
+         WHERE bad.packetHash = o.packetHash AND bad.time >= ?
+         AND bad.time <= o.time AND bad.resolvedConfidence IN ('ambiguous','conflict'))
+       ORDER BY o.time DESC,o.id DESC LIMIT 1000`,
     )
-    .all(now - 300000)) {
-    if (n.observerId !== n.peerId && ids.has(n.observerId) && ids.has(n.peerId))
-      links.push({
-        id: 'nb:' + n.observerId + ':' + n.peerId,
-        from: n.peerId,
-        to: n.observerId,
-        time: n.time,
-        confidence: 'neighbor-report',
-      })
+    .all(now - LINK_WINDOW_MS, now - LINK_WINDOW_MS)
+  const linkedPairs = new Set<string>()
+  for (const r of linkCandidates) {
+    if (
+      !r.senderId ||
+      !FULL_KEY.test(r.senderId) ||
+      r.senderId === r.observerId ||
+      !ids.has(r.observerId) ||
+      !ids.has(r.senderId)
+    )
+      continue
+    const pair = r.senderId + '>' + r.observerId
+    if (linkedPairs.has(pair)) continue
+    linkedPairs.add(pair)
+    links.push({
+      id: String(r.id),
+      from: r.senderId,
+      to: r.observerId,
+      time: r.time,
+      confidence: r.kind === 4 && r.hops === 0 ? 'direct-advert' : 'inferred',
+    })
   }
   const packets = db
     .query<LogicalPacket, [number]>(
