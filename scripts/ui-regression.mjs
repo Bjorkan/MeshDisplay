@@ -631,6 +631,19 @@ try {
       'true',
     )
     await page.locator('.miniature-label:not([hidden])').first().waitFor({timeout: 30000})
+    assert.ok(
+      await page.locator('.miniature-label:not([hidden])').evaluateAll((labels) =>
+        labels.every((label) => {
+          const style = getComputedStyle(label)
+          return (
+            style.maxWidth === 'none' &&
+            style.textOverflow !== 'ellipsis' &&
+            label.scrollWidth <= label.clientWidth
+          )
+        }),
+      ),
+      'Visible node names must never be truncated',
+    )
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     // Overview scale shows lightweight markers for every station; sculptures
     // appear only when their projected extent warrants a GLB LOD.

@@ -959,9 +959,12 @@ export class MiniatureNetwork {
       point.copy(placement.label).project(this.camera)
       const x = ((point.x + 1) * width) / 2
       const y = ((1 - point.y) * height) / 2
-      const half =
-        Math.min(100, Math.max(18, (label.textContent?.length ?? 0) * 3.6 + 4)) * textScale
-      const box = {left: x - half, right: x + half, top: y - 17 * textScale, bottom: y}
+      // Measure the full pixel-font label, including glyphs and padding.
+      // Hidden labels are measured before painting; collision rejection
+      // hides the entire label rather than truncating its name.
+      label.hidden = false
+      const half = label.offsetWidth / 2
+      const box = {left: x - half, right: x + half, top: y - label.offsetHeight, bottom: y}
       let visible =
         point.z >= -1 &&
         point.z <= 1 &&

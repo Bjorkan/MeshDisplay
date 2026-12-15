@@ -719,10 +719,7 @@ function localPacketHighlights(
     const [hash, bucket] = data[index].packetRef.split('@')
     const start = Number(bucket) * 30000
     const complete = db
-      .query<
-        TrafficObservation & HistoricalObservation & {hashSize: number},
-        (number | string)[]
-      >(
+      .query<TrafficObservation & HistoricalObservation & {hashSize: number}, (number | string)[]>(
         `SELECT id,observerId,time,kind,hops,hashSize,senderId,packetHash,resolvedPath,resolvedConfidence
          FROM observations WHERE packetHash=? AND time>=? AND time<? AND observerId IN (${[...ids].map(() => '?').join(',')}) ${region.sql}
          ORDER BY time DESC,id DESC`,

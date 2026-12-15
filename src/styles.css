@@ -625,9 +625,10 @@ select:focus-visible {
 /* World overlays share one scale and use the same dimensions for layout. */
 .miniature-label {
   font-size: calc(11px * var(--world-text-scale, 1));
-  max-width: min(calc(240px * var(--world-text-scale, 1)), 90vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
 }
 .miniature-label[data-selected='true'] {
   font-size: calc(13px * var(--world-text-scale, 1));
@@ -969,7 +970,7 @@ select:focus-visible {
   box-shadow: none;
   padding: 0 2px;
   font-size: calc(12px * var(--world-text-scale, 1));
-  max-width: 200px;
+  max-width: none;
   color: #fff;
   text-shadow:
     -1px -1px 0 #172522,
