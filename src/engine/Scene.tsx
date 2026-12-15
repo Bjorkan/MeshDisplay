@@ -11,6 +11,7 @@ import {
 import {createPortal} from 'react-dom'
 import {
   Map as LibreMap,
+  LngLat,
   AttributionControl,
   FullscreenControl,
   NavigationControl,
@@ -437,15 +438,10 @@ export function Scene(props: Props) {
       !validMapCoordinate(focusLon, focusLat)
     )
       return
-    const zoom = Math.log2(
-      cameraRangeAtZoom(
-        focusLat,
-        map.getContainer().clientHeight,
-        map.getVerticalFieldOfView(),
-        0,
-      ) / 240,
-    )
-    const target = {center: [focusLon, focusLat] as [number, number], zoom, pitch: 55}
+    const destination = new LngLat(focusLon, focusLat)
+    const camera = new LngLat(focusLon, Math.max(-85, focusLat - 0.0016))
+    const ground = map.queryTerrainElevation(destination) ?? 0
+    const target = map.calculateCameraOptionsFromTo(camera, ground + 137, destination, ground)
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) map.jumpTo(target)
     else map.easeTo({...target, duration: 1800})
   }, [selectedId, focusLat, focusLon, loaded])

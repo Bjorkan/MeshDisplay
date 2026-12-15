@@ -18,7 +18,7 @@ export function localFrame(lon: number, lat: number) {
   }
 }
 
-// Distance along the optical axis, with MapLibre's 512-pixel Mercator world at zoom zero.
+// Browser regression diagnostic only; MapLibre solves the actual camera.
 export function cameraRangeAtZoom(
   latitude: number,
   viewportHeight: number,
