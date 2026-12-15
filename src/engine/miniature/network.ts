@@ -19,10 +19,11 @@ import {
   type StationAsset,
 } from '../map/stationAssets'
 import {local, type Frame} from './geometry'
+import {linkHalfWidthLimit, retroLinkGeometry, retroLinkMaterial, RETRO_LINK_TRIANGLES, RETRO_MAX_LINKS} from './trafficGeometry'
 
 type Placement = {node: Node; ground: THREE.Vector3; tip: THREE.Vector3; label: THREE.Vector3}
 type LinkVisual = {
-  line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>
+  beam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   curve: THREE.QuadraticBezierCurve3
   time: number
 }
@@ -37,10 +38,13 @@ export class MiniatureNetwork {
     new THREE.BufferGeometry(),
     new THREE.PointsMaterial({size: 8, sizeAttenuation: false, vertexColors: true}),
   )
+  private readonly pulsePositions = new THREE.Float32BufferAttribute(new Float32Array(RETRO_MAX_LINKS * 3), 3).setUsage(THREE.DynamicDrawUsage)
   private readonly pulse = new THREE.Points(
     new THREE.BufferGeometry(),
-    new THREE.PointsMaterial({size: 7, sizeAttenuation: false, color: '#ffffff'}),
+    new THREE.PointsMaterial({size: 9, sizeAttenuation: false, color: '#fff5cb', depthWrite: false}),
   )
+  private readonly viewportHeight = {value: 1}
+  private readonly pulsePoint = new THREE.Vector3()
   private readonly assets = new Map<StationModelFamily, StationAsset>()
   private readonly requested = new Set<StationModelFamily>()
   private readonly batches = new Map<StationModelFamily, THREE.InstancedMesh[]>()
@@ -65,6 +69,8 @@ export class MiniatureNetwork {
     scene.add(this.group)
     this.markers.frustumCulled = false
     this.pulse.frustumCulled = false
+    this.pulse.geometry.setAttribute('position', this.pulsePositions)
+    this.pulse.geometry.setDrawRange(0, 0)
   }
 
   private asset(family: StationModelFamily) {
@@ -209,7 +215,7 @@ export class MiniatureNetwork {
   private updateLinks(data: Snapshot, enabled: boolean) {
     const keep = new Set<string>()
     const now = Date.now()
-    for (const link of enabled ? data.links.slice(0, 20) : []) {
+    for (const link of enabled ? data.links.slice(0, RETRO_MAX_LINKS) : []) {
       const a = this.placements.get(link.from)?.tip
       const b = this.placements.get(link.to)?.tip
       if (!a || !b || a.equals(b) || now - link.time >= LINK_WINDOW_MS) continue
@@ -225,25 +231,26 @@ export class MiniatureNetwork {
         const mid = a.clone().lerp(b, 0.5)
         mid.y += Math.max(60, a.distanceTo(b) * 0.2)
         const curve = new THREE.QuadraticBezierCurve3(a.clone(), mid, b.clone())
-        const line = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints(curve.getPoints(12)),
-          new THREE.LineBasicMaterial({transparent: true, depthWrite: false}),
+        const maxHalfWidth = linkHalfWidthLimit(a.distanceTo(b))
+        const beam = new THREE.Mesh(
+          retroLinkGeometry(curve, maxHalfWidth),
+          retroLinkMaterial(this.viewportHeight, maxHalfWidth),
         )
-        visual = {line, curve, time: link.time}
-        this.group.add(line)
+        visual = {beam, curve, time: link.time}
+        this.group.add(beam)
         this.visuals.set(key, visual)
       }
       visual.time = link.time
-      visual.line.material.color.set(link.confidence === 'direct-advert' ? '#70e9ff' : '#ffd084')
+      visual.beam.material.color.set(link.confidence === 'direct-advert' ? '#70e9ff' : '#ffd084')
     }
     for (const [key, visual] of this.visuals) if (!keep.has(key)) this.removeLink(key, visual)
     this.animate()
   }
 
   private removeLink(key: string, visual: LinkVisual) {
-    visual.line.removeFromParent()
-    visual.line.geometry.dispose()
-    visual.line.material.dispose()
+    visual.beam.removeFromParent()
+    visual.beam.geometry.dispose()
+    visual.beam.material.dispose()
     this.visuals.delete(key)
   }
 
@@ -251,22 +258,30 @@ export class MiniatureNetwork {
     clearTimeout(this.timer)
     if (this.disposed) return
     const now = Date.now()
-    const pulses: number[] = []
+    let pulses = 0
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     for (const [key, visual] of this.visuals) {
       const age = Math.max(0, now - visual.time)
       if (age >= LINK_WINDOW_MS) {
         this.removeLink(key, visual)
         continue
       }
-      visual.line.material.opacity = 0.9 * (1 - age / LINK_WINDOW_MS)
-      if (age < 3500 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-        pulses.push(...visual.curve.getPoint(age / 3500).toArray())
+      visual.beam.material.opacity = 0.9 * (1 - age / LINK_WINDOW_MS)
+      if (age < 3500 && !reducedMotion) {
+        // Step along the faceted arc, like a moving pixel in a retro game.
+        const t = Math.floor(age / 3500 * 48) / 48
+        visual.curve.getPoint(t, this.pulsePoint)
+        this.pulsePositions.setXYZ(pulses++, this.pulsePoint.x, this.pulsePoint.y, this.pulsePoint.z)
+      }
     }
-    this.pulse.geometry.dispose()
-    this.pulse.geometry = new THREE.BufferGeometry()
-    this.pulse.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pulses, 3))
-    if (this.visuals.size) this.timer = setTimeout(this.animate, pulses.length ? 33 : 250)
+    this.pulsePositions.needsUpdate = true
+    this.pulse.geometry.setDrawRange(0, pulses)
+    if (this.visuals.size) this.timer = setTimeout(this.animate, pulses ? 33 : 250)
     this.invalidate()
+  }
+
+  prepareFrame(height: number) {
+    this.viewportHeight.value = Math.max(1, height)
   }
 
   positionLabels(width: number, height: number) {
@@ -320,6 +335,7 @@ export class MiniatureNetwork {
       stationCount: this.count,
       stationMarkers: this.markers.geometry.getAttribute('position')?.count ?? 0,
       linkCount: this.visuals.size,
+      linkTriangles: this.visuals.size * RETRO_LINK_TRIANGLES,
     }
   }
 

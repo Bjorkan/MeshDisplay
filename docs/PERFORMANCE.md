@@ -151,3 +151,15 @@ uses a 220 ms complementary screen-door fade with depth testing, not
 transparent overlapping terrain. At most two covers are temporarily visible;
 reduced-motion users get an immediate swap. The camera target height eases
 to the new surface. No adaptive mesh or vertex geomorph is introduced.
+
+### Retro traffic beams
+
+Miniature uses capped square-section beams instead of one-pixel WebGL
+lines: 12 faceted arc segments, four faces, 100 triangles per link. A
+small vertex shader adjusts width to approximately four CSS pixels at
+typical viewing distances, bounded by the hop length and a 160 m half-width
+ceiling. Face shades are baked into vertex colours; cyan/amber confidence
+colours and age fading remain. The same 20-link cap and endpoint-keyed
+geometry cache apply. Packet pulses are square points moving in discrete
+steps, backed by one reusable buffer rather than recreated geometry.
+Native MapLibre traffic is unchanged.

@@ -289,7 +289,9 @@ try {
           Number(h.miniatureGabledBuildings) > 0 &&
           h.miniatureStyle === 'retro' &&
           Number(h.stationCount) > 0 &&
-          Number(h.linkCount) > 0
+          Number(h.linkCount) > 0 &&
+          h.linkStyle === 'retro-beam' &&
+          Number(h.linkTriangles) === Number(h.linkCount) * 100
         )
       },
       undefined,

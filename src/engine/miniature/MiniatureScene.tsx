@@ -248,6 +248,8 @@ export function MiniatureScene(props: Props) {
       d.stationCount = String(n.stationCount)
       d.stationMarkers = String(n.stationMarkers)
       d.linkCount = String(n.linkCount)
+      d.linkTriangles = String(n.linkTriangles)
+      d.linkStyle = 'retro-beam'
       d.drawCalls = String(renderer.info.render.calls)
     }
     function render(now: number) {
@@ -296,6 +298,7 @@ export function MiniatureScene(props: Props) {
       }
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
+      network.prepareFrame(element!.clientHeight)
       renderer.render(scene, camera)
       network.positionLabels(element!.clientWidth, element!.clientHeight)
       diagnostics()
