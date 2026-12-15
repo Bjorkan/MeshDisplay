@@ -19,9 +19,12 @@ export function retroLinkGeometry(curve: THREE.QuadraticBezierCurve3, maxHalfWid
     if (right.lengthSq() < 1e-8) right.set(1, 0, 0)
     right.normalize()
     const up = right.clone().cross(tangent).normalize()
-    return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([x, y]) =>
-      right.clone().multiplyScalar(x).addScaledVector(up, y),
-    )
+    return [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ].map(([x, y]) => right.clone().multiplyScalar(x).addScaledVector(up, y))
   })
   const vertex = (ring: number, corner: number, shade: number) => {
     positions.push(...points[ring].toArray())
@@ -41,8 +44,14 @@ export function retroLinkGeometry(curve: THREE.QuadraticBezierCurve3, maxHalfWid
       vertex(i + 1, next, shade)
     }
   }
-  for (const [ring, reverse] of [[0, false], [RETRO_LINK_SEGMENTS, true]] as const) {
-    for (const triangle of [[0, 1, 2], [0, 2, 3]]) {
+  for (const [ring, reverse] of [
+    [0, false],
+    [RETRO_LINK_SEGMENTS, true],
+  ] as const) {
+    for (const triangle of [
+      [0, 1, 2],
+      [0, 2, 3],
+    ]) {
       for (const corner of reverse ? [...triangle].reverse() : triangle) vertex(ring, corner, 0.72)
     }
   }
@@ -67,8 +76,11 @@ export function retroLinkMaterial(viewportHeight: {value: number}, maxHalfWidth:
   material.onBeforeCompile = (shader) => {
     shader.uniforms.retroViewportHeight = viewportHeight
     shader.uniforms.retroMaxHalfWidth = {value: maxHalfWidth}
-    shader.vertexShader = 'attribute vec3 retroOffset;\nuniform float retroViewportHeight;\nuniform float retroMaxHalfWidth;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', `
+    shader.vertexShader =
+      'attribute vec3 retroOffset;\nuniform float retroViewportHeight;\nuniform float retroMaxHalfWidth;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
         #include <begin_vertex>
         float depth = max(0.0, -(modelViewMatrix * vec4(position, 1.0)).z);
         float halfWidth = clamp(
@@ -76,7 +88,8 @@ export function retroLinkMaterial(viewportHeight: {value: number}, maxHalfWidth:
           1.5, retroMaxHalfWidth
         );
         transformed += retroOffset * halfWidth;
-      `)
+      `,
+      )
   }
   material.customProgramCacheKey = () => 'miniature-retro-beam-v1'
   return material

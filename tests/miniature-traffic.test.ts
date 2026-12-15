@@ -1,6 +1,11 @@
 import {expect, test} from 'bun:test'
 import * as THREE from 'three'
-import {linkHalfWidthLimit, retroLinkGeometry, retroLinkMaterial, RETRO_LINK_TRIANGLES} from '../src/engine/miniature/trafficGeometry'
+import {
+  linkHalfWidthLimit,
+  retroLinkGeometry,
+  retroLinkMaterial,
+  RETRO_LINK_TRIANGLES,
+} from '../src/engine/miniature/trafficGeometry'
 
 test('retro beam is a bounded square-section mesh with capped ends and shaded faces', () => {
   const a = new THREE.Vector3(0, 10, 0)
@@ -13,7 +18,9 @@ test('retro beam is a bounded square-section mesh with capped ends and shaded fa
   expect(offsets.count).toBe(positions.count)
   expect(geometry.getAttribute('color').count).toBe(positions.count)
   expect(new THREE.Vector3().fromBufferAttribute(positions, 0).equals(a)).toBe(true)
-  expect(new THREE.Vector3().fromBufferAttribute(positions, positions.count - 1).equals(b)).toBe(true)
+  expect(new THREE.Vector3().fromBufferAttribute(positions, positions.count - 1).equals(b)).toBe(
+    true,
+  )
   for (let i = 0; i < offsets.count; i++) {
     expect(new THREE.Vector3().fromBufferAttribute(offsets, i).length()).toBeCloseTo(Math.SQRT2, 5)
   }
@@ -22,7 +29,11 @@ test('retro beam is a bounded square-section mesh with capped ends and shaded fa
 })
 
 test('vertical links remain finite and thickness is bounded for short and long hops', () => {
-  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(), new THREE.Vector3(0, 40, 0), new THREE.Vector3(0, 100, 0))
+  const curve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(),
+    new THREE.Vector3(0, 40, 0),
+    new THREE.Vector3(0, 100, 0),
+  )
   const geometry = retroLinkGeometry(curve, 6)
   expect([...geometry.getAttribute('retroOffset').array].every(Number.isFinite)).toBe(true)
   expect(linkHalfWidthLimit(1)).toBe(2)

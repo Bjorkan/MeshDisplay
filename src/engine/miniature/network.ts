@@ -19,7 +19,13 @@ import {
   type StationAsset,
 } from '../map/stationAssets'
 import {local, type Frame} from './geometry'
-import {linkHalfWidthLimit, retroLinkGeometry, retroLinkMaterial, RETRO_LINK_TRIANGLES, RETRO_MAX_LINKS} from './trafficGeometry'
+import {
+  linkHalfWidthLimit,
+  retroLinkGeometry,
+  retroLinkMaterial,
+  RETRO_LINK_TRIANGLES,
+  RETRO_MAX_LINKS,
+} from './trafficGeometry'
 
 type Placement = {node: Node; ground: THREE.Vector3; tip: THREE.Vector3; label: THREE.Vector3}
 type LinkVisual = {
@@ -38,10 +44,18 @@ export class MiniatureNetwork {
     new THREE.BufferGeometry(),
     new THREE.PointsMaterial({size: 8, sizeAttenuation: false, vertexColors: true}),
   )
-  private readonly pulsePositions = new THREE.Float32BufferAttribute(new Float32Array(RETRO_MAX_LINKS * 3), 3).setUsage(THREE.DynamicDrawUsage)
+  private readonly pulsePositions = new THREE.Float32BufferAttribute(
+    new Float32Array(RETRO_MAX_LINKS * 3),
+    3,
+  ).setUsage(THREE.DynamicDrawUsage)
   private readonly pulse = new THREE.Points(
     new THREE.BufferGeometry(),
-    new THREE.PointsMaterial({size: 9, sizeAttenuation: false, color: '#fff5cb', depthWrite: false}),
+    new THREE.PointsMaterial({
+      size: 9,
+      sizeAttenuation: false,
+      color: '#fff5cb',
+      depthWrite: false,
+    }),
   )
   private readonly viewportHeight = {value: 1}
   private readonly pulsePoint = new THREE.Vector3()
@@ -269,9 +283,14 @@ export class MiniatureNetwork {
       visual.beam.material.opacity = 0.9 * (1 - age / LINK_WINDOW_MS)
       if (age < 3500 && !reducedMotion) {
         // Step along the faceted arc, like a moving pixel in a retro game.
-        const t = Math.floor(age / 3500 * 48) / 48
+        const t = Math.floor((age / 3500) * 48) / 48
         visual.curve.getPoint(t, this.pulsePoint)
-        this.pulsePositions.setXYZ(pulses++, this.pulsePoint.x, this.pulsePoint.y, this.pulsePoint.z)
+        this.pulsePositions.setXYZ(
+          pulses++,
+          this.pulsePoint.x,
+          this.pulsePoint.y,
+          this.pulsePoint.z,
+        )
       }
     }
     this.pulsePositions.needsUpdate = true
