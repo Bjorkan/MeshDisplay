@@ -186,11 +186,18 @@ try {
       '/?quality=performance&orbit=false#map=14/57.782/14.162/-28/40',
       fixture.site.name,
     )
-    await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 30000})
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
     const host = page.locator('.map-host')
     await page.waitForFunction(() => {
       const h = document.querySelector('.map-host')?.dataset
-      return h?.quality === 'performance' && h.treeCount === '0' && h.roofCount === '0'
+      return (
+        h?.quality === 'performance' &&
+        h.treeCount === '0' &&
+        h.roofCount === '0' &&
+        h.terrainDrapeSize === '512' &&
+        h.terrainMeshSize === '128' &&
+        Number(h.centerElevation) > 0
+      )
     })
     await page.evaluate(() => {
       const gaps = []
@@ -240,6 +247,8 @@ try {
       longTasks: tasks.length,
       maxLongTaskMs: Math.max(0, ...tasks),
       pixelRatio: await host.getAttribute('data-pixel-ratio'),
+      terrainDrapeSize: await host.getAttribute('data-terrain-drape-size'),
+      terrainMeshSize: await host.getAttribute('data-terrain-mesh-size'),
     }
     await writeFile(resolve(output, 'performance-city-pan.json'), JSON.stringify(metrics, null, 2))
     console.log('City pan metrics:', metrics)
@@ -249,7 +258,9 @@ try {
       assert.ok(metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS), 'City pan froze')
     }
     assert.equal(await host.getAttribute('data-quality'), 'performance')
-    assert.equal(await page.locator('.world').getAttribute('data-terrain'), 'disabled')
+    assert.equal(await page.locator('.world').getAttribute('data-terrain'), 'ready')
+    assert.equal(await host.getAttribute('data-terrain-drape-size'), '512')
+    assert.equal(await host.getAttribute('data-terrain-mesh-size'), '128')
   })
 
   await scenario('landmark', {width: 1280, height: 800}, fixture, async (page) => {

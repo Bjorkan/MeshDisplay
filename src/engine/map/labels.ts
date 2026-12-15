@@ -129,7 +129,11 @@ export function stationMarkerStyle(): SymbolLayerSpecification {
   }
 }
 
-export function addStationLabels(map: LibreMap, onSelect: (id: string) => void): () => void {
+export function addStationLabels(
+  map: LibreMap,
+  onSelect: (id: string) => void,
+  hover = true,
+): () => void {
   labelState.delete(map)
   if (map.getLayer(LABEL_LAYER)) map.removeLayer(LABEL_LAYER)
   if (map.getLayer(MARKER_LAYER)) map.removeLayer(MARKER_LAYER)
@@ -157,17 +161,23 @@ export function addStationLabels(map: LibreMap, onSelect: (id: string) => void):
     host.dataset.visibleLabels = [...new Set(ids)].join(',')
   }
   map.on('click', click)
-  map.on('mouseenter', MARKER_LAYER, enter)
-  map.on('mouseleave', MARKER_LAYER, leave)
-  map.on('mouseenter', LABEL_LAYER, enter)
-  map.on('mouseleave', LABEL_LAYER, leave)
+  // Delegated mouseenter/leave invokes queryRenderedFeatures for pointer moves.
+  // Avoid this cost on low-power profiles; click selection remains identical.
+  if (hover) {
+    map.on('mouseenter', MARKER_LAYER, enter)
+    map.on('mouseleave', MARKER_LAYER, leave)
+    map.on('mouseenter', LABEL_LAYER, enter)
+    map.on('mouseleave', LABEL_LAYER, leave)
+  }
   map.on('idle', stats)
   return () => {
     map.off('click', click)
-    map.off('mouseenter', MARKER_LAYER, enter)
-    map.off('mouseleave', MARKER_LAYER, leave)
-    map.off('mouseenter', LABEL_LAYER, enter)
-    map.off('mouseleave', LABEL_LAYER, leave)
+    if (hover) {
+      map.off('mouseenter', MARKER_LAYER, enter)
+      map.off('mouseleave', MARKER_LAYER, leave)
+      map.off('mouseenter', LABEL_LAYER, enter)
+      map.off('mouseleave', LABEL_LAYER, leave)
+    }
     map.off('idle', stats)
     labelState.delete(map)
     if (map.getLayer(LABEL_LAYER)) map.removeLayer(LABEL_LAYER)

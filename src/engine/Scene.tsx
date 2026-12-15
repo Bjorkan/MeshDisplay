@@ -19,6 +19,7 @@ import {
   type VectorTileSource,
   setWorkerUrl,
   addProtocol,
+  getVersion,
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -38,6 +39,7 @@ import type {Appearance} from '../shared/appearance'
 import {type MapConfig} from '../shared/mapConfig'
 import {qualityProfiles} from '../shared/quality'
 import {stationGeometrySignature} from './map/performance'
+import {configureTerrainBudget} from './map/terrainBudget'
 
 // MapLibre v6 needs an explicit bundled worker URL in Vite.
 setWorkerUrl(workerUrl)
@@ -123,6 +125,21 @@ export function Scene(props: Props) {
     let disposed = false
     let contextLost = false
     let rebuildAfterLoss = false
+    const configureTerrain = () => {
+      const budget = configureTerrainBudget(
+        getVersion(),
+        map.terrain,
+        map.painter.renderToTexture,
+        quality.terrainDrapeSize,
+      )
+      const diagnostics = map.getContainer().dataset
+      diagnostics.terrainDrapeSize = String(budget?.drapeSize ?? 0)
+      diagnostics.terrainMeshSize = String(map.terrain?.meshSize ?? 0)
+    }
+    // setTerrain constructs the RTT renderer, then fires this event synchronously
+    // before the next frame. It also fires when the style/context is restored.
+    map.on('terrain', configureTerrain)
+    configureTerrain()
     // Third-party modules can request a frame after MapLibre has nulled its style.
     // Never schedule those frames while the native style is absent.
     const repaint = map.triggerRepaint.bind(map)
@@ -446,9 +463,13 @@ export function Scene(props: Props) {
         })
         addCustom(layer, 'mesh-stations')
       }
-      disposeLabels = addStationLabels(map, (id) => {
-        latest.current.onSelect(latest.current.selectedId === id ? null : id)
-      })
+      disposeLabels = addStationLabels(
+        map,
+        (id) => {
+          latest.current.onSelect(latest.current.selectedId === id ? null : id)
+        },
+        mapConfig.quality === 'quality',
+      )
       if (mapConfig.vectorEnabled && quality.occlusion) {
         addCustom(new LabelOcclusion({labelLayers: ['map-places', 'map-pois'], maxLabels: 128}))
       }
@@ -496,6 +517,8 @@ export function Scene(props: Props) {
       diagnostics.waterPieces = '0'
       diagnostics.visibleLabels = ''
       diagnostics.centerElevation = 'unavailable'
+      diagnostics.terrainDrapeSize = '0'
+      diagnostics.terrainMeshSize = '0'
       failedMetadata.clear()
       failedTiles.clear()
       sampled = false
@@ -507,6 +530,7 @@ export function Scene(props: Props) {
       requestAnimationFrame(() => {
         if (disposed) return
         contextLost = false
+        configureTerrain()
         if (map.style && map.getLayer('ground')) addLayers()
         else map.once('style.load', addLayers)
       })
@@ -518,6 +542,7 @@ export function Scene(props: Props) {
       window.clearTimeout(timer)
       cancelAnimationFrame(scaleFrame)
       window.clearInterval(retry)
+      map.off('terrain', configureTerrain)
       map.getCanvas().removeEventListener('webglcontextlost', beforeContextLoss, true)
       if (map.style) disposeLayers()
       map.remove()

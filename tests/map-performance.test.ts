@@ -22,8 +22,9 @@ test('station geometry ignores packet timestamps and order but detects movement'
   expect(stationGeometrySignature([a, {...b, lon: 14.1}])).not.toBe(before)
 })
 
-test('low-end map defaults flat while other profiles preserve DEM and server disable wins', () => {
-  expect(effectiveTerrain(true, 'performance')).toBe(false)
+test('all profiles default to real DEM while explicit flat or server disable wins', () => {
+  expect(effectiveTerrain(true, 'performance')).toBe(true)
+  expect(effectiveTerrain(true, 'performance', false)).toBe(false)
   expect(effectiveTerrain(true, 'performance', true)).toBe(true)
   expect(effectiveTerrain(true, 'balanced')).toBe(true)
   expect(effectiveTerrain(true, 'quality', false)).toBe(false)

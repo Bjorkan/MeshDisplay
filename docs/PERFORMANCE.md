@@ -1,13 +1,14 @@
 # MeshDisplay performance
 
-The default `MAP_QUALITY=performance` targets low-power integrated graphics. It now defaults to a flat map: real DEM terrain can be explicitly enabled with `?quality=performance&terrain=true`, or use Balanced/Quality. This avoids MapLibre's terrain render-to-texture allocation and invalidation during zoom.
+The default `MAP_QUALITY=performance` targets low-power integrated graphics. Real 3D DEM terrain is enabled in all three profiles, with an explicit flat-map switch for diagnosis only. The low-end profile reduces the colour texture draped over terrain rather than removing the terrain itself.
 Use Settings → Graphics quality or the normal URL parameter
 `?quality=performance`, `?quality=balanced` or `?quality=quality`.
 Changing quality recreates the native map; the camera hash preserves its location.
 
 | Feature                         | Performance                      | Balanced | Quality  |
 | ------------------------------- | -------------------------------- | -------- | -------- |
-| Real DEM terrain                | Opt-in                           | On       | On       |
+| Real DEM terrain                | On                               | On       | On       |
+| Terrain drape texture cap       | 512 px                           | 1024 px  | Native   |
 | Station models                  | On                               | On       | On       |
 | Native building extrusions      | Footprints only                  | Zoom 14+ | Zoom 13+ |
 | 3D trees                        | Off (native forest fill remains) | 600      | 1600     |
@@ -28,7 +29,7 @@ FPS cap; traffic pulses and slow fades request 33 ms and 250 ms frames.
   in chrome://gpu and use 1080p.
 - Compare the three profiles at the same city bookmark, e.g.
   `/?quality=performance&orbit=false#map=14/57.782/14.162/-28/40`.
-  Repeat with `terrain=true` to isolate the DEM/render-to-texture path.
+  Repeat with `terrain=false` to isolate the DEM/render-to-texture path.
 - Record a Chrome Performance trace while dragging repeatedly across the city,
   then repeat with traffic disabled. Inspect p95/p99 frame times, long tasks,
   GPU utilization, and heap/VRAM growth.
@@ -59,10 +60,33 @@ Landmarks modules and report reproducible upstream issues.
 
 ## Zoom-specific changes
 
-Performance caps vector source requests at zoom 14 and optional DEM at zoom 13,
+Performance caps vector source requests at zoom 14 and DEM at zoom 13,
 uses normal overzooming rather than worker-side subdivision at each higher zoom,
 and limits pitch to 40 degrees. POI labels and building extrusion buckets are
 not created in that profile. Balanced limits pitch to 55 degrees. Both use
 MapLibre's public source LOD controls. Station geometry and traffic
 reconciliation wait until camera movement settles; Quality defers expensive
 reconciliation during zoom only. Native camera controls remain responsive.
+
+## Terrain texture budget (MapLibre 6.22.0)
+
+The native renderer constructs a terrain tile at twice the DEM source tile
+size (1024 for a 512 px source) and multiplies that by its RTT quality factor
+of two. A native drape is therefore 2048 × 2048 pixels, or 16 MiB RGBA8 before
+mipmaps. Lowering the canvas pixel ratio does not reduce this texture size.
+
+`terrainBudget.ts` is an isolated, version-guarded compatibility adapter
+because MapLibre 6.22.0 does not expose a public RTT resolution option.
+It sets the native RTT renderer's size before the first frame and reapplies
+on terrain/context recreation. Performance uses 512 px (16× fewer texture
+pixels), Balanced 1024 px (4× fewer), Quality unchanged. This is a theoretical
+texture-work reduction, not a measured frame-rate multiplier. The DEM source
+pixels, native 128-cell mesh, elevation sampler, skirts, depth and station
+anchors remain untouched. Map labels remain native symbols; ground roads and
+building footprints may look softer. An incompatible renderer/version uses
+the native defaults, never silently disables terrain.
+
+The dense-city UI regression now requires real positive elevation and checks
+the actual 512 px drape / 128-cell mesh on the running renderer, before and
+after a scroll zoom. The optional flat switch remains available for A/B
+diagnosis, not as the recommended configuration.
