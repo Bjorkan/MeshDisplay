@@ -1,4 +1,9 @@
-import type {GeoJSONSource, Map as LibreMap, MapMouseEvent, SymbolLayerSpecification} from 'maplibre-gl'
+import type {
+  GeoJSONSource,
+  Map as LibreMap,
+  MapMouseEvent,
+  SymbolLayerSpecification,
+} from 'maplibre-gl'
 import {validMapCoordinate} from '../geo/mapElevation'
 import type {Node} from '../../shared/types'
 import {symbolHeight} from './symbolHeight'

@@ -151,7 +151,9 @@ function Display() {
     15: 'Custom',
   }
   return (
-    <main className={'display' + (prefs.kiosk ? ' kiosk' : '') + (idle && prefs.kiosk ? ' idle' : '')}>
+    <main
+      className={'display' + (prefs.kiosk ? ' kiosk' : '') + (idle && prefs.kiosk ? ' idle' : '')}
+    >
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           {mapSettings.data ? (
@@ -200,28 +202,34 @@ function Display() {
         </div>
       </header>
       {!prefs.kiosk && activityOpen && (
-      <aside className="activity" aria-label="Radio activity">
-        <div className="panel-heading">
-          <h2>Radio activity</h2>
-          <button type="button" aria-label="Close radio activity" onClick={() => setActivityOpen(false)}>×</button>
-        </div>
-        <p className="muted">Upstream feed · all subscribed observers</p>
-        {data.recent.length ? (
-          data.recent.slice(0, 7).map((p) => (
-            <div className="event" key={p.id}>
-              <span>
-                {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
-              </span>
-              <small>
-                {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}
-                {p.rssi === null ? 'RSSI —' : p.rssi + ' dBm'}
-              </small>
-            </div>
-          ))
-        ) : (
-          <p className="muted">Waiting for observer traffic</p>
-        )}
-      </aside>
+        <aside className="activity" aria-label="Radio activity">
+          <div className="panel-heading">
+            <h2>Radio activity</h2>
+            <button
+              type="button"
+              aria-label="Close radio activity"
+              onClick={() => setActivityOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          <p className="muted">Upstream feed · all subscribed observers</p>
+          {data.recent.length ? (
+            data.recent.slice(0, 7).map((p) => (
+              <div className="event" key={p.id}>
+                <span>
+                  {labels[p.kind] ?? 'Type ' + p.kind} · {p.route} · {p.hops} hops
+                </span>
+                <small>
+                  {p.snr === null ? 'SNR —' : p.snr + ' dB'} /{' '}
+                  {p.rssi === null ? 'RSSI —' : p.rssi + ' dBm'}
+                </small>
+              </div>
+            ))
+          ) : (
+            <p className="muted">Waiting for observer traffic</p>
+          )}
+        </aside>
       )}
       {(() => {
         const focus = resolveFocus(
@@ -248,7 +256,8 @@ function Display() {
           <span>◇ Inferred source relationship</span>
           <span>— Neighbor report</span>
           <small>
-            * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length} observers · Illustrative links
+            * Site-local · Upstream {data.receptionsPerMinute}/min · {data.observers.length}{' '}
+            observers · Illustrative links
           </small>
         </div>
         <div className="controls">
@@ -260,15 +269,33 @@ function Display() {
             ))}
           {!prefs.kiosk && (
             <>
-              <button type="button" aria-expanded={activityOpen} onClick={() => setActivityOpen((open) => !open)}>Activity</button>
-              <button type="button" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>Settings</button>
+              <button
+                type="button"
+                aria-expanded={activityOpen}
+                onClick={() => setActivityOpen((open) => !open)}
+              >
+                Activity
+              </button>
+              <button
+                type="button"
+                aria-expanded={settingsOpen}
+                onClick={() => setSettingsOpen((open) => !open)}
+              >
+                Settings
+              </button>
             </>
           )}
           {!prefs.kiosk && settingsOpen && (
             <section className="settings-panel" aria-label="Map settings">
               <div className="panel-heading">
                 <h2>Map settings</h2>
-                <button type="button" aria-label="Close map settings" onClick={() => setSettingsOpen(false)}>×</button>
+                <button
+                  type="button"
+                  aria-label="Close map settings"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  ×
+                </button>
               </div>
               <label>Lighting</label>
               <select

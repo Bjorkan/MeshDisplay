@@ -207,7 +207,8 @@ export function Scene(props: Props) {
       }
       if (source === BUILDINGS && map.getLayer('building-blocks')) {
         // Keep ordinary buildings when the optional detailed archive is unavailable.
-        for (const id of DETAIL_WALLS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
+        for (const id of DETAIL_WALLS)
+          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
         map.setLayerZoomRange('building-blocks', 13, 24)
         if (map.getLayer('building-roofs')) map.removeLayer('building-roofs')
         map.getContainer().dataset.buildingsFallback = 'true'
@@ -286,7 +287,9 @@ export function Scene(props: Props) {
           id: 'building-roofs',
           source: mapConfig.buildingsUrl ? BUILDINGS : VECTOR,
           extrusionLayer: mapConfig.buildingsUrl ? [...DETAIL_WALLS] : 'building-blocks',
-          ...(mapConfig.buildingsUrl ? {wallColors: true} : {fields: {height: 'render_height', min_height: 'render_min_height'}}),
+          ...(mapConfig.buildingsUrl
+            ? {wallColors: true}
+            : {fields: {height: 'render_height', min_height: 'render_min_height'}}),
           minZoom: 15,
           maxBuildings: 500,
         })
@@ -409,11 +412,7 @@ export function Scene(props: Props) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !attributionHost) return
-    return mountFooterControl(
-      map,
-      new AttributionControl({compact: false}),
-      attributionHost,
-    )
+    return mountFooterControl(map, new AttributionControl({compact: false}), attributionHost)
   }, [attributionHost, lat, lon, radiusKm, mapConfig])
 
   useEffect(() => {

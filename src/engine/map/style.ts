@@ -1,5 +1,5 @@
 import {buildingHeight, buildingBase} from 'maplibre-landmarks'
-import type {StyleSpecification} from 'maplibre-gl'
+import type {StyleSpecification, ExpressionSpecification} from 'maplibre-gl'
 import type {MapConfig} from '../../shared/mapConfig'
 import {WOODLAND} from './vegetation'
 import {INFRASTRUCTURE} from './environment'
@@ -155,7 +155,14 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: VECTOR,
         'source-layer': sourceLayer,
         minzoom,
-        filter: id === 'map-places' ? ['all', ['has', 'name'], ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]]] : ['has', 'name'],
+        filter:
+          id === 'map-places'
+            ? [
+                'all',
+                ['has', 'name'],
+                ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]],
+              ]
+            : ['has', 'name'],
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Arial', 'sans-serif'],
@@ -225,13 +232,22 @@ export function landscapeStyle(config: MapConfig): StyleSpecification {
         source: BUILDINGS,
         'source-layer': sourceLayer,
         minzoom: 14,
-        ...(i === 0 ? {filter: ['!=', ['get', 'has_parts'], true] as ['!=', ['get', string], boolean]} : {}),
+        ...(i === 0
+          ? {filter: ['!=', ['get', 'has_parts'], true] as ['!=', ['get', string], boolean]}
+          : {}),
         paint: {
-          'fill-extrusion-height': buildingHeight(),
-          'fill-extrusion-base': buildingBase(),
+          'fill-extrusion-height': buildingHeight() as ExpressionSpecification,
+          'fill-extrusion-base': buildingBase() as ExpressionSpecification,
           'fill-extrusion-color': [
-            'interpolate', ['linear'], ['coalesce', ['get', 'height'], 6],
-            4, '#dfc4a4', 12, '#b99179', 30, '#c2c9c4',
+            'interpolate',
+            ['linear'],
+            ['coalesce', ['get', 'height'], 6],
+            4,
+            '#dfc4a4',
+            12,
+            '#b99179',
+            30,
+            '#c2c9c4',
           ],
           'fill-extrusion-opacity': 1,
         },

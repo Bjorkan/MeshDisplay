@@ -76,7 +76,9 @@ try {
           if (zoom && Math.abs(Number(h.cameraZoom) - zoom) > 0.02) return false
           if (expectation === 'trees')
             return (
-              Number(h.treeCount) >= 5 && Number(h.treeCount) <= 1600 && Number(h.treeScattered) >= 5
+              Number(h.treeCount) >= 5 &&
+              Number(h.treeCount) <= 1600 &&
+              Number(h.treeScattered) >= 5
             )
           if (expectation === 'buildings') return Number(h.nearbyBuildings) > 0
           if (
