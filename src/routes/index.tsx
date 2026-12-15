@@ -55,7 +55,9 @@ function Display() {
   const presenting = prefs.kiosk && !awake
   const autoTour = prefs.tour ?? (prefs.kiosk && !prefs.orbit)
   const theme = prefs.theme ?? (prefs.kiosk ? 'auto' : 'day')
-  const [textScale, setTextScale] = useState(() => worldTextScale(window.innerWidth, window.innerHeight))
+  const [textScale, setTextScale] = useState(() =>
+    worldTextScale(window.innerWidth, window.innerHeight),
+  )
   useEffect(() => {
     const resize = () => setTextScale(worldTextScale(window.innerWidth, window.innerHeight))
     window.addEventListener('resize', resize)

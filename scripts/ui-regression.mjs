@@ -94,6 +94,7 @@ async function scenario(name, viewport, snapshot, run) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: 1,
+    hasTouch: name === 'touch-presentation',
     reducedMotion:
       name === 'miniature-city-pan' ||
       name === 'continuous-orbit' ||
@@ -697,6 +698,14 @@ try {
     await page.getByRole('button', {name: 'Presentation', exact: true}).click()
     await page.locator('.display.presenting').waitFor()
   })
+  await scenario('touch-presentation', {width: 1280, height: 800}, fixture, async (page) => {
+    await ready(page, '/?kiosk=true&tour=false&orbit=false', fixture.site.name)
+    await page.locator('.display.presenting').waitFor()
+    await page.touchscreen.tap(640, 400)
+    await page.getByRole('button', {name: 'Resume presentation'}).waitFor()
+    await page.getByRole('button', {name: 'Resume presentation'}).click()
+    await page.locator('.display.presenting').waitFor()
+  })
   await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
   await scenario('low-camera-angle', desktop, fixture, async (page) => {
     await ready(
@@ -862,7 +871,7 @@ try {
   await scenario('focus', desktop, fixture, async (page) => {
     await ready(
       page,
-      `/?orbit=false&labels=true&traffic=true&kiosk=false&selected=${ids[0]}`,
+      `/?orbit=false&labels=true&traffic=true&kiosk=false&selected=${ids[0]}&terrain=false&bubbles=false&textScale=2&packetSize=12&linkMode=quality&packetFollow=false&historicalReplays=false`,
       fixture.site.name,
     )
     await page.locator('.station-bubble:not([hidden])').waitFor({timeout: 30000})
@@ -871,7 +880,11 @@ try {
     for (const name of ['World text size', 'Packet size', 'Terrain detail', 'Link display']) {
       assert.equal(await page.getByRole('combobox', {name}).count(), 0)
     }
-    for (const name of ['Station bubbles', 'Follow live packets during tours', 'Historical packet highlights (last 24h)']) {
+    for (const name of [
+      'Station bubbles',
+      'Follow live packets during tours',
+      'Historical packet highlights (last 24h)',
+    ]) {
       assert.equal(await page.getByRole('checkbox', {name, exact: true}).count(), 0)
     }
     await page.locator('.map-host[data-text-scale="1.5"]').waitFor()
@@ -895,11 +908,7 @@ try {
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
   })
   await scenario('presentation-4k', {width: 3840, height: 2160}, fixture, async (page) => {
-    await ready(
-      page,
-      '/?kiosk=true&tour=false&quality=performance&theme=day',
-      fixture.site.name,
-    )
+    await ready(page, '/?kiosk=true&tour=false&quality=performance&theme=day', fixture.site.name)
     await page.locator('.map-host[data-text-scale="2"]').waitFor()
     assert.equal(await page.locator('.header, footer, .focus-card').count(), 0)
     await page.screenshot({path: resolve(output, 'presentation-4k.png')})

@@ -433,12 +433,7 @@ export function MiniatureScene(props: Props) {
           now - network.followSampledAt <= 250
             ? chooseFollow(network.followSamples, view.data.trafficEvents ?? [], readPose())
             : undefined
-        const stop = director.advance(
-          tourDt,
-          view.data,
-          packet,
-          true,
-        )
+        const stop = director.advance(tourDt, view.data, packet, true)
         if (stop?.kind === 'station') {
           const [x, z] = local(frame, stop.lon, stop.lat)
           startFlight(x, z, 650, 'tour', TOUR_PITCH.station)
