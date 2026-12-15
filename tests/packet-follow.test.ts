@@ -52,5 +52,5 @@ test('stale or distant subjects stop without catching up or replay', () => {
   const follow = new PacketFollow({ref: first.packetRef!, legId: first.id}, 0)
   expect(follow.advance(300, 100, pose, [sample(first)], 0)).toBeUndefined()
   expect(follow.advance(100, 100, pose, [sample(first, 800)], 100)).toBeUndefined()
-  expect(follow.advance(6600, 100, pose, [sample(first)], 6600)).toBeUndefined()
+  expect(follow.advance(15000, 100, pose, [sample(first)], 6600)).toBeUndefined()
 })

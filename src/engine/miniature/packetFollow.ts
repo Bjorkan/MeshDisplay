@@ -9,7 +9,7 @@ export type FollowSample = {
   t: number
 }
 export type FollowSubject = {ref: string; legId: string}
-const MAX_FOLLOW_MS = 6600
+const MAX_FOLLOW_MS = 15000
 const MAX_SAMPLE_AGE_MS = 250
 
 function near(sample: FollowSample, pose: CameraPose) {

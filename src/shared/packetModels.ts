@@ -56,13 +56,13 @@ export function packetModelPresentation(
 ) {
   if (!Number.isFinite(pixelsPerMetre) || pixelsPerMetre <= 0) return null
   const peakPx = packetPeakPx(value)
-  const peakM = Math.min(1600, peakPx / pixelsPerMetre)
+  const peakM = peakPx / pixelsPerMetre
   const factor = packetPopScale(t)
   return {
     sizeM: peakM * factor,
     extentPx: peakM * pixelsPerMetre * factor,
     // Decide from the peak, not the current envelope: don't switch from
     // pulse to model and back just because the packet is taking off.
-    useModel: peakM * pixelsPerMetre >= Math.min(peakPx, 32),
+    useModel: true,
   }
 }

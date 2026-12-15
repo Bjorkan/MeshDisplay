@@ -10,10 +10,10 @@ import {TrafficPriority} from './trafficPriority'
 import {repeaterNeighbors} from './repeaterNeighbors'
 
 const KINDS = ['repeater', 'room', 'observer', 'companion'] as const
-const INTRO_MS = 12000
-const OVERVIEW_MS = 35000
-const SHOWCASE_MS = 25000
-const REST_MS = 8000
+const INTRO_MS = 24000
+const OVERVIEW_MS = 70000
+const SHOWCASE_MS = 50000
+const REST_MS = 16000
 export const STATION_VISIT_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 export function recentlyHeard(node: Node | undefined, now: number): node is Node {
@@ -25,7 +25,7 @@ export function recentlyHeard(node: Node | undefined, now: number): node is Node
     now - node.lastSeen < STATION_VISIT_MAX_AGE_MS
   )
 }
-export const CITY_HOLD_MS = 180000
+export const CITY_HOLD_MS = 300000
 export const CITY_QUIET_MS = 30000
 
 export type TourStop =
@@ -194,7 +194,7 @@ export class CameraDirector {
           lon: node.lon,
           lat: node.lat,
         }))
-        if (this.neighborQueue.length) this.remaining = Math.min(this.remaining, 9000)
+        if (this.neighborQueue.length) this.remaining = Math.min(this.remaining, 25000)
       }
     }
     const elapsed = Math.min(100, Math.max(0, dt))
@@ -286,7 +286,7 @@ export class CameraDirector {
     if (stop.kind === 'neighbor') {
       this.state = 'showcase'
       this.neighborSubject = arrived ? stop.neighborId : undefined
-      this.remaining = arrived ? 5000 : 100
+      this.remaining = arrived ? 20000 : 100
       return
     }
     if (stop.kind === 'packet' || stop.kind === 'replay') {

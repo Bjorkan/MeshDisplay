@@ -118,7 +118,7 @@ export class CameraFlight {
   pose: CameraPose
   outcome: 'arrived' | 'blocked' | undefined
 
-  constructor(from: CameraPose, to: CameraPose, maxRange: number, glideMs?: number) {
+  constructor(from: CameraPose, to: CameraPose, maxRange: number, glideMs?: number, pace = 1) {
     this.from = this.pose = {...from}
     // Already at the viewing altitude: glide across the area without a regional lift.
     if (glideMs !== undefined) {
@@ -148,6 +148,7 @@ export class CameraFlight {
     if (distance < 150 && to.range <= from.range && from.range < 1500) {
       this.legs = [{phase: 'approach', to, duration: 1800}]
     }
+    for (const leg of this.legs) leg.duration *= pace
   }
 
   get phase() {

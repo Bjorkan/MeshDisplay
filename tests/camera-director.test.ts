@@ -17,7 +17,7 @@ function data(nodes: Node[]) {
 }
 
 function next(director: CameraDirector, snapshot: Snapshot): TourStop | undefined {
-  for (let i = 0; i < 500; i++) {
+  for (let i = 0; i < 1500; i++) {
     const stop = director.advance(100, snapshot, undefined, false, TEST_NOW)
     if (stop) return stop
   }
@@ -79,14 +79,14 @@ test('a packet shot is opportunistic, bounded to once per tour cycle, and return
   const snapshot = data([node('a', 'repeater')])
   const subject = {ref: '1234567890abcdef@1', legId: 'hop'}
   let stop: TourStop | undefined
-  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject, false, TEST_NOW)
+  for (let i = 0; i < 1500 && !stop; i++) stop = d.advance(100, snapshot, subject, false, TEST_NOW)
   expect(stop).toEqual({kind: 'packet', subject})
   expect(d.state).toBe('packet-follow')
   expect(d.advance(100, snapshot, subject, false, TEST_NOW)).toBeUndefined()
   d.complete(true)
   expect(d.state).toBe('rest')
   stop = undefined
-  for (let i = 0; i < 500 && !stop; i++) stop = d.advance(100, snapshot, subject, false, TEST_NOW)
+  for (let i = 0; i < 1500 && !stop; i++) stop = d.advance(100, snapshot, subject, false, TEST_NOW)
   expect(stop).toMatchObject({kind: 'station', nodeId: 'a'})
 })
 
@@ -126,7 +126,7 @@ test('historical highlights are a separate optional tour stop with a cooldown', 
   }
   const snapshot = {...data([node('a', 'repeater'), node('b', 'room')]), highlights: [highlight]}
   function choose() {
-    for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < 1500; i++) {
       const stop = d.advance(100, snapshot, undefined, true, now)
       if (stop) return stop
     }
@@ -211,7 +211,7 @@ test('active city holds while radio traffic continues, leaves after 30 seconds o
     expect(next(director, snapshot)).toMatchObject({kind: 'neighborhood', activePairs: 2})
     director.complete(true)
     let stop: TourStop | undefined
-    const frames = continuing ? 1800 : 300
+    const frames = continuing ? 3000 : 300
     for (let i = 0; i < frames - 1; i++) {
       const at = now + i * 100
       const links = continuing && i % 100 === 0
@@ -247,7 +247,7 @@ test('heavy scoped traffic defers an incoming station flight and resumes it afte
   }))
   const busy = {...snapshot, trafficEvents}
   let station: TourStop | undefined
-  for (let i = 0; i < 150 && !station; i++)
+  for (let i = 0; i < 300 && !station; i++)
     station = director.advance(100, snapshot, undefined, true, now)
   expect(station).toMatchObject({kind: 'station', nodeId: 'a'})
   director.observeTraffic(busy, now)

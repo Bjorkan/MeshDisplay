@@ -190,7 +190,7 @@ export function flyoverPlan(radiusM: number, fov: number, aspect: number) {
   return {
     range,
     offsetM: Math.max(180, Math.min(3500, radiusM * 0.65)),
-    durationMs: Math.max(8000, Math.min(16000, 8000 + radiusM)),
+    durationMs: Math.max(16000, Math.min(32000, 16000 + radiusM * 2)),
   }
 }
 

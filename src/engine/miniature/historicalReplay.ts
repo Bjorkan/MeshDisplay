@@ -5,9 +5,9 @@ import {packetCurve} from '../map/packetTraffic'
 import {PacketInstances} from '../map/packetInstances'
 import {local, type Frame} from './geometry'
 
-const INTRO_MS = 1200
-const OUTRO_MS = 1800
-const MAX_ROUTE_MS = 15000
+const INTRO_MS = 5000
+const OUTRO_MS = 7000
+export const REPLAY_LEG_MS = 6000
 const COLOR = '#b7c8ff'
 
 /** Keep the route endpoints and, for receiver highlights, the actual mapped
@@ -71,7 +71,7 @@ export class ReplayClock {
   private readonly legMs: number
 
   constructor(private readonly legs: number) {
-    this.legMs = Math.min(2200, MAX_ROUTE_MS / Math.max(1, legs))
+    this.legMs = REPLAY_LEG_MS
   }
 
   advance(dt: number) {
@@ -215,8 +215,8 @@ export class HistoricalReplay {
     const size = Math.max(
       5,
       Math.min(
-        1000,
-        (camera.position.distanceTo(this.point) * 32 * 2 * Math.tan((camera.fov * Math.PI) / 360)) /
+        250000,
+        (camera.position.distanceTo(this.point) * 64 * 2 * Math.tan((camera.fov * Math.PI) / 360)) /
           Math.max(1, height),
       ),
     )

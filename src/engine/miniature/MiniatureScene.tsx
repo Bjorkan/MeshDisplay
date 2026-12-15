@@ -1001,7 +1001,7 @@ export function MiniatureScene(props: Props) {
       flightKind = kind
       lastFlightRequest = -Infinity
       glideActive = glideMs !== undefined
-      flight = new CameraFlight(from, to, controls.maxDistance, glideMs)
+      flight = new CameraFlight(from, to, controls.maxDistance, glideMs, kind === 'tour' ? 1.65 : 1)
       invalidate()
     }
     function interruptOrbit() {
