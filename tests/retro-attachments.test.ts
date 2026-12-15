@@ -28,7 +28,7 @@ test('approved cable attaches exactly to both ports even on gentle slopes', () =
         new THREE.Vector3(...CABLE_END)
           .applyMatrix4(matrix)
           .distanceTo(
-            observer.clone().addScaledVector(new THREE.Vector3(...STATION_CABLE_PORT.observer), 15),
+            observer.clone().addScaledVector(new THREE.Vector3(...STATION_CABLE_PORT.observer), stationScale('observer')),
           ),
       ).toBeLessThan(1e-6)
     }

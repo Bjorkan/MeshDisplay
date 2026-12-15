@@ -65,17 +65,20 @@ export function stationLayout(nodes: Node[]): Map<string, StationLayout> {
     const separation = accessoryOffsetM(family) * scale
     const accessoryX = -Math.sin(yaw) * separation
     const accessoryZ = -Math.cos(yaw) * separation
-    const candidates: [number, number, number][] = [[x, z, 0]]
-    // Search nearest rings first. No displacement beyond 180 metres.
-    for (let distance = 15; distance <= MAX_STATION_DISPLACEMENT_M; distance += 15) {
-      const steps = Math.ceil(2 * Math.PI * distance / 15)
-      for (let i = 0; i < steps; i++) {
-        const angle = yaw + i * Math.PI * 2 / steps
-        candidates.push([x + Math.cos(angle) * distance, z + Math.sin(angle) * distance, distance])
+    function* candidates(): Generator<[number, number, number]> {
+      yield [x, z, 0]
+      // Allocate no candidate list for isolated stations. Search rings only
+      // when the current footprint intersects an existing reservation.
+      for (let distance = 15; distance <= MAX_STATION_DISPLACEMENT_M; distance += 15) {
+        const steps = Math.ceil(2 * Math.PI * distance / 15)
+        for (let i = 0; i < steps; i++) {
+          const angle = yaw + i * Math.PI * 2 / steps
+          yield [x + Math.cos(angle) * distance, z + Math.sin(angle) * distance, distance]
+        }
       }
     }
     let placed = false
-    for (const [px, pz, offsetM] of candidates) {
+    for (const [px, pz, offsetM] of candidates()) {
       const main = {x: px, z: pz, radius}
       const terminal = {x: px + accessoryX, z: pz + accessoryZ, radius: 0.91 * scale + 3}
       if (!free(main) || (paired && !free(terminal))) continue
