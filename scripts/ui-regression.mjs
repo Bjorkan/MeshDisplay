@@ -286,6 +286,7 @@ try {
         const h = document.querySelector('.map-host')?.dataset
         return (
           h?.engine === 'miniature' &&
+          h.fog === 'disabled' &&
           Number(h.miniatureChunks) === 25 &&
           Number(h.centerElevation) > 0 &&
           Number(h.miniatureVectorTiles) === 25 &&

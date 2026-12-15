@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-/** One camera-centred sky dome, with linear-colour horizon matching fog.
+/** One camera-centred sky dome, with a linear-colour horizon.
  * No cloud textures, additional tile downloads or lighting dependencies. */
 export class MiniatureSky {
   private readonly horizon = new THREE.Color('#a4b0b8')
@@ -50,14 +50,5 @@ export class MiniatureSky {
     this.mesh.removeFromParent()
     this.mesh.geometry.dispose()
     this.material.dispose()
-  }
-}
-/** At grazing angles the limited terrain cover must dissolve into the
- * horizon rather than expose the rectangular outer tile boundary. */
-export function horizonFog(range: number, pitch: number) {
-  const grazing = THREE.MathUtils.smoothstep((pitch * 180) / Math.PI, 45, 80)
-  return {
-    near: Math.max(20, range * THREE.MathUtils.lerp(3, 0.85, grazing)),
-    far: Math.max(60, range * THREE.MathUtils.lerp(9, 2.1, grazing)),
   }
 }

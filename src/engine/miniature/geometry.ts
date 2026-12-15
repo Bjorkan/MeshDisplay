@@ -75,6 +75,12 @@ export function chunkLevel(zoom: number, previous?: number): number {
   return level
 }
 
+/** Start warming the adjacent cover before crossing the hysteresis boundary. */
+export function prefetchLevel(zoom: number, level: number, direction: number): number {
+  const ahead = chunkLevel(zoom + (direction < 0 ? -1 : 1), level)
+  return level + Math.sign(ahead - level)
+}
+
 export function cover(x: number, y: number, zoom: number, previous?: number): Tile[] {
   const z = chunkLevel(zoom, previous)
   const center = tileAt(x, y, z)

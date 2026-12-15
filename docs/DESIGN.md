@@ -25,4 +25,4 @@ Presentation is the default and only persistent mode. Explore is temporary and a
 
 Packet models are a fixed part of the visual identity, not a configurable animation mode. Retain the automatic bounded pulse fallback only for small or over-budget packets and asset-loading failures.
 
-Explore controls use touch-sized pixel glyphs, hand-drawn as SVG paths, with accessible names and tooltips. The full-screen region picker shows Beacon's actual codes and friendly names; URL-locked scopes hide the picker. A camera-centred sky dome shares its horizon colour with terrain fog, fading the visible tile edge at low angles without adding expensive terrain downloads.
+Explore controls use touch-sized pixel glyphs, hand-drawn as SVG paths, with accessible names and tooltips. The full-screen region picker shows Beacon's actual codes and friendly names; URL-locked scopes hide the picker. A camera-centred sky dome retains its day/night gradient without terrain fog. The bounded terrain edge may be visible at low angles.

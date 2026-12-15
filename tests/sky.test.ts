@@ -1,10 +1,13 @@
 import {expect, test} from 'bun:test'
-import {horizonFog} from '../src/engine/miniature/sky'
-test('low angles blend distant terrain sooner while overhead retains detail', () => {
-  const high = horizonFog(1000, (40 * Math.PI) / 180)
-  const low = horizonFog(1000, (82 * Math.PI) / 180)
-  expect(high.far).toBe(9000)
-  expect(low.far).toBeLessThan(high.far)
-  expect(low.near).toBeGreaterThan(0)
-  expect(low.far).toBeGreaterThan(low.near)
+import * as THREE from 'three'
+import {MiniatureSky} from '../src/engine/miniature/sky'
+
+test('the procedural sky does not install atmospheric fog', () => {
+  const scene = new THREE.Scene()
+  const sky = new MiniatureSky(scene)
+  sky.lighting(new THREE.Color('#a4b0b8'), 1)
+  expect(scene.fog).toBeNull()
+  expect(scene.children).toHaveLength(1)
+  sky.dispose()
+  expect(scene.children).toHaveLength(0)
 })

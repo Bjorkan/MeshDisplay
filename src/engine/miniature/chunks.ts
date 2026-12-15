@@ -8,6 +8,7 @@ import {
   GRID,
   MAX_CACHE,
   cover,
+  prefetchLevel,
   meshLayout,
   surfaceHeight,
   terrainPositions,
@@ -34,7 +35,7 @@ const layout = meshLayout(new Float32Array((GRID + 1) ** 2), 1)
 
 /** A bounded resident set, with one worker and at most four requests in
  * flight. Keep the previous complete cover until the next is available.
- * A zoom gesture itself never creates, disposes or uploads chunk geometry. */
+ * Warm an adjacent level in the same bounded cache and prepare one chunk per frame. */
 export class MiniatureChunks {
   private readonly worker = new Worker(new URL('./chunk.worker.ts', import.meta.url), {
     type: 'module',
@@ -59,6 +60,9 @@ export class MiniatureChunks {
   })
   private active = new Set<string>()
   private wanted = new Map<string, ChunkRequest>()
+  private warm = new Map<string, ChunkRequest>()
+  private lastZoom: number | undefined
+  private zoomDirection = 1
   private moving = false
   private disposed = false
   private readonly root = new THREE.Group()
@@ -83,7 +87,7 @@ export class MiniatureChunks {
       this.pending.delete(data.key)
       if (data.data) {
         this.failed.delete(data.key)
-        if (!this.cache.has(data.key) && this.wanted.has(data.key))
+        if (!this.cache.has(data.key) && (this.wanted.has(data.key) || this.warm.has(data.key)))
           this.staged.set(data.key, data.data)
       } else {
         this.failed.set(data.key, Date.now() + 8000)
@@ -103,20 +107,26 @@ export class MiniatureChunks {
   }
 
   request(x: number, z: number, zoom: number) {
-    const tiles = cover(
-      this.frame.x + x / this.frame.metres,
-      this.frame.y + z / this.frame.metres,
-      zoom,
-      this.level,
-    )
-    this.level = tiles[0]?.z
-    // Rotation or small camera steps within one cover need no cache churn.
-    if (tiles.length === this.wanted.size && tiles.every((tile) => this.wanted.has(tileKey(tile))))
-      return
-    this.wanted = new Map(
-      tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
-    )
-    for (const key of this.staged.keys()) if (!this.wanted.has(key)) this.staged.delete(key)
+    const wx = this.frame.x + x / this.frame.metres
+    const wy = this.frame.y + z / this.frame.metres
+    if (this.lastZoom !== undefined && Math.abs(zoom - this.lastZoom) > 0.01)
+      this.zoomDirection = Math.sign(zoom - this.lastZoom)
+    this.lastZoom = zoom
+    const tiles = cover(wx, wy, zoom, this.level)
+    this.level = tiles[0].z
+    const adjacent = prefetchLevel(zoom, this.level, this.zoomDirection)
+    const warm = adjacent === this.level ? [] : cover(wx, wy, adjacent + 1, adjacent)
+    const unchanged = (tiles: ChunkRequest['tile'][], requests: Map<string, ChunkRequest>) =>
+      tiles.length === requests.size && tiles.every((tile) => requests.has(tileKey(tile)))
+    if (unchanged(tiles, this.wanted) && unchanged(warm, this.warm)) return
+    const requests = (tiles: ChunkRequest['tile'][]) =>
+      new Map(
+        tiles.map((tile) => [tileKey(tile), {tile, metres: this.frame.metres, ...this.options}]),
+      )
+    this.wanted = requests(tiles)
+    this.warm = requests(warm)
+    for (const key of this.staged.keys())
+      if (!this.wanted.has(key) && !this.warm.has(key)) this.staged.delete(key)
     // Refresh access order for the target inventory.
     for (const key of this.wanted.keys()) {
       const chunk = this.cache.get(key)
@@ -131,10 +141,13 @@ export class MiniatureChunks {
   }
 
   private pump() {
-    if (this.disposed || this.outgoing.size) return
+    if (this.disposed) return
     clearTimeout(this.retry)
     let retryAt = Infinity
-    for (const [key, request] of this.wanted) {
+    // Never let speculative requests delay an incomplete visible cover.
+    const ready = [...this.wanted.keys()].every((key) => this.cache.has(key))
+    const requests = ready && !this.outgoing.size ? this.warm : this.wanted
+    for (const [key, request] of requests) {
       if (this.cache.has(key) || this.pending.has(key) || this.staged.has(key)) continue
       const failedUntil = this.failed.get(key) ?? 0
       if (failedUntil > Date.now()) {
@@ -142,12 +155,15 @@ export class MiniatureChunks {
         continue
       }
       if (this.pending.size >= (this.moving ? 2 : 4)) break
+      if (requests === this.warm && this.pending.size >= 1) break
       this.pending.add(key)
       this.worker.postMessage(request)
     }
     if (Number.isFinite(retryAt)) {
-      if (!this.active.size) this.status('fallback')
-      else this.status('degraded')
+      if (requests === this.wanted) {
+        if (!this.active.size) this.status('fallback')
+        else this.status('degraded')
+      }
       this.retry = setTimeout(() => this.pump(), Math.max(50, retryAt - Date.now()))
     }
   }
@@ -211,7 +227,7 @@ export class MiniatureChunks {
   }
 
   private commit() {
-    if (this.disposed || this.moving || this.outgoing.size || !this.wanted.size) return
+    if (this.disposed || this.outgoing.size || !this.wanted.size) return
     const complete = [...this.wanted.keys()].every((key) => this.cache.has(key))
     // First load: progressively reveal terrain as it arrives. Later zoom
     // transitions are atomic, keeping the previous LOD visible.
@@ -280,7 +296,7 @@ export class MiniatureChunks {
     }
   }
 
-  /** Materialize at most two prepared chunks per frame, outside the gesture.
+  /** Materialize at most one prepared chunk per frame, including during zoom.
    * Keep worker preparation independent of GPU upload. */
   advance(now: number): boolean {
     if (this.disposed) return false
@@ -296,19 +312,21 @@ export class MiniatureChunks {
         this.evict()
       }
     }
-    if (!this.moving && !this.outgoing.size) {
-      let count = 0
-      for (const [key, data] of this.staged) {
+    if (!this.outgoing.size) {
+      // Prefer requested tiles over speculative work, even after a reversal.
+      const key =
+        [...this.wanted.keys()].find((key) => this.staged.has(key)) ??
+        [...this.warm.keys()].find((key) => this.staged.has(key))
+      if (key !== undefined) {
+        const data = this.staged.get(key)!
         this.staged.delete(key)
-        if (!this.wanted.has(key)) continue
         this.cache.set(key, this.create(data))
-        if (++count >= 2) break
       }
       this.evict()
       this.commit()
       this.pump()
     }
-    return this.outgoing.size > 0 || (!this.moving && this.staged.size > 0)
+    return this.outgoing.size > 0 || this.staged.size > 0
   }
 
   height(x: number, z: number): number | null {
@@ -332,20 +350,28 @@ export class MiniatureChunks {
    * Disabled terrain is an explicit flat world; missing enabled DEM is unknown. */
   cameraHeight(x: number, z: number): number | null {
     if (!this.options.demUrl) return 0
-    const key = this.active.values().next().value
-    if (!key) return null
-    const level = this.cache.get(key)!.data.tile.z
-    const tile = tileAt(
-      this.frame.x + x / this.frame.metres,
-      this.frame.y + z / this.frame.metres,
-      level,
-    )
-    const id = tileKey(tile)
-    if (!this.active.has(id) || !this.cache.get(id)?.data.elevationReady) return null
-    return this.height(x, z)
+    const wx = this.frame.x + x / this.frame.metres
+    const wy = this.frame.y + z / this.frame.metres
+    if (wx < 0 || wx >= 1 || wy < 0 || wy >= 1) return null
+    const activeLevel = this.cache.get(this.active.values().next().value ?? '')?.data.tile.z
+    if (activeLevel !== undefined) {
+      const tile = tileAt(wx, wy, activeLevel)
+      const id = tileKey(tile)
+      if (this.active.has(id) && this.cache.get(id)?.data.elevationReady) return this.height(x, z)
+    }
+    // Real DEM from another resident level is still usable during a handoff.
+    // Never treat a missing or synthetic flat tile as verified terrain.
+    for (let level = 14; level >= 3; level--) {
+      const tile = tileAt(wx, wy, level)
+      const key = tileKey(tile)
+      const data = this.cache.get(key)?.data ?? this.staged.get(key)
+      if (!data?.elevationReady) continue
+      return surfaceHeight(data.heights, wx * 2 ** level - tile.x, wy * 2 ** level - tile.y)
+    }
+    return null
   }
 
-  /** Don't begin a close shot while the destination cover is still loading. */
+  /** Replay and packet-follow shots require a fully committed cover. */
   cameraReady(x: number, z: number, zoom: number) {
     const tiles = cover(
       this.frame.x + x / this.frame.metres,
@@ -429,7 +455,7 @@ export class MiniatureChunks {
       this.staged.delete(key)
     }
     for (const [key, until] of this.failed) {
-      if (!this.wanted.has(key) || until < Date.now() - 60000) this.failed.delete(key)
+      if ((!this.wanted.has(key) && !this.warm.has(key)) || until < Date.now() - 60000) this.failed.delete(key)
     }
   }
 
@@ -441,6 +467,7 @@ export class MiniatureChunks {
     this.cache.clear()
     this.pending.clear()
     this.staged.clear()
+    this.warm.clear()
     this.outgoing.clear()
     this.root.removeFromParent()
     for (const geometry of Object.values(this.archetypes)) geometry.dispose()

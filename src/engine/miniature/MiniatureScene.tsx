@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {MiniatureSky, horizonFog} from './sky'
+import {MiniatureSky} from './sky'
 import {createPortal} from 'react-dom'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -117,7 +117,6 @@ export function MiniatureScene(props: Props) {
     const frame = frameAt(lon, lat)
     const scene = new THREE.Scene()
     scene.background = new THREE.Color('#a4b0b8')
-    scene.fog = new THREE.Fog('#a4b0b8', 1500, 5000)
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'})
@@ -306,6 +305,7 @@ export function MiniatureScene(props: Props) {
       d.theme = latest.current.appearance.theme
       d.daylight = daylight.toFixed(3)
       d.sky = 'gradient'
+      d.fog = scene.fog ? 'enabled' : 'disabled'
       d.labelMode = latest.current.labels ? 'names' : 'dots'
       d.cameraTour = latest.current.tour && !tourBlocked ? director.state : 'off'
       d.cameraSubject = director.subject ?? ''
@@ -508,12 +508,8 @@ export function MiniatureScene(props: Props) {
             lastFlightRequest = now
             chunks.request(candidate.x, candidate.z, zoom(candidate.range))
           }
-          if (
-            phase === 'approach' &&
-            candidate.range <= 1100 &&
-            !chunks.cameraReady(candidate.x, candidate.z, zoom(candidate.range))
-          )
-            return null
+          // LOD is visual only: keep flying over verified resident DEM while
+          // the next cover loads. Unknown terrain still blocks unsafe motion.
           const ground = chunks.cameraHeight(candidate.x, candidate.z)
           if (ground === null) return null
           // A modest vertical blend at overview altitude; lift immediately
@@ -621,7 +617,7 @@ export function MiniatureScene(props: Props) {
       }
       if (moving && now - lastPrefetch >= 120) {
         lastPrefetch = now
-        chunks.request(controls.target.x, controls.target.z, zoom(wheelGoal))
+        chunks.request(controls.target.x, controls.target.z, zoom())
       }
       if (chunks.advance(now)) invalidate()
       // Low manual views and stationary/orbiting shots must also respect
@@ -648,11 +644,6 @@ export function MiniatureScene(props: Props) {
       const clip = cameraClipRange(range)
       camera.near = clip.near
       camera.far = clip.far
-      if (scene.fog instanceof THREE.Fog) {
-        const fog = horizonFog(range, controls.getPolarAngle())
-        scene.fog.near = fog.near
-        scene.fog.far = fog.far
-      }
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
       sky.update(camera)
@@ -781,7 +772,7 @@ export function MiniatureScene(props: Props) {
     }
     const changed = () => {
       // OrbitControls emits end for each wheel event. Debounce the expensive
-      // chunk/network commit across the whole scroll gesture.
+      // network commit across the whole scroll gesture; terrain can advance.
       if (adjusting) return
       moving = true
       chunks.setMoving(true)
@@ -995,7 +986,6 @@ export function MiniatureScene(props: Props) {
       sun.intensity = 0.25 + 1.45 * daylight
       haze.copy(nightHaze).lerp(dayHaze, daylight)
       if (scene.background instanceof THREE.Color) scene.background.copy(haze)
-      if (scene.fog instanceof THREE.Fog) scene.fog.color.copy(haze)
       sky.lighting(haze, daylight)
     }
     function updateLighting() {

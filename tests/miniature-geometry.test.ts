@@ -2,6 +2,7 @@ import {expect, test} from 'bun:test'
 import {
   cover,
   chunkLevel,
+  prefetchLevel,
   buildingBudget,
   buildingTerrainRange,
   cameraClipRange,
@@ -149,4 +150,13 @@ test('city drapes are sharper and camera clipping has bounded depth ratios', () 
     expect(clip.far).toBeGreaterThan(range)
     expect(clip.far / clip.near).toBeLessThanOrEqual(40000)
   }
+})
+
+test('adjacent LOD warms before crossing the hysteresis boundary in either direction', () => {
+  expect(prefetchLevel(14.4, 13, 1)).toBe(14)
+  expect(prefetchLevel(15.1, 13, 1)).toBe(14)
+  expect(prefetchLevel(15.5, 14, -1)).toBe(13)
+  expect(prefetchLevel(14.4, 13, -1)).toBe(12)
+  expect(prefetchLevel(20, 14, 1)).toBe(14)
+  expect(prefetchLevel(4, 3, -1)).toBe(3)
 })
