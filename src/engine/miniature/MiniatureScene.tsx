@@ -27,7 +27,7 @@ type Props = PacketPresentation & {
 }
 type Status = 'loading' | 'ready' | 'disabled' | 'degraded' | 'fallback'
 
-/** Standard hash bookmark syntax shared with the native renderer. */
+/** Stable geographic camera bookmark syntax. */
 function bookmark(site: Snapshot['site']) {
   const match = location.hash.match(/^#map=([^/]+)\/([^/]+)\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/)
   if (match) {
@@ -71,7 +71,7 @@ function Credits({config}: {config: MapConfig}) {
       })
       .concat(<span key={i + ':space'}> · </span>)
   })
-  return <div className="map-credits miniature-credits">{nodes}Miniature (experimental)</div>
+  return <div className="map-credits miniature-credits">{nodes}Miniature</div>
 }
 
 export function MiniatureScene(props: Props) {
@@ -233,6 +233,8 @@ export function MiniatureScene(props: Props) {
       const n = network.stats()
       d.engine = 'miniature'
       d.quality = config.quality
+      d.theme = latest.current.appearance.theme
+      d.labelMode = latest.current.labels ? 'names' : 'dots'
       d.cameraZoom = zoom().toFixed(3)
       d.cameraRange = camera.position.distanceTo(controls.target).toFixed(2)
       d.centerElevation = String(

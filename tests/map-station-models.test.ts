@@ -16,13 +16,6 @@ import {
   tipHeightM,
   type LodIndex,
 } from '../src/engine/map/stationModelCatalogue'
-import {
-  offsetLngLat,
-  projectedExtentPx,
-  pinholeCamera,
-  stationModelNodes,
-  stationModelInventory,
-} from '../src/engine/map/stationModels'
 import type {StationModelFamily} from '../src/engine/map/stationModelCatalogue'
 import {validateStationAsset, writeInstanceTransform} from '../src/engine/map/stationAssets'
 
@@ -100,94 +93,12 @@ test('Hysteresis prevents threshold oscillation', () => {
   expect(rep).toBe(2)
 })
 
-test('Projected extent is monotonic, DPR-free and guards degenerate views', () => {
-  const center = new THREE.Vector3(0, 100, 0)
-  const camera = pinholeCamera(center, 57.78, 13, 55, 0, 30, 800)
-  const near = new THREE.Vector3(0, 100, -500)
-  const far = new THREE.Vector3(0, 100, -5000)
-  const nearPx = projectedExtentPx(30, near, camera)
-  const farPx = projectedExtentPx(30, far, camera)
-  expect(nearPx).toBeGreaterThan(farPx)
-  expect(farPx).toBeGreaterThan(0)
-  expect(projectedExtentPx(15, near, camera)).toBeCloseTo(nearPx / 2, 9)
-  // Same inputs always give the same CSS pixels: no DPR term anywhere.
-  const again = pinholeCamera(center.clone(), 57.78, 13, 55, 0, 30, 800)
-  expect(projectedExtentPx(30, far.clone(), again)).toBe(farPx)
-  // Behind the camera and closer than one metre are marker-only.
-  const behind = new THREE.Vector3(0, 6000, 30000)
-  expect(projectedExtentPx(30, behind, camera)).toBe(-1)
-  expect(projectedExtentPx(30, camera.position.clone(), camera)).toBe(-1)
-})
-
-test('Near and far nodes at the same zoom may use different LODs', () => {
-  const center = new THREE.Vector3(0, 0, 0)
-  const camera = pinholeCamera(center, 57.78, 13, 55, 0, 30, 800)
-  const nearTarget = camera.position
-    .clone()
-    .addScaledVector(camera.direction, 400)
-    .add(new THREE.Vector3(0, 60, 0))
-  const farTarget = camera.position
-    .clone()
-    .addScaledVector(camera.direction, 30000)
-    .add(new THREE.Vector3(0, 60, 0))
-  const nearLod = nominalLod(projectedExtentPx(30, nearTarget, camera))
-  const farLod = nominalLod(projectedExtentPx(30, farTarget, camera))
-  expect(nearLod).toBe(0)
-  expect(farLod).toBe('marker')
-})
-
-test('Projected extent is viewport-height independent at fixed zoom', () => {
-  // Same zoom, taller viewport: the camera sits further back and the world
-  // scale holds, so CSS-pixel extents match. No DPR term is involved.
-  const center = new THREE.Vector3(0, 0, 0)
-  const target = new THREE.Vector3(0, 0, -2000)
-  const small = pinholeCamera(center, 57.78, 13, 0, 0, 30, 800)
-  const large = pinholeCamera(center, 57.78, 13, 0, 0, 30, 1600)
-  expect(projectedExtentPx(30, target, large)).toBeCloseTo(projectedExtentPx(30, target, small), 9)
-})
-test('Camera pitch and bearing rotate the view direction, not the size law', () => {
-  const center = new THREE.Vector3(0, 0, 0)
-  const topDown = pinholeCamera(center, 57.78, 13, 0, 0, 30, 800)
-  expect(topDown.direction.y).toBeCloseTo(-1, 9)
-  const tilted = pinholeCamera(center, 57.78, 13, 55, 90, 30, 800)
-  expect(tilted.direction.x).toBeGreaterThan(0.5)
-  expect(tilted.direction.y).toBeLessThan(-0.5)
-})
-
 test('Accessory offset clears both plinths plus clearance', () => {
   expect(accessoryOffsetM('repeater')).toBeCloseTo(2.1, 9)
   expect(accessoryOffsetM('room_server')).toBeCloseTo(2.2, 9)
   expect(accessoryOffsetM('companion')).toBeCloseTo(2.1, 9)
   // In world metres the terminal stands well clear of the monument.
   expect(accessoryOffsetM('repeater') * stationScale('repeater')).toBeCloseTo(189, 9)
-})
-
-test('offsetLngLat moves metres east/north', () => {
-  const [lng, lat] = offsetLngLat(14.16, 57.78, 6, 0)
-  expect(lng).toBeGreaterThan(14.16)
-  expect(lat).toBe(57.78)
-  // Six metres east at this latitude is about a ten-thousandth of a degree.
-  expect(lng - 14.16).toBeCloseTo(0.0001, 4)
-  const [, lat2] = offsetLngLat(14.16, 57.78, 0, 6)
-  expect(lat2).toBeGreaterThan(57.78)
-  expect(lat2 - 57.78).toBeCloseTo(0.00005, 4)
-})
-
-test('Station nodes keep invalid coordinates off the map', () => {
-  const nodes = [
-    {id: 'a', name: 'Repeater', kind: 'repeater', lon: 14.16, lat: 57.78, lastSeen: 0},
-    {id: 'b', name: 'Invalid', kind: 'room', lon: null, lat: 57.78, lastSeen: 0},
-  ]
-  const filtered = stationModelNodes(nodes)
-  expect(filtered).toHaveLength(1)
-  expect(filtered[0]?.id).toBe('a')
-})
-
-test('Station inventory covers every family in every LOD', () => {
-  for (const entry of stationModelInventory()) {
-    expect(entry.url).toBe(`/models/retro/${entry.family}_lod${entry.lod}.glb`)
-    expect(entry.url).toBe(modelUrl(entry.family, entry.lod))
-  }
 })
 
 function syntheticAsset(family: StationModelFamily, height: number, anchors = true) {
@@ -255,5 +166,11 @@ test('Actual rendered instance matrices retain enlarged fixed dimensions at ever
     mesh.dispose()
     geometry.dispose()
     material.dispose()
+  }
+})
+
+test('approved station URLs always use the current retro asset directory', () => {
+  for (const family of ['repeater', 'room_server', 'companion', 'observer'] as const) {
+    for (const lod of [0, 1, 2] as const) expect(modelUrl(family, lod)).toBe('/models/retro/' + family + '_lod' + lod + '.glb')
   }
 })

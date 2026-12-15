@@ -255,25 +255,6 @@ select:focus-visible {
 .map-credits {
   min-width: 0;
 }
-.native-attribution .maplibregl-ctrl-attrib {
-  background: transparent;
-  color: #e1ece7;
-  padding: 0;
-  margin: 0;
-  line-height: 1.4;
-  font-size: 10px;
-}
-.native-attribution .maplibregl-ctrl-attrib a {
-  color: #d7eee6;
-}
-.native-fullscreen .maplibregl-ctrl {
-  margin: 0;
-  float: none;
-}
-.map-host .maplibregl-ctrl-top-right {
-  top: 5px;
-  right: 5px;
-}
 .kiosk .header {
   padding: 7px 10px;
 }
@@ -288,7 +269,7 @@ select:focus-visible {
 .kiosk.idle .controls {
   opacity: 0.65;
 }
-.kiosk.idle .native-fullscreen {
+.kiosk.idle .map-fullscreen {
   display: none;
 }
 @media (max-width: 800px) {
@@ -334,8 +315,7 @@ select:focus-visible {
   .legend small {
     display: none;
   }
-  .map-meta,
-  .native-attribution .maplibregl-ctrl-attrib {
+  .map-meta {
     font-size: 9px;
   }
   .controls {
@@ -366,7 +346,7 @@ select:focus-visible {
   box-shadow: none;
 }
 
-/* Experimental direct Three.js regional map. Labels never intercept drags. */
+/* Direct Three.js regional map. Labels never intercept drags. */
 .miniature-host {
   overflow: hidden;
   touch-action: none;

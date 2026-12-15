@@ -7,11 +7,10 @@ import {applySnapshotDelta, parseSnapshot, trafficMessageSchema} from '../shared
 import {mergeTrafficMessages, trafficView, type TrafficBatch} from '../shared/liveTraffic'
 import {mapConfigSchema} from '../shared/mapConfig'
 import {effectiveTerrain, qualitySchema} from '../shared/quality'
-import {themeSchema, weatherSchema, seasonSchema} from '../shared/appearance'
+import {themeSchema} from '../shared/appearance'
 import type {Snapshot} from '../shared/types'
 import {QUALITY_COLORS, QUALITY_LABELS} from '../shared/linkQuality'
 
-const Scene = lazy(() => import('../engine/Scene').then((m) => ({default: m.Scene})))
 const MiniatureScene = lazy(() =>
   import('../engine/miniature/MiniatureScene').then((m) => ({default: m.MiniatureScene})),
 )
@@ -24,11 +23,8 @@ const search = z.object({
   linkMode: z.enum(['traffic', 'quality']).catch('traffic'),
   orbit: z.boolean().catch(false),
   quality: qualitySchema.optional().catch(undefined),
-  engine: z.enum(['native', 'miniature']).catch('native'),
   terrain: z.boolean().optional().catch(undefined),
   theme: themeSchema.catch('day'),
-  weather: weatherSchema.catch('clear'),
-  season: seasonSchema.catch('auto'),
   selected: z
     .string()
     .regex(/^[0-9a-f]{64}$/i)
@@ -187,7 +183,6 @@ function Display() {
         {query.isError ? 'Waiting for the local server. Retrying…' : 'Loading network…'}
       </main>
     )
-  const MapScene = prefs.engine === 'miniature' ? MiniatureScene : Scene
   const active = data.siteStats.liveObservers
   const labels: Record<number, string> = {
     0: 'Request',
@@ -216,12 +211,12 @@ function Display() {
       <div className="scene">
         <Suspense fallback={<div className="loading">Loading 3D scene…</div>}>
           {effectiveMapConfig ? (
-            <MapScene
+            <MiniatureScene
               data={mapData ?? data}
               creditsHost={creditsHost}
               fullscreenHost={fullscreenHost}
               mapConfig={effectiveMapConfig}
-              appearance={{theme: prefs.theme, weather: prefs.weather, season: prefs.season}}
+              appearance={{theme: prefs.theme}}
               labels={prefs.labels}
               traffic={prefs.traffic}
               packetDisplay={prefs.packetDisplay}
@@ -373,23 +368,6 @@ function Display() {
                   ×
                 </button>
               </div>
-              <label>Map engine</label>
-              <select
-                aria-label="Map engine"
-                value={prefs.engine}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({
-                      ...old,
-                      engine: event.target.value === 'miniature' ? 'miniature' : 'native',
-                    }),
-                    replace: true,
-                  })
-                }
-              >
-                <option value="native">MapLibre</option>
-                <option value="miniature">Miniature (experimental)</option>
-              </select>
               <label>Link display</label>
               <select
                 aria-label="Link display"
@@ -490,43 +468,6 @@ function Display() {
                   <option key={theme}>{theme}</option>
                 ))}
               </select>
-              <label>Illustrative weather</label>
-              <select
-                aria-label="Illustrative weather"
-                disabled={
-                  prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance'
-                }
-                value={
-                  prefs.engine === 'miniature' || effectiveMapConfig?.quality === 'performance'
-                    ? 'clear'
-                    : prefs.weather
-                }
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, weather: weatherSchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {weatherSchema.options.map((weather) => (
-                  <option key={weather}>{weather}</option>
-                ))}
-              </select>
-              <label>Season</label>
-              <select
-                aria-label="Vegetation season"
-                value={prefs.season}
-                onChange={(event) =>
-                  void navigate({
-                    search: (old) => ({...old, season: seasonSchema.parse(event.target.value)}),
-                    replace: true,
-                  })
-                }
-              >
-                {seasonSchema.options.map((season) => (
-                  <option key={season}>{season}</option>
-                ))}
-              </select>
             </section>
           )}
           {!prefs.kiosk && data.nodes.length > 0 && (
@@ -548,7 +489,7 @@ function Display() {
           <button type="button" onClick={() => toggle('kiosk')}>
             {prefs.kiosk ? 'Exit kiosk' : 'Kiosk'}
           </button>
-          <div className="native-fullscreen" ref={setFullscreenHost} />
+          <div className="map-fullscreen" ref={setFullscreenHost} />
         </div>
         <div className="map-meta" ref={setCreditsHost} />
       </footer>
