@@ -389,7 +389,10 @@ export function MiniatureScene(props: Props) {
           if (ground === null) return null
           // A modest vertical blend at overview altitude; lift immediately
           // when needed for clearance rather than flying below new terrain.
-          const y = phase === 'approach' ? ground : Math.max(ground, previous.y + (ground - previous.y) * blend)
+          const y =
+            phase === 'approach'
+              ? ground
+              : Math.max(ground, previous.y + (ground - previous.y) * blend)
           const next = {...candidate, y}
           const position = cameraPosition(next)
           const priorPosition = cameraPosition(previous)
@@ -403,7 +406,10 @@ export function MiniatureScene(props: Props) {
             if (altitude === null) return null
             const cameraY = priorPosition.y + (position.y - priorPosition.y) * t
             // Permit an already-low camera to climb out without getting stuck.
-            const clearance = Math.min(220, Math.max(0, previous.range * Math.cos(previous.pitch) - 1))
+            const clearance = Math.min(
+              220,
+              Math.max(0, previous.range * Math.cos(previous.pitch) - 1),
+            )
             if (cameraY < altitude + clearance) return null
           }
           return next

@@ -95,7 +95,11 @@ async function scenario(name, viewport, snapshot, run) {
     viewport,
     deviceScaleFactor: 1,
     reducedMotion:
-      name === 'miniature-city-pan' || name === 'continuous-orbit' || name === 'smooth-focus' || name === 'camera-tour' || name.startsWith('retro-assets-')
+      name === 'miniature-city-pan' ||
+      name === 'continuous-orbit' ||
+      name === 'smooth-focus' ||
+      name === 'camera-tour' ||
+      name.startsWith('retro-assets-')
         ? 'no-preference'
         : 'reduce',
   })

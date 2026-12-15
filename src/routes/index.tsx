@@ -149,7 +149,11 @@ function Display() {
     })
   const select = (id: string | null) =>
     void navigate({
-      search: (old) => ({...old, selected: id ?? undefined, ...(id ? {orbit: false, tour: false} : {})}),
+      search: (old) => ({
+        ...old,
+        selected: id ?? undefined,
+        ...(id ? {orbit: false, tour: false} : {}),
+      }),
       replace: true,
     })
   const interruptOrbit = () =>

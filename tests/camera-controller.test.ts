@@ -1,5 +1,11 @@
 import {expect, test} from 'bun:test'
-import {CameraController, CameraFlight, cameraPosition, interpolatePose, type CameraPose} from '../src/engine/miniature/cameraController'
+import {
+  CameraController,
+  CameraFlight,
+  cameraPosition,
+  interpolatePose,
+  type CameraPose,
+} from '../src/engine/miniature/cameraController'
 
 function angle(stepMs: number) {
   const controller = new CameraController()

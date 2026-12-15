@@ -344,7 +344,11 @@ export class MiniatureChunks {
     const key = this.active.values().next().value
     if (!key) return null
     const level = this.cache.get(key)!.data.tile.z
-    const tile = tileAt(this.frame.x + x / this.frame.metres, this.frame.y + z / this.frame.metres, level)
+    const tile = tileAt(
+      this.frame.x + x / this.frame.metres,
+      this.frame.y + z / this.frame.metres,
+      level,
+    )
     const id = tileKey(tile)
     if (!this.active.has(id) || !this.cache.get(id)?.data.elevationReady) return null
     return this.height(x, z)
@@ -364,7 +368,9 @@ export class MiniatureChunks {
       this.wanted.size > 0 &&
       !this.outgoing.size &&
       [...this.wanted.keys()].every(
-        (key) => this.active.has(key) && (!this.options.demUrl || this.cache.get(key)?.data.elevationReady),
+        (key) =>
+          this.active.has(key) &&
+          (!this.options.demUrl || this.cache.get(key)?.data.elevationReady),
       )
     )
   }

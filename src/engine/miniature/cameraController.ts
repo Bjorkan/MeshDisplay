@@ -89,9 +89,17 @@ export class CameraFlight {
     const lift = {...from, range: transitRange, pitch: 30 * DEG}
     const travel = {...to, range: transitRange, pitch: lift.pitch}
     this.legs = [
-      {phase: 'lift', to: lift, duration: Math.min(2400, 900 + 450 * Math.abs(Math.log(transitRange / from.range)))},
+      {
+        phase: 'lift',
+        to: lift,
+        duration: Math.min(2400, 900 + 450 * Math.abs(Math.log(transitRange / from.range))),
+      },
       {phase: 'travel', to: travel, duration: Math.min(6000, 1200 + distance / 12)},
-      {phase: 'approach', to, duration: Math.min(3000, 1000 + 500 * Math.abs(Math.log(transitRange / to.range)))},
+      {
+        phase: 'approach',
+        to,
+        duration: Math.min(3000, 1000 + 500 * Math.abs(Math.log(transitRange / to.range))),
+      },
     ]
     if (distance < 150 && Math.max(from.range, to.range) < 1500) {
       this.legs = [{phase: 'approach', to, duration: 1800}]

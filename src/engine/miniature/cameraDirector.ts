@@ -7,8 +7,7 @@ const SHOWCASE_MS = 25000
 const REST_MS = 8000
 
 export type TourStop =
-  | {kind: 'overview'}
-  | {kind: 'station'; nodeId: string; lon: number; lat: number}
+  {kind: 'overview'} | {kind: 'station'; nodeId: string; lon: number; lat: number}
 
 export type DirectorState = 'overview' | 'flight' | 'showcase' | 'rest'
 
