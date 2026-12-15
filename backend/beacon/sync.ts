@@ -363,6 +363,7 @@ export function startBeaconSync(
   ) {
     if (stopping) return
     noteWsPacket()
+    const receivedAt = Date.now()
     if (
       !isUsableObservation(e.observation.pathLength.hopCount, e.observation.pathLength.hashSize)
     ) {
@@ -376,6 +377,7 @@ export function startBeaconSync(
         : (observerKeys.get(uuid) ?? resolveObserverKey(uuid))
     const row = key ? adaptWsObservation(e, key) : null
     if (row) {
+      row.receivedAt = receivedAt
       const existing = resolveObserverKey(uuid)
       if (!existing) {
         upsertObservers([
@@ -418,7 +420,7 @@ export function startBeaconSync(
       uuid,
       resolve: (k) => {
         const r = adaptWsObservation(e, k)
-        if (r) enqueue(r)
+        if (r) enqueue({...r, receivedAt})
       },
     })
     void ensureObserverKey(uuid)

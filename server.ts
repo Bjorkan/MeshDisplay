@@ -1,6 +1,12 @@
 import {resolve} from 'node:path'
 import {config, mapConfig} from './backend/config'
-import {closeDatabase, liveTrafficEvents, prune, snapshot, type ObservationRow} from './backend/database'
+import {
+  closeDatabase,
+  liveTrafficEvents,
+  prune,
+  snapshot,
+  type ObservationRow,
+} from './backend/database'
 import {createSnapshotCache, snapshotDelta} from './backend/snapshotCache'
 import type {Snapshot} from './src/shared/types'
 import {noteLivePublished} from './backend/diagnostics'

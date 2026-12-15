@@ -288,9 +288,17 @@ export class MiniatureNetwork {
       const key = link.from + '>' + link.to
       if (keep.has(key)) continue
       keep.add(key)
-      const state = this.growth.track(link, data, performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches)
+      const state = this.growth.track(
+        link,
+        data,
+        performance.now(),
+        matchMedia('(prefers-reduced-motion: reduce)').matches,
+      )
       let visual = this.visuals.get(key)
-      if (visual && (visual.growth !== state || !visual.curve.v0.equals(a) || !visual.curve.v2.equals(b))) {
+      if (
+        visual &&
+        (visual.growth !== state || !visual.curve.v0.equals(a) || !visual.curve.v2.equals(b))
+      ) {
         this.removeLink(key, visual)
         visual = undefined
       }

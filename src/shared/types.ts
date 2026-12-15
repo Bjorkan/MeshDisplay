@@ -91,6 +91,8 @@ export type TrafficEvent = {
   confidence: Link['confidence']
   /** Previous consecutive resolved hop of the same packet, if available. */
   previousId?: string
+  /** MeshDisplay receipt time for a genuine live WebSocket observation. */
+  receivedAt?: number
 }
 export type Snapshot = {
   version: number

@@ -65,7 +65,7 @@ export class TrafficTimeline<T> {
             ]
       })
     for (const event of events) {
-      const age = (data.trafficGeneratedAt ?? data.generatedAt) - event.heardAt
+      const age = (data.trafficGeneratedAt ?? data.generatedAt) - (event.receivedAt ?? event.heardAt)
       if (age < 0 || age > TRAFFIC_EVENT_WINDOW_MS || this.seen.has(event.id)) continue
       this.seen.set(event.id, now)
       if (!enabled || this.pending.size >= MAX_TRAFFIC_EVENTS) continue

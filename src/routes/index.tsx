@@ -137,8 +137,7 @@ function Display() {
   }, [client])
   const data = query.data
   const mapData = useMemo(
-    () =>
-      data ? trafficView(data, trafficBatch, prefs.linkMode) : data,
+    () => (data ? trafficView(data, trafficBatch, prefs.linkMode) : data),
     [data, trafficBatch, prefs.linkMode],
   )
   const toggle = (name: 'kiosk' | 'labels' | 'traffic' | 'orbit') =>

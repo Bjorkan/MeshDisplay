@@ -10,16 +10,19 @@ export function mergeTrafficMessages(
   const generatedAt = Math.max(previous?.generatedAt ?? 0, next.generatedAt)
   const events = new Map<string, TrafficEvent>()
   for (const event of [...(previous?.events ?? []), ...next.events]) {
-    if (event.heardAt < generatedAt - TRAFFIC_EVENT_WINDOW_MS || event.heardAt > generatedAt)
-      continue
     const old = events.get(event.id)
-    events.set(event.id, old?.previousId && !event.previousId ? old : event)
+    const receivedAt = old?.receivedAt ?? event.receivedAt
+    const age = generatedAt - (receivedAt ?? event.heardAt)
+    if (age < 0 || age > TRAFFIC_EVENT_WINDOW_MS) continue
+    events.set(event.id, {
+      ...event,
+      previousId: old?.previousId ?? event.previousId,
+      receivedAt,
+    })
   }
   return {
     generatedAt,
-    events: [...events.values()]
-      .sort((a, b) => a.heardAt - b.heardAt)
-      .slice(-MAX_TRAFFIC_EVENTS),
+    events: [...events.values()].sort((a, b) => a.heardAt - b.heardAt).slice(-MAX_TRAFFIC_EVENTS),
   }
 }
 
@@ -31,7 +34,9 @@ export function trafficView(
   mode: 'traffic' | 'quality',
 ): Snapshot {
   if (!live)
-    return mode === 'quality' ? {...snapshot, links: snapshot.qualityLinks ?? snapshot.links} : snapshot
+    return mode === 'quality'
+      ? {...snapshot, links: snapshot.qualityLinks ?? snapshot.links}
+      : snapshot
   const batch = mergeTrafficMessages(live, {
     generatedAt: snapshot.generatedAt,
     events: snapshot.trafficEvents ?? [],

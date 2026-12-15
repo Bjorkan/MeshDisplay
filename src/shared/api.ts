@@ -89,6 +89,7 @@ const trafficEventSchema = z.object({
   payloadType: z.number().int().nullable(),
   confidence: z.enum(['inferred', 'direct-advert']),
   previousId: z.string().optional(),
+  receivedAt: z.number().optional(),
 })
 export const trafficMessageSchema = z.object({
   type: z.literal('traffic-events'),

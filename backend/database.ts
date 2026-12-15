@@ -280,6 +280,8 @@ export type ObservationRow = {
   /** Compact per-hop resolution: JSON array of [confidence, nodeUuid|null]. */
   resolvedPath?: string | null
   live?: boolean
+  /** Local arrival time, used for presentation only; not stored as RF time. */
+  receivedAt?: number
 }
 
 /** Route-type integers from the Beacon API to the display vocabulary. */
@@ -522,11 +524,18 @@ export function liveTrafficEvents(
   const resolveNode = db.query<{id: string}, [string]>('SELECT id FROM nodes WHERE uuid=?')
   const events = new Map<string, TrafficEvent>()
   for (const row of rows) {
-    if (!row.live || row.time < now - TRAFFIC_EVENT_WINDOW_MS || row.time > now) continue
+    const receivedAt = row.receivedAt ?? now
+    if (
+      !row.live ||
+      receivedAt < now - TRAFFIC_EVENT_WINDOW_MS ||
+      row.time < now - LINK_WINDOW_MS ||
+      row.time > now + 5000
+    )
+      continue
     const stored = query.get(row.packetHash, row.observerId, row.time, now - LINK_WINDOW_MS)
     if (!stored) continue
     for (const event of observationLegs(stored, ids, (uuid) => resolveNode.get(uuid)?.id ?? null))
-      events.set(event.id, event)
+      events.set(event.id, {...event, receivedAt})
   }
   return [...events.values()].sort((a, b) => a.heardAt - b.heardAt).slice(-MAX_TRAFFIC_EVENTS)
 }

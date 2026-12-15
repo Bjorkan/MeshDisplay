@@ -73,9 +73,7 @@ test('successive Beacon legs wait at the receiving node until the previous hop a
   timeline.ingest(batch([first, second, third]), 0, true)
   expect(timeline.sample(0, () => 'path').map((p) => p.event.id)).toEqual(['first'])
   expect(timeline.linkProgress('b>c')).toBe(0)
-  expect(timeline.sample(PACKET_DURATION_MS, () => 'path')).toMatchObject([
-    {event: second, t: 0},
-  ])
+  expect(timeline.sample(PACKET_DURATION_MS, () => 'path')).toMatchObject([{event: second, t: 0}])
   expect(timeline.sample(2 * PACKET_DURATION_MS, () => 'path')).toMatchObject([
     {event: third, t: 0},
   ])

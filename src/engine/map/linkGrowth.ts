@@ -16,7 +16,10 @@ export class LinkGrowth {
 
   track(link: Link, data: Snapshot, now: number, reducedMotion: boolean): GrowthState {
     const key = link.from + '>' + link.to
-    const age = (data.trafficGeneratedAt ?? data.generatedAt) - link.time
+    const event = data.trafficEvents?.find(
+      (event) => event.from === link.from && event.to === link.to && event.heardAt === link.time,
+    )
+    const age = (data.trafficGeneratedAt ?? data.generatedAt) - (event?.receivedAt ?? link.time)
     const old = this.states.get(key)
     if (old && link.time <= old.lastHeard + LINK_WINDOW_MS) {
       old.lastHeard = Math.max(old.lastHeard, link.time)

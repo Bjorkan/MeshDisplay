@@ -82,7 +82,7 @@ export class PacketTraffic {
     let pulses = 0
     for (const {event, path, t} of this.timeline.sample(performance.now(), resolve)) {
       if (settings.packetDisplay === 'off') continue
-      path.getPoint(t, this.point)
+      path.getPointAt(t, this.point)
       // Native links have a 4 m radius. Shift along the sightline so the
       // tube cannot hide the symbol. Preserve screen position and terrain depth.
       if (cameraPosition) {

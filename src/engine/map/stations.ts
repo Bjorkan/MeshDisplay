@@ -135,7 +135,12 @@ export function stationLayer(
       const key = link.from + '>' + link.to
       if (keep.has(key)) continue
       keep.add(key)
-      const state = growth.track(link, data, performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches)
+      const state = growth.track(
+        link,
+        data,
+        performance.now(),
+        matchMedia('(prefers-reduced-motion: reduce)').matches,
+      )
       let visual = visuals.get(key)
       if (visual && (visual.growth !== state || !visual.a.equals(a) || !visual.b.equals(b))) {
         removeVisual(key, visual)

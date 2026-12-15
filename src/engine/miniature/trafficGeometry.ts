@@ -13,9 +13,9 @@ export function retroLinkGeometry(curve: THREE.QuadraticBezierCurve3, maxHalfWid
   const offsets: number[] = []
   const colors: number[] = []
   const progress: number[] = []
-  const points = curve.getPoints(RETRO_LINK_SEGMENTS)
+  const points = curve.getSpacedPoints(RETRO_LINK_SEGMENTS)
   const rings = points.map((_, i) => {
-    const tangent = curve.getTangent(i / RETRO_LINK_SEGMENTS).normalize()
+    const tangent = curve.getTangentAt(i / RETRO_LINK_SEGMENTS).normalize()
     const right = tangent.clone().cross(new THREE.Vector3(0, 1, 0))
     if (right.lengthSq() < 1e-8) right.set(1, 0, 0)
     right.normalize()
