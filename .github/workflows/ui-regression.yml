@@ -18,11 +18,8 @@ jobs:
       BEACON_URL: ''
       TERRAIN_ENABLED: 'true'
       VECTOR_ENABLED: 'true'
-      MAP_LANDMARKS_URL: http://127.0.0.1:3001
       MAP_DEM_URL: http://127.0.0.1:3001/dem.json
       MAP_VECTOR_URL: http://127.0.0.1:3001/vector.json
-      MAP_WOODLAND_URL: http://127.0.0.1:3001/woodland.json
-      MAP_INFRASTRUCTURE_URL: http://127.0.0.1:3001/vector.json
       MAP_DEM_ATTRIBUTION: Synthetic terrain fixture
       MAP_VECTOR_ATTRIBUTION: Synthetic vector fixture
       PORT: '3000'

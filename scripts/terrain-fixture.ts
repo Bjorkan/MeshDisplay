@@ -1,4 +1,3 @@
-import {lonLatToTile} from '../src/shared/geo'
 import {PNG} from 'pngjs'
 
 const size = 512
@@ -76,48 +75,6 @@ function layer(
     ...integer(15, 2),
   ])
 }
-function infrastructureLayer(tileId: number) {
-  const fixtures = [
-    {
-      kind: 'power_line',
-      type: 2,
-      points: [
-        [1650, 1950],
-        [2050, 1950],
-      ],
-      height: 0,
-    },
-    {kind: 'power_tower', type: 1, points: [[1650, 1950]], height: 30},
-    {kind: 'power_tower', type: 1, points: [[2050, 1950]], height: 30},
-    {kind: 'street_lamp', type: 1, points: [[1950, 2040]], height: 6},
-    {kind: 'street_cabinet', type: 1, points: [[1950, 2000]], height: 1},
-    {kind: 'communication_tower', type: 1, points: [[2000, 2050]], height: 20},
-  ]
-  const values = fixtures.flatMap((feature, i) => [
-    feature.kind,
-    String(tileId) + ':' + i,
-    JSON.stringify({height: feature.height}),
-    feature.kind.startsWith('power_') ? 'power' : 'street_furniture',
-  ])
-  return data(3, [
-    ...string(1, 'infrastructure'),
-    ...fixtures.flatMap(({type, points}, i) =>
-      data(2, [
-        ...integer(1, tileId * 8 + i),
-        ...data(2, [0, i * 4, 1, i * 4 + 1, 2, i * 4 + 2, 3, i * 4 + 3].flatMap(varint)),
-        ...integer(3, type),
-        ...data(4, geometryCommands(type, points).flatMap(varint)),
-      ]),
-    ),
-    ...['class', 'id', 'source_tags', 'subtype'].flatMap((key) => string(3, key)),
-    ...values.flatMap((value) => data(4, string(1, value))),
-    ...integer(5, 4096),
-    ...integer(15, 2),
-  ])
-}
-
-// A deliberately dense real-footprint fixture for Miniature. Keep the
-// ordinary fixture unchanged for the existing native visual regressions.
 function denseBuildings(tileId: number) {
   const values = [9, 18, 'gabled', 'flat']
   const features: number[] = []
@@ -151,7 +108,7 @@ function denseBuildings(tileId: number) {
   ])
 }
 
-function vectorForTile(featureId: number, woodland = false, dense = false) {
+function vectorForTile(featureId: number, dense = false) {
   const encodeLayer = (
     name: string,
     type: number,
@@ -161,9 +118,8 @@ function vectorForTile(featureId: number, woodland = false, dense = false) {
     additional: Record<string, string | number> = {},
   ) => layer(name, type, points, key, value, additional, featureId)
   return new Uint8Array([
-    ...infrastructureLayer(featureId),
     ...encodeLayer(
-      woodland ? 'settlement_fixture' : 'landuse',
+      'landuse',
       3,
       [
         [1800, 1700],
@@ -173,18 +129,6 @@ function vectorForTile(featureId: number, woodland = false, dense = false) {
       ],
       'class',
       'residential',
-    ),
-    ...encodeLayer(
-      woodland ? 'landuse' : 'forest_fixture',
-      3,
-      [
-        [0, 0],
-        [1800, 0],
-        [1800, 1600],
-        [0, 1600],
-      ],
-      'kind',
-      'wood',
     ),
     ...encodeLayer(
       'landcover',
@@ -210,9 +154,6 @@ function vectorForTile(featureId: number, woodland = false, dense = false) {
       'class',
       'lake',
     ),
-    ...encodeLayer('place', 1, [[1800, 1700]], 'name', 'Fixture town'),
-    ...encodeLayer('poi', 1, [[1950, 1950]], 'name', 'Fixture POI'),
-    ...encodeLayer('pois', 1, [[1000, 1000]], 'kind', 'tree'),
     ...encodeLayer(
       'transportation',
       2,
@@ -243,11 +184,6 @@ function vectorForTile(featureId: number, woodland = false, dense = false) {
 }
 const origin = 'http://127.0.0.1:3001'
 const headers = {'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'}
-// An original synthetic observatory beside the fixture observer. No production model data.
-const model = Bun.file(new URL('../tests/fixtures/landmark-observatory.glb', import.meta.url))
-const anchor = [14.16028, 57.78005] as const
-const cell = lonLatToTile(...anchor, 12)
-const lod = {url: '/observatory.glb', bytes: model.size}
 const zero = new PNG({width: size, height: size})
 for (let i = 0; i < zero.data.length; i += 4) {
   zero.data[i] = 128
@@ -268,40 +204,8 @@ Bun.serve({
       flat = url.searchParams.get('flat') === 'true'
       return Response.json({blocked, flat, dense}, {headers})
     }
-    if (url.pathname === '/api/v1/latest.json')
-      return Response.json({catalogue: '/catalogue.json'}, {headers})
-    if (url.pathname === '/catalogue.json')
-      return Response.json(
-        {
-          release: 'fixture',
-          bounds: [14.159, 57.779, 14.162, 57.782],
-          maxHeightM: 33,
-          attribution: 'MeshDisplay synthetic landmarks',
-          index: {zoom: 12, occupied: [cell.x + '/' + cell.y], template: '/cells/{x}/{y}.json'},
-        },
-        {headers},
-      )
-    if (url.pathname === '/cells/' + cell.x + '/' + cell.y + '.json')
-      return Response.json(
-        {
-          assets: [
-            {
-              id: 'observatory',
-              name: 'Fixture observatory',
-              revision: '1',
-              anchor,
-              lods: {low: lod, detail: lod},
-              attribution: 'Fixture observatory by MeshDisplay',
-            },
-          ],
-        },
-        {headers},
-      )
-    if (url.pathname === '/observatory.glb')
-      return new Response(model, {headers: {...headers, 'Content-Type': 'model/gltf-binary'}})
-    if (['/dem.json', '/vector.json', '/woodland.json'].includes(url.pathname)) {
+    if (['/dem.json', '/vector.json'].includes(url.pathname)) {
       const dem = url.pathname === '/dem.json'
-      const woodland = url.pathname === '/woodland.json'
       return Response.json(
         {
           tilejson: '2.2.0',
@@ -309,9 +213,7 @@ Bun.serve({
             origin +
               (dem
                 ? '/dem/{z}/{x}/{y}.png'
-                : woodland
-                  ? '/woodland/{z}/{x}/{y}.pbf'
-                  : '/vector/{z}/{x}/{y}.pbf'),
+                : '/vector/{z}/{x}/{y}.pbf'),
           ],
           minzoom: 0,
           maxzoom: dem ? 16 : 14,
@@ -325,10 +227,6 @@ Bun.serve({
                   'water',
                   'transportation',
                   'building',
-                  'place',
-                  'poi',
-                  'pois',
-                  'infrastructure',
                 ].map((id) => ({
                   id,
                   fields: {},
@@ -338,8 +236,7 @@ Bun.serve({
         {headers},
       )
     }
-    if (url.pathname.startsWith('/vector/') || url.pathname.startsWith('/woodland/')) {
-      const woodland = url.pathname.startsWith('/woodland/')
+    if (url.pathname.startsWith('/vector/')) {
       const [z, x, y] = url.pathname
         .split('/')
         .slice(2)
@@ -350,7 +247,7 @@ Bun.serve({
       if (z == null || x == null || y == null || !Number.isInteger(z) || z < 0 || z > 14)
         return new Response('Invalid fixture tile', {status: 400, headers})
       const tileId = (4 ** z - 1) / 3 + x * 2 ** z + y + 1
-      return new Response(vectorForTile(tileId, woodland, dense && !woodland && z >= 13), {
+      return new Response(vectorForTile(tileId, dense && z >= 13), {
         headers: {...headers, 'Content-Type': 'application/x-protobuf'},
       })
     }

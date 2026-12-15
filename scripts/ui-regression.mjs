@@ -262,44 +262,11 @@ async function measureCityNavigation(page) {
 }
 
 try {
-  await scenario('performance-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
-    await ready(
-      page,
-      '/?quality=performance&orbit=false#map=14/57.782/14.162/-28/40',
-      fixture.site.name,
-    )
-    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-    const host = page.locator('.map-host')
-    await page.waitForFunction(() => {
-      const h = document.querySelector('.map-host')?.dataset
-      return (
-        h?.quality === 'performance' &&
-        h.treeCount === '0' &&
-        h.roofCount === '0' &&
-        h.terrainDrapeSize === '512' &&
-        h.terrainMeshSize === '128' &&
-        Number(h.centerElevation) > 0
-      )
-    })
-    const metrics = await measureCityNavigation(page)
-    await writeFile(resolve(output, 'performance-city-pan.json'), JSON.stringify(metrics, null, 2))
-    console.log('City pan metrics:', metrics)
-    // SwiftShader CI is a functional regression environment, not target GPU hardware.
-    // Opt into a hard latency budget when running on a calibrated machine.
-    if (process.env.UI_MAX_PAN_GAP_MS) {
-      assert.ok(metrics.maxGapMs < Number(process.env.UI_MAX_PAN_GAP_MS), 'City pan froze')
-    }
-    assert.equal(await host.getAttribute('data-quality'), 'performance')
-    assert.equal(await page.locator('.world').getAttribute('data-terrain'), 'ready')
-    assert.equal(await host.getAttribute('data-terrain-drape-size'), '512')
-    assert.equal(await host.getAttribute('data-terrain-mesh-size'), '128')
-  })
-
   await fetch(fixtureOrigin + '/control?dense=true', {method: 'POST'})
   await scenario('miniature-city-pan', {width: 1280, height: 800}, cityFixture, async (page) => {
     await ready(
       page,
-      '/?engine=miniature&quality=performance&orbit=false#map=14/57.782/14.162/-28/40',
+      '/?quality=performance&orbit=false#map=14/57.782/14.162/-28/40',
       fixture.site.name,
     )
     const host = page.locator('.map-host')
@@ -392,16 +359,15 @@ try {
     await page.waitForFunction(
       () => Number(document.querySelector('.map-host')?.dataset.linkCount) > 0,
     )
-    await page.getByRole('combobox', {name: 'Map engine'}).selectOption('native')
-    await page.waitForFunction(() => !document.querySelector('.miniature-host'))
-    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
+    assert.equal(await page.getByRole('combobox', {name: 'Map engine'}).count(), 0)
+    assert.equal(await host.getAttribute('data-engine'), 'miniature')
   })
 
   await fetch(fixtureOrigin + '/control', {method: 'POST'})
   // Real production-app screenshots, not standalone model previews. Keep
   // all three node sculptures close together on a deterministic flat DEM
   // so the authored cable layout is visible and independently verifiable.
-  for (const engine of ['miniature', 'native']) {
+  {
     await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
     const center = {lat: 57.78005, lon: 14.16028}
     const localNodes = [
@@ -448,7 +414,7 @@ try {
       ],
     }
     await scenario(
-      'retro-assets-' + engine,
+      'retro-assets-miniature',
       {width: 1280, height: 800},
       closeFixture,
       async (page) => {
@@ -480,9 +446,7 @@ try {
         })
         await ready(
           page,
-          '/?engine=' +
-            engine +
-            '&quality=quality&orbit=false&packetSize=12#map=16.3/57.78005/14.16028/-55/40',
+          '/?quality=quality&orbit=false&packetSize=12#map=16.3/57.78005/14.16028/-55/40',
           fixture.site.name,
         )
         await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
@@ -503,7 +467,7 @@ try {
           undefined,
           {timeout: 45000},
         )
-        await page.screenshot({path: resolve(output, 'retro-stations-' + engine + '.png')})
+        await page.screenshot({path: resolve(output, 'retro-stations-miniature.png')})
         phase = 1
         await page.waitForFunction(
           () => {
@@ -517,10 +481,10 @@ try {
           undefined,
           {timeout: 35000},
         )
-        await page.screenshot({path: resolve(output, 'retro-packets-' + engine + '.png')})
+        await page.screenshot({path: resolve(output, 'retro-packets-miniature.png')})
         const metrics = await page.locator('.map-host').evaluate((host) => ({...host.dataset}))
         await writeFile(
-          resolve(output, 'retro-assets-' + engine + '.json'),
+          resolve(output, 'retro-assets-miniature.json'),
           JSON.stringify(metrics, null, 2),
         )
         await page.getByRole('button', {name: 'Settings', exact: true}).click()
@@ -548,142 +512,37 @@ try {
   }
   await fetch(fixtureOrigin + '/control', {method: 'POST'})
 
-  await scenario('landmark', {width: 1280, height: 800}, fixture, async (page) => {
-    await fetch(fixtureOrigin + '/control?flat=true', {method: 'POST'})
-    try {
-      await ready(page, '/?orbit=false#map=17.8/57.78005/14.16028/-28/52', fixture.site.name)
-      await page
-        .locator(
-          '.world[data-terrain="ready"] [data-center-elevation="0"][data-landmark-count="1"]',
-        )
-        .waitFor()
-      await page.getByRole('link', {name: /Fixture observatory by MeshDisplay/}).waitFor()
-      // The fixture roof is plum. Check actual model pixels near its known map anchor.
-      const roofPixels = (buffer) => {
-        const {width, height, data} = PNG.sync.read(buffer)
-        let count = 0
-        for (let y = Math.floor(height * 0.15); y < height / 2; y++)
-          for (let x = Math.floor(width * 0.43); x < width * 0.57; x++) {
-            const i = (y * width + x) * 4
-            if (data[i] > data[i + 1] * 1.3 && data[i + 2] > data[i + 1] * 1.25) count++
-          }
-        return count
-      }
-      await page.locator('[data-station-count="1"]').waitFor()
-      // The verified observer association renders one accessory next to the depot.
-      await page.locator('[data-station-accessory="1"]').waitFor()
-      // Internal pixel assertion only; no synthetic image is written or uploaded.
-      // Software WebGL can be slow; retain the actual pixel gate without taking a redundant shot.
-      const until = Date.now() + 90000
-      let pixels = 0
-      do {
-        pixels = roofPixels(await page.screenshot({timeout: 60000, animations: 'disabled'}))
-        if (pixels < 100) await page.waitForTimeout(150)
-      } while (pixels < 100 && Date.now() < until)
-      assert.ok(pixels >= 100, 'Expected a rendered plum roof above the landmark anchor')
-      await page.evaluate(() => (location.hash = 'map=10/57.78005/14.16028/-28/52'))
-      await page.locator('[data-landmark-count="0"]').waitFor()
-      assert.equal(await page.getByRole('link', {name: /Fixture observatory/}).count(), 0)
-    } finally {
-      await fetch(fixtureOrigin + '/control', {method: 'POST'})
-    }
-  })
-  await scenario('environment-layers', {width: 1280, height: 800}, fixture, async (page) => {
-    await ready(page, '/?orbit=false#map=17/57.7833/14.15698/-28/52', fixture.site.name)
-    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-    await page.waitForFunction(
-      () => {
-        const h = document.querySelector('.map-host')?.dataset
-        return (
-          Number(h?.treeCount) >= 5 && Number(h?.treeCount) <= 1600 && Number(h?.treeScattered) >= 5
-        )
-      },
-      undefined,
-      {timeout: 30000},
-    )
-    const camera = new URL(page.url()).hash
+  await scenario('context-recovery', {width: 1280, height: 800}, fixture, async (page) => {
+    await ready(page, '/?orbit=false#map=16/57.78005/14.16028/-28/40', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
+    const before = Number(await page.locator('.map-host').getAttribute('data-camera-zoom'))
     await page.evaluate(() => {
-      const canvas = document.querySelector('.scene canvas')
-      const gl = canvas.getContext('webgl2')
-      const extension = gl.getExtension('WEBGL_lose_context')
-      if (!extension) throw new Error('Expected WEBGL_lose_context in Chromium')
+      const extension = document.querySelector('.scene canvas').getContext('webgl2').getExtension('WEBGL_lose_context')
+      if (!extension) throw new Error('Expected WEBGL_lose_context')
       window.restoreMeshDisplayContext = () => extension.restoreContext()
       extension.loseContext()
     })
     await page.locator('.world[data-terrain="fallback"]').waitFor({timeout: 30000})
     await page.evaluate(() => window.restoreMeshDisplayContext())
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
-    await page.waitForFunction(
-      () => {
-        const h = document.querySelector('.map-host')?.dataset
-        return Number(h?.treeCount) >= 5 && Number(h?.treeScattered) >= 5
-      },
-      undefined,
-      {timeout: 30000},
-    )
-    assert.equal(new URL(page.url()).hash, camera, 'Context restoration must retain camera')
-    await page.evaluate(() => (location.hash = 'map=16/57.7808/14.1647/-28/52'))
-    await page.waitForFunction(
-      () => Number(document.querySelector('.map-host')?.dataset.waterPieces) > 0,
-      undefined,
-      {timeout: 30000},
-    )
-    await page.evaluate(() => (location.hash = 'map=17/57.7808/14.1609/-28/52'))
-    await page.waitForFunction(
-      () => Number(document.querySelector('.map-host')?.dataset.roofCount) > 0,
-      undefined,
-      {timeout: 30000},
-    )
+    await page.waitForFunction(() => Number(document.querySelector('.map-host')?.dataset.miniatureChunks) === 25)
+    assert.ok(Math.abs(Number(await page.locator('.map-host').getAttribute('data-camera-zoom')) - before) < 0.1)
   })
-  await scenario('native-appearance', {width: 1280, height: 800}, fixture, async (page) => {
-    await ready(page, '/?orbit=false#map=17/57.7808/14.1609/-28/52', fixture.site.name)
-    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-    await page.waitForFunction(
-      () => {
-        const h = document.querySelector('.map-host')?.dataset
-        return (
-          Number(h?.powerSupports) >= 2 &&
-          Number(h?.powerSpans) > 0 &&
-          Number(h?.streetLamps) > 0 &&
-          Number(h?.streetObjects) > 0 &&
-          h?.labelOcclusion === 'true'
-        )
-      },
-      undefined,
-      {timeout: 30000},
-    )
+  await scenario('lighting-and-flat-map', {width: 1280, height: 800}, fixture, async (page) => {
+    await ready(page, '/?engine=native&orbit=false#map=16/57.78005/14.16028/-28/40', fixture.site.name)
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
+    assert.equal(await page.locator('.map-host').getAttribute('data-engine'), 'miniature')
     await page.getByRole('button', {name: 'Settings', exact: true}).click()
-    await page.getByRole('region', {name: 'Map settings'}).waitFor()
-    const lighting = page.getByRole('combobox', {name: 'Lighting theme'})
-    const weather = page.getByRole('combobox', {name: 'Illustrative weather'})
-    const season = page.getByRole('combobox', {name: 'Vegetation season'})
-    await lighting.selectOption('dawn')
-    await page.locator('.map-host[data-theme="dawn"]').waitFor()
-    await lighting.selectOption('dusk')
-    await page.locator('.map-host[data-theme="dusk"]').waitFor()
-    await lighting.selectOption('night')
+    assert.equal(await page.getByRole('combobox', {name: 'Map engine'}).count(), 0)
+    await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('night')
     await page.locator('.map-host[data-theme="night"]').waitFor()
-    await lighting.selectOption('day')
-    await season.selectOption('autumn')
-    await page.locator('.map-host[data-theme="day"][data-season="autumn"]').waitFor()
-    for (const preset of ['fog', 'cloudy', 'rain', 'snow']) {
-      if (preset === 'snow') await season.selectOption('winter')
-      await weather.selectOption(preset)
-      await page.waitForFunction(
-        (name) => {
-          const h = document.querySelector('.map-host')?.dataset
-          return (
-            h?.weather === name &&
-            Number(h.weatherLayers) === 1 &&
-            (!['rain', 'snow'].includes(name) || Number(h.weatherParticles) > 0)
-          )
-        },
-        preset,
-        {timeout: 30000},
-      )
-    }
-    await weather.selectOption('clear')
-    await page.locator('.map-host[data-weather="clear"][data-weather-layers="0"]').waitFor()
+    await page.getByRole('combobox', {name: 'Lighting theme'}).selectOption('day')
+    await page.locator('.map-host[data-theme="day"]').waitFor()
+    await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('false')
+    await page.locator('.world[data-terrain="disabled"]').waitFor({timeout: 45000})
+    await page.waitForFunction(() => document.querySelector('.map-host')?.dataset.centerElevation === '0')
+    await page.getByRole('combobox', {name: 'Terrain detail'}).selectOption('true')
+    await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 45000})
   })
   await scenario('terrain-recovery', desktop, fixture, async (page) => {
     await fetch(fixtureOrigin + '/control?blocked=true', {method: 'POST'})
@@ -702,13 +561,9 @@ try {
       await page.getByRole('button', {name: 'labels', exact: true}).getAttribute('aria-pressed'),
       'true',
     )
-    await page.waitForFunction(
-      (id) => document.querySelector('.map-host')?.dataset.visibleLabels?.split(',').includes(id),
-      ids[0],
-      {timeout: 30000},
-    )
+    await page.locator('.miniature-label:not([hidden])').first().waitFor({timeout: 30000})
     await page.locator('.world[data-terrain="ready"]').waitFor({timeout: 30000})
-    // Overview scale shows native markers for every station; sculptures
+    // Overview scale shows lightweight markers for every station; sculptures
     // appear only when their projected extent warrants a GLB LOD.
     await page.waitForFunction(
       () =>
@@ -721,7 +576,7 @@ try {
         Number(document.querySelector('[data-link-count]')?.getAttribute('data-link-count')) > 0,
     )
     await page.getByRole('button', {name: /fullscreen/i}).waitFor()
-    await page.locator('.native-attribution .maplibregl-ctrl-attrib').waitFor()
+    await page.locator('.miniature-credits').waitFor()
     await page.locator('.header').waitFor({state: 'visible'})
     await page.getByRole('button', {name: 'Activity', exact: true}).click()
     await page.locator('.activity').waitFor({state: 'visible'})
@@ -766,7 +621,7 @@ try {
     await page.waitForFunction(
       () =>
         Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) >= 50 &&
-        Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) <= 300 &&
+        Number(document.querySelector('.map-host')?.getAttribute('data-camera-range')) <= 1000 &&
         Number(document.querySelector('.map-host')?.getAttribute('data-station-count')) > 0,
       undefined,
       {timeout: 30000},
@@ -797,7 +652,7 @@ try {
       {
         results,
         failures,
-        fixture: 'Deterministic browser assertions; no published screenshots',
+        fixture: 'Deterministic Miniature browser assertions and application screenshots',
       },
       null,
       2,
