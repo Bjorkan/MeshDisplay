@@ -6,8 +6,8 @@ export type Quality = z.infer<typeof qualitySchema>
 /** A server-disabled DEM is never re-enabled by a browser preference. */
 export function effectiveTerrain(
   serverEnabled: boolean,
-  _quality: Quality,
+  quality: Quality,
   override?: boolean,
 ): boolean {
-  return serverEnabled && (override ?? true)
+  return serverEnabled && (override ?? qualitySchema.options.includes(quality))
 }

@@ -9,7 +9,7 @@ export function buildingGeometry(roof: 'flat' | 'gable'): THREE.BufferGeometry {
     const normals = box.getAttribute('normal')
     const colors: number[] = []
     for (let i = 0; i < normals.count; i++) {
-      colors.push(...(normals.getY(i) > 0.5 ? [0.65, 0.58, 0.48] : [1, 1, 1]))
+      colors.push(...(normals.getY(i) > 0.5 ? [0.61, 0.61, 0.61] : [1, 1, 1]))
     }
     box.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
     return box

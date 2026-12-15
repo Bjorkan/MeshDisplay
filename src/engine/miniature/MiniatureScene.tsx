@@ -89,8 +89,8 @@ export function MiniatureScene(props: Props) {
     setStatus('loading')
     const frame = frameAt(lon, lat)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#9caa91')
-    scene.fog = new THREE.Fog('#9caa91', 1500, 5000)
+    scene.background = new THREE.Color('#a0aaa2')
+    scene.fog = new THREE.Fog('#a0aaa2', 1500, 5000)
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({antialias: false, powerPreference: 'high-performance'})
@@ -118,8 +118,8 @@ export function MiniatureScene(props: Props) {
     controls.touches.ONE = THREE.TOUCH.PAN
     controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE
     controls.zoomSpeed = 1.5
-    const hemisphere = new THREE.HemisphereLight('#fff9ec', '#78856d', 1.4)
-    const sun = new THREE.DirectionalLight('#fff2d8', 1.7)
+    const hemisphere = new THREE.HemisphereLight('#ffffff', '#b0b0b0', 1.4)
+    const sun = new THREE.DirectionalLight('#ffffff', 1.7)
     sun.position.set(-1, 2, -1)
     scene.add(hemisphere, sun)
     let disposed = false
@@ -499,7 +499,7 @@ export function MiniatureScene(props: Props) {
         const night = p.appearance.theme === 'night'
         hemisphere.intensity = night ? 0.55 : 1.4
         sun.intensity = night ? 0.25 : 1.7
-        const haze = night ? '#233438' : '#9caa91'
+        const haze = night ? '#233438' : '#a0aaa2'
         scene.background = new THREE.Color(haze)
         if (scene.fog instanceof THREE.Fog) scene.fog.color.set(haze)
         lastTheme = p.appearance.theme

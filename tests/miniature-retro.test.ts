@@ -11,9 +11,9 @@ import {
 import {buildingGeometry} from '../src/engine/miniature/buildingGeometry'
 
 test('retro palette is categorical and opaque', () => {
-  const pixels = new Uint8ClampedArray([143, 166, 110, 255, 144, 165, 111, 240, 62, 120, 147, 255])
+  const pixels = new Uint8ClampedArray([131, 164, 119, 255, 132, 163, 120, 240, 62, 120, 147, 255])
   expect([...quantizePalette(pixels)]).toEqual([
-    143, 166, 110, 255, 143, 166, 110, 255, 62, 120, 147, 255,
+    131, 164, 119, 255, 131, 164, 119, 255, 62, 120, 147, 255,
   ])
   expect(Object.keys(RETRO_PALETTE)).toHaveLength(10)
 })
@@ -97,4 +97,11 @@ test('small and large real footprints survive and multipolygon holes are ignored
     small,
     large,
   ])
+})
+
+test('roads and neutral built-up areas have no strong yellow bias', () => {
+  for (const hex of [RETRO_PALETTE.road, RETRO_PALETTE.mainRoad, RETRO_PALETTE.settlement, RETRO_PALETTE.industry]) {
+    const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(10)
+  }
 })
