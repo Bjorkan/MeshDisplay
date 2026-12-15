@@ -227,15 +227,24 @@ export class MiniatureChunks {
     const level = detail[0].z
     // Retain a complete previous backdrop until its replacement is available.
     // Only clip nested rectangles: no duplicate geometry across LOD rings.
-    const loaded = this.desiredHorizon.filter((layer) =>
-      layer.every((tile) => this.cache.has(tileKey(tile))))
-    const complete = loaded.length === this.desiredHorizon.length
-    const candidates = [...loaded, ...(complete ? [] : this.visibleHorizon)]
-      .filter((layer) => layer[0].z < level && containsExtent(tileExtent(layer), inner))
+    const available = (layer: Tile[]) =>
+      layer[0].z < level && layer.every((tile) => this.cache.has(tileKey(tile)))
+    const loaded = this.desiredHorizon.filter(available)
+    const complete =
+      loaded.length === this.desiredHorizon.length &&
+      (!loaded.length || containsExtent(tileExtent(loaded[0]), inner))
+    const candidates = [...loaded, ...(complete ? [] : this.visibleHorizon.filter(available))]
+      .filter((layer) => containsExtent(tileExtent(layer), inner))
       .sort((a, b) => a[0].z - b[0].z)
     const broad = candidates[0]
-    const middle = broad && candidates.filter((layer) =>
-      layer[0].z > broad[0].z && containsExtent(tileExtent(broad), tileExtent(layer))).at(-1)
+    const middle =
+      broad &&
+      candidates
+        .filter(
+          (layer) =>
+            layer[0].z > broad[0].z && containsExtent(tileExtent(broad), tileExtent(layer)),
+        )
+        .at(-1)
     const layers = broad ? (middle ? [broad, middle] : [broad]) : []
     const signature = JSON.stringify([inner, layers])
     if (signature === this.horizonSignature) return

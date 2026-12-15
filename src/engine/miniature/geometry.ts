@@ -115,8 +115,12 @@ export function tileExtent(tiles: readonly Tile[]): TileExtent {
 }
 
 export function containsExtent(outer: TileExtent, inner: TileExtent) {
-  return outer.minX <= inner.minX && outer.maxX >= inner.maxX &&
-    outer.minY <= inner.minY && outer.maxY >= inner.maxY
+  return (
+    outer.minX <= inner.minX &&
+    outer.maxX >= inner.maxX &&
+    outer.minY <= inner.minY &&
+    outer.maxY >= inner.maxY
+  )
 }
 
 /** Complete nested rectangles, coarse first. A 3x3 outer grid at a tile
@@ -127,7 +131,10 @@ export function horizonLayers(tiles: Tile[], metres: number): Tile[][] {
   if (!centre || centre.z <= 3) return []
   const x = (centre.x + 0.5) / 2 ** centre.z
   const y = (centre.y + 0.5) / 2 ** centre.z
-  const outerLevel = Math.max(3, Math.min(centre.z - 1, Math.floor(Math.log2(metres / HORIZON_RADIUS_M))))
+  const outerLevel = Math.max(
+    3,
+    Math.min(centre.z - 1, Math.floor(Math.log2(metres / HORIZON_RADIUS_M))),
+  )
   const rectangle = (level: number, inner: TileExtent) => {
     const n = 2 ** level
     const c = tileAt(x, y, level)
@@ -138,12 +145,12 @@ export function horizonLayers(tiles: Tile[], metres: number): Tile[][] {
     const result: Tile[] = []
     for (let ty = minY; ty <= maxY; ty++)
       for (let tx = minX; tx <= maxX; tx++) result.push({z: level, x: tx, y: ty})
-    return result.sort((a, b) =>
-      (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2)
+    return result.sort(
+      (a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2,
+    )
   }
-  const inner = centre.z - outerLevel >= 3
-    ? rectangle(centre.z - 2, tileExtent(tiles))
-    : undefined
+  const inner =
+    centre.z - outerLevel >= 3 ? rectangle(centre.z - 2, tileExtent(tiles)) : undefined
   const outer = rectangle(outerLevel, tileExtent(inner ?? tiles))
   return inner ? [outer, inner] : [outer]
 }
